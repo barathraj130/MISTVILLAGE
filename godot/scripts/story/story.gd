@@ -4692,6 +4692,28 @@ func _say(line: Dictionary, arrow := true) -> void:
 	said.text = tr_(line)
 	hint.text = "▸" if arrow else ""
 	box.visible = true
+	_voice_line(str(line.get("who", "")), str(tr_(line)).strip_edges())
+
+
+## The line spoken, when it has a voice (tools/voice/fish_voices.py: Fish Audio, one clip a line and language, at
+## res://assets/voice/<lang>/<id>.mp3, id = the first 16 hex of sha1("<who>|<the line as shown>")): the previous line
+## stopped, this one played; a line without a clip (not made yet, or its text changed since) is silent. --novoice: off.
+var _voice: AudioStreamPlayer
+const NO_VOICE := "--novoice"
+
+
+func _voice_line(who_k: String, text: String) -> void:
+	if who_k == "" or text == "" or NO_VOICE in OS.get_cmdline_user_args():
+		return
+	var path := "res://assets/voice/%s/%s.mp3" % [lang, ("%s|%s" % [who_k, text]).sha1_text().left(16)]
+	if _voice == null:
+		_voice = AudioStreamPlayer.new()
+		_voice.bus = "Master"
+		add_child(_voice)
+	_voice.stop()
+	if ResourceLoader.exists(path):
+		_voice.stream = load(path)
+		_voice.play()
 
 
 ## The line acted: its speaker and everyone with them (the cast here, and Karthik on foot near them).
