@@ -1873,6 +1873,7 @@ func _snap() -> void:
 						store.change(store.shelf.size() - 1, 1)
 						print("SHOPTEST basket %s total %d" % [str(store.counts), store.total()])
 						store.pay()
+						store.confirm()                  # (the counter asks first now: Pay, then confirm)
 				4:
 					print("SHOPTEST wallet %d, bag %s" % [sim.money, str(Goods.bag(_shop_ctx.fines._save_data))])
 					bag.toggle()

@@ -21,9 +21,12 @@ const RoomWalkers := preload("res://scripts/city/room_walkers.gd")
 const RoomSound := preload("res://scripts/city/room_sound.gd")
 const DEPTH := 300.0                 # rooms sit this far below the street
 const REACH := 1.6                   # how near a wall you must be for its door
-const SHOPS := ["kirana", "kirana", "tea", "restaurant", "kirana", "tea", "restaurant", "bank", "medical", "hardware", "kirana", "medical"]
-## Shops kept in another room's model (a medical and a hardware shop are a counter like the kirana's).
-const ROOM_MODEL := {"medical": "kirana", "hardware": "kirana"}
+const SHOPS := ["kirana", "bakery", "tea", "restaurant", "kirana", "sweets", "restaurant", "bank", "medical", "hardware", "bakery",
+	"juice_shop", "fastfood", "kirana", "tea", "medical"]
+## Shops kept in another room's model (a medical and a hardware shop are a counter like the kirana's; a bakery and a
+## juice shop are the tea shop's room, its jars and tables; a sweet shop the kirana's shelves; fast food the restaurant's).
+const ROOM_MODEL := {"medical": "kirana", "hardware": "kirana", "bakery": "tea", "juice_shop": "tea", "sweets": "kirana",
+	"fastfood": "restaurant"}
 ## Rooms with a counter to buy things at (goods.gd STOCK), by the shopkeeper ("Staff").
 const COUNTERS := ["kirana", "medical", "hardware", "fuel"]
 const Goods := preload("res://scripts/city/goods.gd")
@@ -37,7 +40,8 @@ const NAMES := {"home": "Karthik's house", "house_mid": "the house", "house_old"
 	"mall_sathy": "the mall", "church": "the church", "stadium": "the stadium",
 	"collectorate": "the Collectorate", "college": "the college", "trade_fair": "the expo hall",
 	"hospital_gov": "the hospital", "hospital_pvt": "the hospital", "temple_hall": "the temple", "kirana": "the kirana store", "tea": "the tea stall", "restaurant": "the restaurant",
-	"medical": "the medical shop", "hardware": "the hardware shop",
+	"medical": "the medical shop", "hardware": "the hardware shop", "bakery": "the bakery", "sweets": "the sweet shop",
+	"juice_shop": "the juice shop", "fastfood": "the fast-food place",
 	"bank": "the bank", "office": "the offices", "hotel": "the hotel", "temple": "the temple", "hospital": "the hospital",
 	"fine_dining": "the restaurant", "mess": "the mess", "police": "the police station", "coopbank": "the bank",
 	"fuel": "the store"}
@@ -128,6 +132,12 @@ func _process_timed(dt: float) -> void:
 		if store and store.visible:
 			_label.text = ""
 			return
+		var fs = city.get("food_shops")                 # (a food business: its counter, its menu: food_shops.gd)
+		if fs and store and not at_door and fs.is_food_room(str(inside["room"])) and _staff_near(w):
+			_label.text = fs.room_label(str(inside["room"]), str(inside["key"]))
+			if pressed:
+				fs.open_counter({"id": "room" + str(inside["key"]), "kind": str(inside["room"])}, _room.find_child("StaffPerson", true, false) as Node3D)
+			return
 		var counter := _counter_near(w) if store and not at_door else false
 		if counter:
 			var lg: String = city.story.lang if city.story else "en"
@@ -205,6 +215,12 @@ func _through(w: Node3D, handle: Vector3, then: Callable) -> void:
 	_going = false
 	if is_instance_valid(w):
 		then.call()
+
+
+## By the room's shopkeeper (its Staff mark), whatever the room.
+func _staff_near(w: Node3D) -> bool:
+	var m := _room.find_child("Staff", true, false) as Node3D if _room else null
+	return m != null and Vector2(m.global_position.x - w.global_position.x, m.global_position.z - w.global_position.z).length() < 2.2
 
 
 ## By the shopkeeper of a shop with a counter (COUNTERS).
@@ -315,7 +331,8 @@ func enter(d: Dictionary, walker: Node3D) -> void:
 			if mat and mat.resource_name.to_lower().contains("glass"):
 				cs.set_meta("see_through", true)
 		body.add_child(cs)
-	var people := Crowd.fill(_room, body, d["key"], 0.7, str(d["room"]))   # the station's travellers, the mall's shoppers...
+	var eatery: bool = Goods.business(str(d["room"])).get("seats", false)   # (a place to eat: some tables kept free)
+	var people := Crowd.fill(_room, body, d["key"], 0.4 if eatery else 0.7, str(d["room"]))   # the station's travellers, the mall's shoppers...
 	var walking := RoomWalkers.new()                       # and some walking through
 	walking.name = "Walkers"
 	_room.add_child(walking)

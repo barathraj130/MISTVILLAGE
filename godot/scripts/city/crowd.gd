@@ -28,6 +28,7 @@ const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
 const SIT_DO := {"office": ["crowd/Type", "crowd/Type", "crowd/Write"], "police": ["crowd/Write", "crowd/Write", "Sit"],
 	"collectorate": ["crowd/Write", "crowd/SitWait", "Sit"], "restaurant": ["SitEat", "SitTalk", "SitEat"],
 	"mess": ["SitEat", "SitTalk", "SitEat"], "fine_dining": ["SitTalk", "SitEat", "SitTalk"], "tea": ["SitTalk", "Sit"],
+	"bakery": ["SitEat", "SitTalk", "Sit"], "juice_shop": ["SitTalk", "Sit"], "fastfood": ["SitEat", "SitTalk", "SitEat"],
 	"house_mid": ["SitTalk", "Sit"], "house_old": ["SitTalk", "Sit"], "house_flat": ["SitTalk", "Sit"]}
 const SIT_WAIT := ["crowd/SitWait", "crowd/SitWait", "Sit", "SitTalk"]
 const STAND_DO := ["Idle", "crowd/StandWait", "crowd/StandWait", "crowd/HandsBehind", "crowd/HipHand", "crowd/PhoneLook",
@@ -35,7 +36,9 @@ const STAND_DO := ["Idle", "crowd/StandWait", "crowd/StandWait", "crowd/HandsBeh
 const HOLDS := {"crowd/Sweep": "broom", "crowd/PourTea": "tea", "crowd/Stir": "ladle", "crowd/Wipe": "cloth",
 	"crowd/Phone": "phone", "crowd/PhoneLook": "phone", "crowd/Write": "pen"}
 ## The counter person, by the room: the tea stall's tea master, the kirana's shopkeeper...
-const STAFF_DO := {"tea": ["crowd/PourTea", "crowd/PourTea", "crowd/Wipe"], "kirana": ["crowd/Arrange", "crowd/Give", "crowd/HandsFront"],
+const STAFF_DO := {"tea": ["crowd/PourTea", "crowd/PourTea", "crowd/Wipe"], "bakery": ["crowd/Arrange", "crowd/Give", "crowd/Wipe"],
+	"juice_shop": ["crowd/Stir", "crowd/Wipe", "crowd/Give"], "sweets": ["crowd/Arrange", "crowd/Give", "crowd/HandsFront"],
+	"fastfood": ["crowd/Stir", "crowd/Wipe", "crowd/Give"], "kirana": ["crowd/Arrange", "crowd/Give", "crowd/HandsFront"],
 	"medical": ["crowd/Arrange", "crowd/Give"], "hardware": ["crowd/Arrange", "crowd/Give"],
 	"restaurant": ["crowd/Wipe", "crowd/HandsFront", "crowd/Give"], "mess": ["crowd/Wipe", "crowd/Give"],
 	"bank": ["crowd/HandsFront", "Talk"], "coopbank": ["crowd/HandsFront", "Talk"], "hotel": ["crowd/HandsFront", "crowd/Namaste"],

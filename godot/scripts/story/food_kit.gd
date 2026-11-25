@@ -127,7 +127,12 @@ static func _plate(root: Node3D, leaf: bool) -> void:
 	_ring(root, 0.155, 0.012, mat("steel_plate", Color(0.86, 0.87, 0.88), 0.3, 0.55, false), Vector3(0, 0.004, 0), 0.9)
 
 
-const DRINKS := ["tea", "filter_coffee", "fresh_lime"]
+const DRINKS := ["tea", "filter_coffee", "fresh_lime", "water_bottle", "soft_drink", "goli_soda", "fresh_juice",
+	"watermelon_juice", "milkshake", "rose_milk"]
+## Street food that comes on a square of paper (a bakery's, a stall's), not a steel plate; packets that stand on the
+## table as they are (chips, mixture, a biscuit packet, a chocolate bar).
+const PAPER := ["puff", "egg_puff", "samosa", "bajji", "bonda", "bun", "cake", "laddu", "mysore_pak", "banana"]
+const PACKETS := ["chips", "mixture", "biscuits", "chocolate"]
 
 
 ## A tumbler or a glass with a drink in it: a node of its own (what his hand lifts: the part's "lift"), the liquid
@@ -271,8 +276,14 @@ static func build(id: String, labels: Dictionary = {}) -> Node3D:
 	var sambar := Color(0.78, 0.42, 0.12)
 	var coconut := Color(0.94, 0.93, 0.82)
 	var leafy := id in ["meals", "home_meals", "thali", "exec_lunch", "mini_meals"]
-	if not id in DRINKS:                                 # (a drink comes as it is: a glass, a tumbler on the table)
+	if id in PAPER:                                      # (street food: on its square of paper)
+		_paper(root)
+	elif not id in DRINKS and not id in PACKETS:         # (a drink comes as it is: a glass, a tumbler on the table)
 		_plate(root, leafy)
+	if _street(id, root, parts, L):
+		root.set_meta("parts", parts)
+		root.set_meta("dish", id)
+		return root
 	match id:
 		"tea":                                          # a tea-shop glass: milky tea
 			_tumbler(root, parts, Vector3(0.0, 0.0, 0.0), "tea", Color(0.74, 0.55, 0.36), L.call("tea", "tea"), "glass_small")
@@ -465,6 +476,250 @@ static func build(id: String, labels: Dictionary = {}) -> Node3D:
 	return root
 
 
+# ---- street food: snacks, packets, bottles (the food shopping brief) ----
+
+## A square of paper under a snack (a bakery's, a tea stall's): flat on the table, a little crumpled at a corner.
+static func _paper(root: Node3D) -> void:
+	_solid(root, root, 0.09, 0.0, Vector3.ZERO, "cyl")
+	var q := BoxMesh.new()
+	q.size = Vector3(0.17, 0.0015, 0.15)
+	_mi(root, q, mat("paper_wrap", Color(0.93, 0.9, 0.82), 0.9), Vector3(0, 0.001, 0), Vector3.ONE, Vector3(0, 0.12, 0))
+
+
+## Something held in the fingers and bitten (a puff, a samosa, a bun): a pivot at the end that goes to his mouth (the
+## bite end), the thing lying from it along its local +Z (toward him, where the fingers take it); eaten "hold_one",
+## a bite smaller each time. yaw turns it on the paper.
+static func _held(root: Node3D, parts: Array, pos: Vector3, yaw: float, mesh: Mesh, m: Material, length: float, bites: int,
+		label: String, col: Color, scl := Vector3.ONE, rot := Vector3.ZERO, lift_y := 0.0) -> Node3D:
+	var pv := Node3D.new()
+	root.add_child(pv)
+	pv.position = pos
+	pv.rotation.y = yaw
+	_mi(pv, mesh, m, Vector3(0, lift_y, length * 0.5), scl, rot)
+	parts.append({"node": pv, "bites": bites, "left": bites, "label": label, "colour": col, "how": "shrink", "eat": "hold_one", "lift": pv})
+	return pv
+
+
+static func _capsule(r: float, h: float) -> CapsuleMesh:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = h
+	c.radial_segments = 16
+	c.rings = 6
+	return c
+
+
+## A drink in a bottle: the bottle the thing lifted, the drink a column inside (its level going down a sip at a
+## time), the neck's mouth what's aimed at his lips (rim_z: just inside the near lip of the neck). cap: a screw cap
+## to take off first (the "open" step: eater.gd), or none (a soda opened by the shopkeeper).
+static func _bottle(root: Node3D, parts: Array, pos: Vector3, key: String, glass: Color, drink: Color, label: String,
+		r: float, h: float, cap: Color = Color(0, 0, 0, 0)) -> void:
+	var b := Node3D.new()
+	b.name = "Bottle_" + key
+	root.add_child(b)
+	b.position = pos
+	var body := CylinderMesh.new()
+	body.top_radius = r
+	body.bottom_radius = r
+	body.height = h * 0.68
+	body.radial_segments = 24
+	var gm := mat("bottle_" + key, glass, 0.08, 0.0, false)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mi(b, body, gm, Vector3(0, h * 0.34, 0))
+	var sh := CylinderMesh.new()                         # (the shoulder narrowing to the neck)
+	sh.top_radius = r * 0.42
+	sh.bottom_radius = r
+	sh.height = h * 0.2
+	sh.radial_segments = 24
+	_mi(b, sh, gm, Vector3(0, h * 0.78, 0))
+	var nk := CylinderMesh.new()
+	nk.top_radius = r * 0.42
+	nk.bottom_radius = r * 0.42
+	nk.height = h * 0.12
+	nk.radial_segments = 16
+	_mi(b, nk, gm, Vector3(0, h * 0.94, 0))
+	_solid(root, b, r, h * 0.7)
+	var lv := h * 0.72
+	var liq := CylinderMesh.new()
+	liq.top_radius = r * 0.92
+	liq.bottom_radius = r * 0.92
+	liq.height = lv
+	var lm := mat("drink_" + key, drink, 0.15, 0.0, false)
+	if drink.a < 1.0:
+		lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var pivot := Node3D.new()
+	b.add_child(pivot)
+	pivot.position = Vector3(0, 0.004, 0)
+	_mi(pivot, liq, lm, Vector3(0, lv * 0.5, 0))
+	var part := {"node": pivot, "bites": 5, "left": 5, "label": label, "colour": drink, "how": "fill", "eat": "sip_bottle",
+		"lift": b, "cup_h": h, "cup_r": r, "rim_z": r * 0.3}
+	if cap.a > 0.0:
+		var c := CylinderMesh.new()
+		c.top_radius = r * 0.5
+		c.bottom_radius = r * 0.5
+		c.height = 0.02
+		c.radial_segments = 16
+		var cn := _mi(b, c, mat("cap_" + key, cap, 0.5), Vector3(0, h + 0.01, 0))
+		part["seal"] = cn
+		part["seal_how"] = "twist"
+	parts.append(part)
+
+
+## A packet standing on the table (chips, mixture): its crimped top the seal torn off first (the "open" step), the
+## snack inside a heap at the opening the fingers take from (its level going down: "level"), the left hand steadying
+## the packet's side (eat_profiles "packet": steady, in the root's frame).
+static func _packet(root: Node3D, parts: Array, key: String, film: Color, snack: Color, label: String, w := 0.11, h := 0.15) -> void:
+	var pk := Node3D.new()
+	pk.name = "Packet_" + key
+	root.add_child(pk)
+	var body := BoxMesh.new()
+	body.size = Vector3(w, h, 0.036)
+	var fm := mat("packet_" + key, film, 0.35, 0.25, false)
+	_mi(pk, body, fm, Vector3(0, h * 0.5, 0), Vector3(1.0, 1.0, 1.0))
+	var band := BoxMesh.new()                            # (the printed band across it)
+	band.size = Vector3(w + 0.001, h * 0.25, 0.037)
+	_mi(pk, band, mat("packet_band_" + key, film.lightened(0.45), 0.4, 0.1, false), Vector3(0, h * 0.45, 0))
+	var seal := BoxMesh.new()                            # (the crimped top strip)
+	seal.size = Vector3(w, 0.014, 0.012)
+	var sn := _mi(pk, seal, fm, Vector3(0, h + 0.007, 0))
+	var heap := Node3D.new()
+	pk.add_child(heap)
+	heap.position = Vector3(0, h - 0.012, 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
+	for i in 7:                                          # (chips or mixture showing at the opening)
+		var q := CylinderMesh.new()
+		q.top_radius = 0.012 if key == "chips" else 0.006
+		q.bottom_radius = q.top_radius
+		q.height = 0.002 if key == "chips" else 0.006
+		q.radial_segments = 10
+		_mi(heap, q, mat("snack_" + key, snack, 0.6), Vector3(rng.randf_range(-w * 0.35, w * 0.35), rng.randf_range(0.0, 0.01), rng.randf_range(-0.008, 0.008)),
+			Vector3.ONE, Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8)))
+	parts.append({"node": heap, "bites": 6, "left": 6, "label": label, "colour": snack, "how": "level", "drop": h * 0.55,
+		"narrow": 1.0, "eat": "packet", "seal": sn, "seal_how": "tear", "steady": Vector3(-w * 0.5 - 0.012, h * 0.45, 0.0)})
+
+
+static func _street(id: String, root: Node3D, parts: Array, L: Callable) -> bool:
+	var golden := Color(0.86, 0.6, 0.28)
+	var coconut := Color(0.94, 0.93, 0.82)
+	match id:
+		"puff", "egg_puff":                             # a flaky rectangle of pastry, the filling showing at the cut end
+			var pc := Color(0.88, 0.64, 0.3) if id == "puff" else Color(0.84, 0.58, 0.26)
+			var bx := BoxMesh.new()
+			bx.size = Vector3(0.075, 0.028, 0.1)
+			_held(root, parts, Vector3(0.0, 0.002, -0.05), 0.15, bx, mat("puff", pc, 0.55), 0.1, 4, L.call(id, "puff"), pc, Vector3.ONE, Vector3.ZERO, 0.014)
+		"samosa":                                       # a fat pastry triangle
+			var sm := CylinderMesh.new()
+			sm.radial_segments = 3
+			sm.top_radius = 0.014
+			sm.bottom_radius = 0.05
+			sm.height = 0.035
+			_held(root, parts, Vector3(0.0, 0.002, -0.045), 0.0, sm, mat("samosa", Color(0.85, 0.62, 0.3), 0.55), 0.08, 3, L.call(id, "samosa"), Color(0.85, 0.62, 0.3), Vector3.ONE, Vector3.ZERO, 0.0175)
+		"bajji", "bonda":                                # three long fritters or two balls, coconut chutney beside
+			var col := Color(0.86, 0.55, 0.2) if id == "bajji" else Color(0.78, 0.52, 0.22)
+			var n := 3 if id == "bajji" else 2
+			for i in n:
+				var x := -0.05 + i * (0.05 if id == "bajji" else 0.06)
+				if id == "bajji":
+					_held(root, parts, Vector3(x, 0.002, -0.06), 0.1 - i * 0.1, _capsule(0.017, 0.11), mat("bajji", col, 0.5), 0.11, 3, L.call(id, "bajji"), col, Vector3(1, 0.65, 1), Vector3(PI / 2, 0, 0), 0.012)
+				else:
+					var sp := SphereMesh.new()
+					sp.radius = 0.026
+					sp.height = 0.05
+					_held(root, parts, Vector3(x, 0.002, -0.03), 0.0, sp, mat("bonda", col, 0.55), 0.05, 2, L.call(id, "bonda"), col, Vector3.ONE, Vector3.ZERO, 0.024)
+			_add(parts, _dome(root, 0.025, 0.012, mat("chutney_coconut", coconut, 0.7), Vector3(0.055, 0.002, 0.045)), 2, L.call("chutney", "chutney"), coconut)
+		"bun":
+			_held(root, parts, Vector3(0.0, 0.002, -0.05), 0.0, _bun_mesh(), mat("bun", Color(0.72, 0.42, 0.16), 0.35), 0.1, 4, L.call(id, "bun"), Color(0.72, 0.42, 0.16), Vector3(1, 0.7, 1), Vector3.ZERO, 0.0)
+		"cake":                                         # a thick slice of plum cake
+			var cb := BoxMesh.new()
+			cb.size = Vector3(0.045, 0.04, 0.085)
+			_held(root, parts, Vector3(0.0, 0.002, -0.045), 0.2, cb, mat("cake", Color(0.48, 0.28, 0.14), 0.7), 0.085, 3, L.call(id, "cake"), Color(0.48, 0.28, 0.14), Vector3.ONE, Vector3.ZERO, 0.02)
+		"laddu", "mysore_pak":
+			for i in 2:
+				if id == "laddu":
+					var lb := SphereMesh.new()
+					lb.radius = 0.022
+					lb.height = 0.044
+					_held(root, parts, Vector3(-0.03 + i * 0.06, 0.002, -0.025), 0.0, lb, mat("laddu", Color(0.96, 0.66, 0.18), 0.6), 0.044, 2, L.call(id, "laddu"), Color(0.96, 0.66, 0.18), Vector3.ONE, Vector3.ZERO, 0.021)
+				else:
+					var mp := BoxMesh.new()
+					mp.size = Vector3(0.04, 0.025, 0.04)
+					_held(root, parts, Vector3(-0.03 + i * 0.06, 0.002, -0.02), 0.2, mp, mat("mysore_pak", Color(0.93, 0.72, 0.32), 0.65), 0.04, 2, L.call(id, "mysore pak"), Color(0.93, 0.72, 0.32), Vector3.ONE, Vector3.ZERO, 0.0125)
+		"banana":                                       # two small bananas (eaten peeled: the peel's an approximation)
+			for i in 2:
+				_held(root, parts, Vector3(-0.025 + i * 0.05, 0.002, -0.07), 0.1 - i * 0.2, _capsule(0.016, 0.14), mat("banana", Color(0.96, 0.85, 0.35), 0.6), 0.14, 3, L.call(id, "banana"), Color(0.96, 0.9, 0.7), Vector3(1, 1, 1), Vector3(PI / 2, 0, 0), 0.016)
+		"chocolate":                                    # the bar in its wrapper, the near end's wrapper torn off first
+			var bar := BoxMesh.new()
+			bar.size = Vector3(0.035, 0.009, 0.11)
+			var pv := _held(root, parts, Vector3(0.0, 0.0, -0.055), 0.0, bar, mat("chocolate", Color(0.32, 0.17, 0.08), 0.4), 0.11, 4, L.call(id, "chocolate"), Color(0.32, 0.17, 0.08), Vector3.ONE, Vector3.ZERO, 0.0045)
+			var wr := BoxMesh.new()
+			wr.size = Vector3(0.037, 0.011, 0.07)
+			_mi(pv, wr, mat("choc_wrap", Color(0.38, 0.12, 0.42), 0.35, 0.2, false), Vector3(0, 0.0045, 0.075))
+			var end := BoxMesh.new()                    # (the wrapper over the bite end: the seal)
+			end.size = Vector3(0.037, 0.011, 0.04)
+			var sn := _mi(pv, end, mat("choc_wrap", Color(0.38, 0.12, 0.42), 0.35, 0.2, false), Vector3(0, 0.0045, 0.02))
+			(parts[-1] as Dictionary)["seal"] = sn
+			(parts[-1] as Dictionary)["seal_how"] = "tear"
+		"biscuits":                                     # the packet, five biscuits out of it on its wrapper
+			var pk := BoxMesh.new()
+			pk.size = Vector3(0.06, 0.022, 0.13)
+			_mi(root, pk, mat("biscuit_pack", Color(0.85, 0.7, 0.2), 0.35, 0.2, false), Vector3(-0.06, 0.011, 0.0), Vector3.ONE, Vector3(0, 0.15, 0))
+			for i in 5:
+				var bm := CylinderMesh.new()
+				bm.top_radius = 0.022
+				bm.bottom_radius = 0.022
+				bm.height = 0.005
+				bm.radial_segments = 4                   # (a square-ish glucose biscuit)
+				_held(root, parts, Vector3(0.02 + (i % 3) * 0.035, 0.001 + (i / 3) * 0.005, -0.03 + (i / 3) * 0.04), 0.785, bm, mat("biscuit", Color(0.88, 0.7, 0.42), 0.8), 0.044, 2, L.call(id, "biscuit"), Color(0.88, 0.7, 0.42), Vector3.ONE, Vector3.ZERO, 0.0025)
+		"chips":
+			_packet(root, parts, "chips", Color(0.12, 0.45, 0.85), Color(0.96, 0.82, 0.4), L.call(id, "chips"))
+		"mixture":
+			_packet(root, parts, "mixture", Color(0.9, 0.35, 0.12), Color(0.85, 0.5, 0.15), L.call(id, "mixture"), 0.1, 0.13)
+		"water_bottle":
+			_bottle(root, parts, Vector3.ZERO, "water", Color(0.8, 0.9, 0.98, 0.35), Color(0.85, 0.93, 1.0, 0.35), L.call(id, "water"), 0.032, 0.25, Color(0.15, 0.35, 0.8))
+		"soft_drink":                                   # a glass bottle, opened at the counter
+			_bottle(root, parts, Vector3.ZERO, "soda", Color(0.35, 0.22, 0.14, 0.5), Color(0.22, 0.1, 0.05, 0.92), L.call(id, "soft drink"), 0.028, 0.2)
+		"goli_soda":
+			_bottle(root, parts, Vector3.ZERO, "goli", Color(0.55, 0.85, 0.7, 0.45), Color(0.9, 0.97, 0.9, 0.5), L.call(id, "goli soda"), 0.03, 0.2)
+		"fresh_juice", "watermelon_juice", "rose_milk", "milkshake":
+			var jc: Color = {"fresh_juice": Color(0.95, 0.86, 0.45, 0.92), "watermelon_juice": Color(0.9, 0.3, 0.33, 0.9),
+				"rose_milk": Color(0.98, 0.72, 0.8), "milkshake": Color(0.97, 0.7, 0.78)}[id]
+			_tumbler(root, parts, Vector3.ZERO, id, jc, L.call(id, "juice"), "glass_tall")
+			if id == "milkshake":                       # (a scoop of ice cream floating on it, going down with it)
+				var cup: Node3D = parts[-1]["lift"]
+				var piv: Node3D = parts[-1]["node"]
+				var ic := SphereMesh.new()
+				ic.radius = 0.022
+				ic.height = 0.03
+				ic.is_hemisphere = true
+				var icm := _mi(cup, ic, mat("shake_cream", Color(0.98, 0.94, 0.9), 0.6), Vector3(0, 0.13 * 0.82 + 0.006, 0))
+				piv.set_meta("float", icm)
+		"biryani", "chicken_biryani":                   # a mound of seeraga samba rice, raita in a katori, an onion
+			var bc := Color(0.9, 0.68, 0.36)
+			var rm := mat("rice_biryani", bc, 0.85)
+			rm.uv1_scale = Vector3(60, 60, 60)
+			_add(parts, _dome(root, 0.072, 0.034, rm, Vector3(0.0, 0.004, 0.03), 1.3), 6, L.call(id, "biryani"), bc)
+			if id == "chicken_biryani":
+				for i in 2:
+					_add(parts, _dome(root, 0.022, 0.018, mat("biryani_chicken", Color(0.55, 0.28, 0.12), 0.6), Vector3(-0.03 + i * 0.05, 0.03, 0.02)), 2, L.call("chicken", "chicken"), Color(0.55, 0.28, 0.12))
+					(parts[-1] as Dictionary)["eat"] = "pinch_dip"   # (a piece pinched off, with the rice)
+			_katori(root, parts, Vector3(-0.07, 0.006, -0.09), "raita", Color(0.96, 0.95, 0.9), L.call("raita", "raita"), 3)
+		_:
+			return false
+	return true
+
+
+static func _bun_mesh() -> SphereMesh:
+	var b := SphereMesh.new()
+	b.radius = 0.05
+	b.height = 0.07
+	b.is_hemisphere = true
+	b.radial_segments = 24
+	b.rings = 8
+	return b
+
+
 ## A bite of a part: one fewer left; it shows (an idli, a vada go smaller and smaller; a katori's level sinks; a mound
 ## sinks); with none left it's gone. Returns its colour (for the morsel in his fingers).
 static func bite(part: Dictionary) -> Color:
@@ -474,6 +729,12 @@ static func bite(part: Dictionary) -> Color:
 	if part["how"] == "fill":                            # (a drink: the column a sip shorter, a little left at the end)
 		n.scale = Vector3(1.0, lerpf(0.06, 1.0, k), 1.0)
 		n.visible = true
+		if n.has_meta("float"):                          # (something floating on it goes down with it)
+			var fl: Node3D = n.get_meta("float")
+			if not fl.has_meta("y0"):
+				fl.set_meta("y0", fl.position.y)
+			fl.position.y = float(fl.get_meta("y0")) * lerpf(0.1, 1.0, k)
+			fl.visible = k > 0.2
 	elif part["how"] == "level":
 		n.position.y -= float(part.get("drop", 0.009)) / maxf(float(part["bites"]), 1.0)
 		n.scale = Vector3.ONE * lerpf(float(part.get("narrow", 0.82)), 1.0, k)

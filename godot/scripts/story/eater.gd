@@ -299,6 +299,78 @@ func _key(keys: Array, k: float, at: Vector3, f: Vector3, p: float, palm: Vector
 	keys.append(d)
 
 
+## Where the left hand holds a thing steady: the part's "steady" point (a packet's side, in its root's frame), or the
+## plate's rim by the bowl.
+func _l_hold(main: Dictionary) -> Vector3:
+	var root_: Node3D = main["_root"]
+	if main.has("steady"):
+		var pk: Node3D = (main["node"] as Node3D).get_parent() as Node3D
+		return (pk if pk else root_).global_transform * (main["steady"] as Vector3)
+	return root_.global_position - right * 0.16 + Vector3.UP * 0.012   # (fingers on the plate's rim, by the bowl)
+
+
+## Opening a sealed thing before its first bite (the food shopping brief): a packet's crimped top torn off by both
+## hands (the left holding the packet or the bar, the right pulling the strip), a bottle's cap turned off (the left
+## round the bottle, the right twisting the cap twice and lifting it). The seal is held in the fingers from the
+## moment it comes away and put down on the table beside it (never vanishing, never jumping). Returns the k reached.
+func _open_keys(keys: Array, k: float, main: Dictionary, ev: Dictionary) -> float:
+	var up := Vector3.UP
+	var sn: Node3D = main["seal"]
+	var sp := sn.global_position
+	var how := str(main.get("seal_how", "tear"))
+	var lf := (right * 0.6 + fwd * 0.7).normalized()
+	var l_end := _l_hold(main) if main.has("steady") else _l_spot
+	var l_end_f := (fwd * 0.8 + Vector3.UP * 0.2).normalized() if main.has("steady") else (fwd * 0.9 + Vector3.DOWN * 0.1 + right * 0.25).normalized()
+	var l_end_p := (right * 0.9 + Vector3.DOWN * 0.2).normalized() if main.has("steady") else (Vector3.DOWN + right * 0.15).normalized()
+	var la: Vector3
+	var lpalm: Vector3
+	if how == "twist":                                    # (the left round the bottle's body)
+		var b: Node3D = main.get("lift", main["node"])
+		la = b.global_position + up * float(main.get("cup_h", 0.2)) * 0.4 - right * (float(main.get("cup_r", 0.03)) + 0.012)
+		lpalm = Vector3(right.x, 0.0, right.z).normalized()
+	elif main.has("steady"):                              # (the left on the packet's side)
+		la = _l_hold(main) + up * 0.02
+		lpalm = (right * 0.9 + Vector3.DOWN * 0.2).normalized()
+	else:                                                 # (the left holding the bar down at its far end)
+		var sh := shape_of(main)
+		la = Vector3((sh["c"] as Vector3).x, float(sh["top"]) + 0.004, (sh["c"] as Vector3).z) + fwd * 0.03
+		lpalm = Vector3.DOWN
+	var L := func(at: Vector3, p: float) -> Dictionary: return {"la": at, "lf": lf, "lpalm": lpalm, "lp": p}
+	if how == "twist":
+		var cf := (Vector3.DOWN * 0.8 + fwd * 0.4 - right * 0.3).normalized()
+		var cp := sp + up * 0.006
+		_key(keys, k + 0.08, cp + up * 0.04 + right * 0.02, cf, 0.0, _pd(), "REACH", L.call(la - right * 0.03, 0.0))
+		_key(keys, k + 0.14, cp, cf, 0.0, _pd(), "GRIP", L.call(la, 1.0))
+		_key(keys, k + 0.17, cp, cf, 1.0, _pd(), "GRIP", L.call(la, 1.0))
+		_key(keys, k + 0.22, cp, cf, 1.0, Basis(Vector3.UP, 0.7) * _pd(), "PREPARE_BITE", L.call(la, 1.0))
+		_key(keys, k + 0.25, cp, cf, 0.6, _pd(), "PREPARE_BITE", L.call(la, 1.0))
+		_key(keys, k + 0.29, cp, cf, 1.0, _pd(), "PREPARE_BITE", L.call(la, 1.0))
+		_key(keys, k + 0.34, cp, cf, 1.0, Basis(Vector3.UP, 0.7) * _pd(), "PREPARE_BITE", L.call(la, 1.0))
+		ev["open_k"] = k + 0.34
+		var put := Vector3(sp.x, table_y + 0.03, sp.z) + right * 0.09 - fwd * 0.03
+		_key(keys, k + 0.4, cp + up * 0.05, cf, 1.0, _pd(), "PICK_UP", L.call(la, 1.0))
+		_key(keys, k + 0.47, put + up * 0.03, cf, 1.0, _pd(), "RETURN", L.call(la, 1.0))
+		_key(keys, k + 0.51, put, cf, 1.0, _pd(), "RETURN", L.call(l_end.lerp(la, 0.5), 0.4))
+		ev["seal_k"] = k + 0.51
+		_key(keys, k + 0.55, put + up * 0.03, cf, 0.0, _pd(), "RETURN", {"la": l_end, "lf": l_end_f, "lpalm": l_end_p, "lp": 0.0})
+		return k + 0.56
+	# tear: the right fingers at the seal's end, a pull up and away, the strip put down beside
+	var rf2 := (fwd * 0.65 + Vector3.DOWN * 0.45 - right * 0.3).normalized()
+	var rp := (Vector3.DOWN * 0.4 - right * 0.4 + fwd * 0.5).normalized()
+	var gp := sp + right * 0.03
+	_key(keys, k + 0.08, gp + up * 0.035 + right * 0.02, rf2, 0.0, rp, "REACH", L.call(la + up * 0.03, 0.0))
+	_key(keys, k + 0.14, gp, rf2, 0.0, rp, "GRIP", L.call(la, 1.0))
+	_key(keys, k + 0.18, gp, rf2, 1.0, rp, "GRIP", L.call(la, 1.0))
+	ev["open_k"] = k + 0.19
+	_key(keys, k + 0.25, gp + up * 0.03 + right * 0.025 - fwd * 0.01, rf2, 1.0, Basis(fwd, 0.3) * rp, "PREPARE_BITE", L.call(la, 1.0))
+	var put2 := Vector3(gp.x, table_y + 0.02, gp.z) + right * 0.1
+	_key(keys, k + 0.32, put2 + up * 0.03, rf2, 1.0, rp, "RETURN", L.call(la, 1.0))
+	_key(keys, k + 0.36, put2, rf2, 1.0, rp, "RETURN", L.call(la, 1.0))
+	ev["seal_k"] = k + 0.36
+	_key(keys, k + 0.4, put2 + up * 0.03, rf2, 0.0, rp, "RETURN", {"la": l_end, "lf": l_end_f, "lpalm": l_end_p, "lp": 0.0})
+	return k + 0.41
+
+
 func _make_plan(main: Dictionary, dip: Dictionary, prof: Dictionary) -> Dictionary:
 	var m := str(prof["method"])
 	var up := Vector3.UP
@@ -306,12 +378,16 @@ func _make_plan(main: Dictionary, dip: Dictionary, prof: Dictionary) -> Dictiona
 	var rest := _r_rest()
 	var rf := _r_rest_fingers()
 	var keys: Array = []
-	var ev := {"pick_k": 2.0, "dip_k": 2.0, "in_k": 2.0, "wait_k": 2.0, "drop_k": 2.0, "take_k": 2.0, "put_k": 2.0}
+	var ev := {"pick_k": 2.0, "dip_k": 2.0, "in_k": 2.0, "wait_k": 2.0, "drop_k": 2.0, "take_k": 2.0, "put_k": 2.0,
+		"open_k": 2.0, "seal_k": 2.0}
 	var jit := func(r: float) -> Vector3: return Vector3(rng.randf_range(-r, r), rng.randf_range(-r * 0.5, r * 0.5), rng.randf_range(-r, r))
 	_key(keys, 0.0, rest, rf, 0.15, _pd(), "IDLE")
 	_key(keys, 0.05, rest + up * 0.005, rf, 0.15, _pd(), "LOOK_AT_FOOD")
 	var k := 0.05
 	var left := {}
+	var opening: bool = main.has("seal") and not main.get("opened", false) and is_instance_valid(main["seal"])
+	if opening:                                           # (sealed: opened first, then the first bite)
+		k = _open_keys(keys, k, main, ev)
 	var utensil := str(prof.get("utensil", ""))
 	# a spoon or fork: picked up from beside the dish first (kept in hand while the bites need it)
 	if utensil != "" and _utensil == null:
@@ -345,13 +421,16 @@ func _make_plan(main: Dictionary, dip: Dictionary, prof: Dictionary) -> Dictiona
 	var hold_size := 0.012
 	var piece := str(prof.get("piece", "lump"))
 	match m:
-		"tear_dip", "pinch_dip", "scoop", "side_scoop", "mix_scoop":
+		"tear_dip", "pinch_dip", "scoop", "side_scoop", "mix_scoop", "packet":
 			# the fingertips at the near edge, on top (a bread's rim, an idli's side), or into the rice's surface
 			# its near edge (not over it: the hand never covers the whole thing), at the food's own surface there
 			var pp: Vector3 = Vector3(c.x, top, c.z) - fwd * r * 0.75 + right * 0.01 + jit.call(0.004)
 			if m in ["scoop", "side_scoop", "mix_scoop"]:
 				pp = Vector3(c.x, top, c.z) - fwd * r * 0.3 + jit.call(0.006)
 				pick_f = (Vector3.DOWN * 0.65 + fwd * 0.6 - right * 0.4).normalized()
+			elif m == "packet":                          # (into the packet's opening from above, a few taken)
+				pp = Vector3(c.x, top, c.z) + right * r * 0.2 + jit.call(0.004)
+				pick_f = (Vector3.DOWN * 0.85 + fwd * 0.35 - right * 0.25).normalized()
 			pp.y = surface_at(sh, pp) + (0.002 if m == "tear_dip" else -0.002)
 			if m == "tear_dip":                          # (the left hand holds the bread's far side down)
 				left = {"at": Vector3(c.x, top + 0.004, c.z) - right * r * 0.7 + fwd * 0.01, "from": k + 0.06, "to": k + 0.36}
@@ -432,10 +511,10 @@ func _make_plan(main: Dictionary, dip: Dictionary, prof: Dictionary) -> Dictiona
 			open = 0.5
 			plan["_two"] = true
 			plan["_l_side"] = side_l
-		"sip_cup", "sip_glass":                           # the tumbler: the hand round it from its right, lifted
+		"sip_cup", "sip_glass", "sip_bottle":            # the tumbler: the hand round it from its right, lifted
 			var cup: Node3D = main.get("lift", main["node"])
 			var h := float(main.get("cup_h", 0.08))
-			var gp := cup.global_position + up * h * 0.58 + right * 0.035   # (round its middle: the little finger clear
+			var gp := cup.global_position + up * h * (0.58 if m != "sip_bottle" else 0.48) + right * (float(main.get("cup_r", 0.03)) + (0.012 if m == "sip_bottle" else 0.005))   # (round its middle: the little finger clear
 			                                                                  #  of the table)
 			var wf := (fwd * 0.75 - right * 0.55).normalized()
 			ik.wrist_floor = table_y + 0.01
@@ -469,7 +548,7 @@ func _make_plan(main: Dictionary, dip: Dictionary, prof: Dictionary) -> Dictiona
 	match m:
 		"spoon", "fork":
 			la = lips + fwd * 0.004                               # (the bowl at the lips: aimed, the hand behind it)
-		"hold_one", "hold_two", "sip_cup", "sip_glass":
+		"hold_one", "hold_two", "sip_cup", "sip_glass", "sip_bottle":
 			la = lips + fwd * 0.006                               # (its tip, its edge, its rim at the lips: aimed)
 	var two := {"la": la - right * 0.11, "lf": (right * 0.7 + fwd * 0.6).normalized(), "lpalm": Vector3(right.x, 0.3, right.z).normalized(), "lp": 1.0} if plan.get("_two", false) else {}
 	var approach: Vector3 = la + fwd * 0.08 - up * 0.05 + jit.call(0.005)
@@ -480,7 +559,7 @@ func _make_plan(main: Dictionary, dip: Dictionary, prof: Dictionary) -> Dictiona
 	_key(keys, km, approach, to_m, 1.0, mouth_palm, "BRING_TO_MOUTH", _with(_with(two, {"la": approach - right * 0.11} if not two.is_empty() else {}), {"lo": approach - lips}))
 	_key(keys, km + 0.07, la, to_m, 1.0, mouth_palm, "BITE_OR_SIP", _with(_with(two, tilt_up), {"lo": la - lips}))
 	ev["in_k"] = km + 0.07
-	var let_go := 0.45 if m in ["tear_dip", "pinch_dip", "scoop", "side_scoop", "mix_scoop"] else 1.0
+	var let_go := 0.45 if m in ["tear_dip", "pinch_dip", "scoop", "side_scoop", "mix_scoop", "packet"] else 1.0
 	_key(keys, km + 0.1, la + fwd * 0.012, to_m, let_go, mouth_palm, "BITE_OR_SIP", _with(_with(two, tilt_up), {"lo": la + fwd * 0.012 - lips}))
 	# while he chews: finger food, the hand comes down and rests by the plate, relaxed (no hand hanging in the air);
 	# a thing still held (a slice, a burger, a glass, the spoon) is held lowered before his chest
@@ -510,11 +589,21 @@ func _make_plan(main: Dictionary, dip: Dictionary, prof: Dictionary) -> Dictiona
 	if _utensil != null or utensil != "":
 		end_at = _spoon_rest()
 	_key(keys, 1.0, end_at, rf if utensil == "" else _spoon_f(), 1.0 if utensil != "" else 0.15, _pd() if utensil == "" else _ps(), "REST")
+	if opening:                                           # (the opening and the bite in one: the keys fitted into 0..1)
+		var mk := 1.0
+		for kk in keys:
+			mk = maxf(mk, float(kk["k"]))
+		if mk > 1.0:
+			for i in keys.size() - 1:
+				keys[i]["k"] = float(keys[i]["k"]) / mk
+			for e in ev:
+				if float(ev[e]) <= mk + 0.001:
+					ev[e] = float(ev[e]) / mk
 	_vary_timing(keys, ev)
-	var dur := float(prof.get("pace", 3.3)) * rng.randf_range(0.9, 1.12)
+	var dur := float(prof.get("pace", 3.3)) * rng.randf_range(0.9, 1.12) * (1.7 if opening else 1.0)
 	var out := {"keys": keys, "dur": dur, "main": main, "dip": dip, "prof": prof, "left": left, "piece": piece,
 		"open": open, "hold_size": hold_size, "picked": false, "dipped": false, "gone": false, "dropped": false,
-		"taken": false, "put": false}
+		"taken": false, "put": false, "sealed_took": false, "sealed_put": false}
 	out.merge(ev)
 	for x in ["_take", "_two", "_cup_h", "_mixed", "_l_side"]:
 		if plan.has(x):
@@ -563,7 +652,7 @@ static func _with(a: Dictionary, b: Dictionary) -> Dictionary:
 
 
 static func _lifts(m: String) -> bool:
-	return m in ["hold_one", "hold_two", "sip_cup", "sip_glass"]
+	return m in ["hold_one", "hold_two", "sip_cup", "sip_glass", "sip_bottle"]
 
 
 ## Where the hand puts a lifted thing back down: the grip's point when it was picked up.
@@ -572,7 +661,7 @@ func _lift_target(main: Dictionary) -> Vector3:
 	if m.begins_with("sip"):
 		var cup: Node3D = main.get("lift", main["node"])
 		var h := float(main.get("cup_h", 0.08))
-		return cup.global_position + Vector3.UP * h * 0.58 + right * 0.035
+		return cup.global_position + Vector3.UP * h * (0.58 if m != "sip_bottle" else 0.48) + right * (float(main.get("cup_r", 0.03)) + (0.012 if m == "sip_bottle" else 0.005))
 	if m == "hold_one":
 		return _crust_of(main) + Vector3.UP * 0.006
 	var sh := shape_of(main)
@@ -743,6 +832,29 @@ func _bite_step(dt: float) -> void:
 func _events(k: float) -> void:
 	var main: Dictionary = plan["main"]
 	var m := str(plan["prof"]["method"])
+	if not plan["sealed_took"] and k >= float(plan["open_k"]):     # the seal (a packet's top, a cap) in his fingers
+		plan["sealed_took"] = true
+		var sn: Node3D = main.get("seal")
+		if sn and is_instance_valid(sn):
+			sn.reparent(self, true)
+			ik.held = sn
+			ik.held_mode = "pinch"
+			ik.held_basis = Basis.IDENTITY
+			ik.held_offset = Vector3.ZERO
+			ik.request_keep = true
+		main["opened"] = true
+		print("EAT opened %s (%s)" % [str(main.get("label", "")), str(main.get("seal_how", ""))])
+	if not plan["sealed_put"] and k >= float(plan["seal_k"]):      # put down on the table beside it
+		plan["sealed_put"] = true
+		var sn2: Node3D = main.get("seal")
+		if sn2 and is_instance_valid(sn2):
+			ik.held = null
+			ik.held_mode = ""
+			var at := sn2.global_position
+			sn2.reparent(main["_root"], true)
+			sn2.global_position = Vector3(at.x, table_y + 0.006, at.z)
+			sn2.global_rotation = Vector3(0, sn2.global_rotation.y, 0)
+			main.erase("seal")
 	if not plan["taken"] and k >= float(plan["take_k"]) and plan.has("_take"):
 		plan["taken"] = true
 		_take_utensil(plan["_take"], str((main["_root"] as Node3D).get_meta("utensil_kind", "spoon")))
@@ -752,7 +864,7 @@ func _events(k: float) -> void:
 	if not plan["picked"] and k >= float(plan["pick_k"]):
 		plan["picked"] = true
 		match m:
-			"hold_one", "hold_two", "sip_cup", "sip_glass":     # the thing itself lifted
+			"hold_one", "hold_two", "sip_cup", "sip_glass", "sip_bottle":     # the thing itself lifted
 				_lifted = main.get("lift", main["node"])
 				_lift_home = _lifted.transform
 				ik.held = _lifted
@@ -766,7 +878,7 @@ func _events(k: float) -> void:
 					"hold_two":
 						ik.aim_local = Vector3(0, 0.03, 0.05)
 					_:
-						ik.aim_local = Vector3(0, float(main.get("cup_h", 0.08)), 0.024)
+						ik.aim_local = Vector3(0, float(main.get("cup_h", 0.08)), float(main.get("rim_z", 0.024)))
 				_aim_from = k
 			_:
 				var col := Kit.bite(main)                      # a piece off it: the plate has less on it
@@ -798,7 +910,7 @@ func _events(k: float) -> void:
 	if not plan["gone"] and k >= float(plan["in_k"]) - 0.005:      # at his lips: in (a bite off it, a sip)
 		plan["gone"] = true
 		match m:
-			"hold_one", "hold_two", "sip_cup", "sip_glass":
+			"hold_one", "hold_two", "sip_cup", "sip_glass", "sip_bottle":
 				Kit.bite(main)
 				_count(main)
 			_:
@@ -951,11 +1063,13 @@ func _rest(dt: float) -> void:
 			var on := smoothstep(float(lft["from"]), float(lft["from"]) + 0.06, k) * (1.0 - smoothstep(float(lft["to"]), float(lft["to"]) + 0.08, k))
 			l_rest = l_rest.lerp(lft["at"], on)           # (fingers on the bread, holding it down)
 		elif str(plan["prof"].get("left", "rest")) == "hold_bowl":
-			var root_: Node3D = (plan["main"] as Dictionary)["_root"]
-			l_rest = root_.global_position - right * 0.16 + Vector3.UP * 0.012   # (fingers on the plate's rim, by the bowl)
+			l_rest = _l_hold(plan["main"])
 	ik.l_at = l_rest
 	ik.l_fingers = (fwd * 0.9 + Vector3.DOWN * 0.1 + right * 0.25).normalized()
 	ik.l_palm = (Vector3.DOWN + right * 0.15).normalized()
+	if bite_t >= 0.0 and not plan.is_empty() and (plan["main"] as Dictionary).has("steady") and str(plan["prof"].get("left", "")) == "hold_bowl":
+		ik.l_palm = (right * 0.9 + Vector3.DOWN * 0.2).normalized()   # (the palm against the packet's side)
+		ik.l_fingers = (fwd * 0.8 + Vector3.UP * 0.2).normalized()
 	ik.l_pinch = 0.0
 	ik.l_grip = "pinch"
 	if bite_t < 0.0:

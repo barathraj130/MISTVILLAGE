@@ -173,12 +173,15 @@ func _spots(at: Vector3) -> Array:
 			var n := 1 + absi(hash(Vector2i(roundi(pos.x), roundi(pos.z)))) % 3
 			out.append({"id": "bus%d,%d" % [roundi(pos.x), roundi(pos.z)], "kind": "bus", "pos": pos, "yaw": float(sh[1]),
 				"n": n if day else (1 if n == 3 else 0)})
+		var fs = city.get("food_shops")
 		for sp in node.get_meta("spots", []):
-			if not day:
-				continue
 			var pos: Vector3 = sp[1]
 			var kind: String = sp[0]
 			var id := "%s%d,%d" % [kind, roundi(pos.x), roundi(pos.z)]
+			# (a stall that's a food business keeps its own hours: food_shops.gd; the rest, the day's)
+			var open_now: bool = fs.spot_open(id, str(sp[3]) if sp.size() > 3 else "stall", h) if fs != null and kind == "stall" else day
+			if not open_now:
+				continue
 			var tea := kind == "stall" and _bench_scene != null and (absi(hash(id + "tea")) % 2 == 0
 				or "--teatest" in OS.get_cmdline_user_args())     # (testing: every stall a tea stall)
 			var buyers := (2 if tea else absi(hash(id)) % 3) if kind == "stall" else 0
@@ -326,6 +329,20 @@ func _assign(at: Vector3) -> void:
 			if free < 0:
 				return
 			_start(pool[free], sp, slot)
+
+
+## The seller at a stall (its slot 0, behind it), if someone's there now (food_shops.gd: the vendor he buys from).
+func seller(spot_id: String) -> Node3D:
+	for p in pool:
+		var r: Dictionary = p["role"]
+		if not r.is_empty() and str(r["id"]) == spot_id and int(r["slot"]) == 0:
+			return p["node"]
+	return null
+
+
+## Is the stall's bench put down now (a tea stall's), and where: food_shops.gd keeps its tables clear of it.
+func bench_at(spot_id: String) -> Node3D:
+	return _benches.get(spot_id)
 
 
 ## A tea stall's bench: beside it, along the way the stall faces, the ones on it facing the stall.

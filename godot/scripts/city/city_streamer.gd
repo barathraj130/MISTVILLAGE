@@ -1843,7 +1843,8 @@ func _life(life: Array, out: Dictionary, roads: Array = []) -> void:
 					parked.append([pxf, bb])
 		# visibility ranges are measured from each MultiMesh's centre, so the things are grouped in 64 m cells
 		if nm0 in ["stall0", "stall1", "cart", "shade0", "shade1", "shade2", "goods", "flowers"]:   # (where people stand and buy)
-			spots.append(["stall" if nm0.begins_with("stall") or nm0 == "cart" else "shade", Vector3(v[0], v[1], v[2]), v[3]])
+			spots.append(["stall" if nm0.begins_with("stall") or nm0 == "cart" else "shade", Vector3(v[0], v[1], v[2]), v[3],
+				"bhel" if kind == bhel_kind else nm0])     # (the prop: a stall, a push cart, a snack cart: food_shops.gd)
 		var key := Vector3i(kind, floori(v[0] / LIFE_CELL), floori(v[2] / LIFE_CELL))
 		if not by.has(key):
 			by[key] = []

@@ -4,6 +4,7 @@ extends RefCounted
 ## Money is play money in rupees: nothing here touches real payments or bank details.
 
 const SAVE_PATH := "user://savegame.json"
+static var path := SAVE_PATH                         # (where it's read and written: a self-test points it at its own file)
 const MINUTES_PER_SECOND := 0.5    # 1 real minute = 30 game minutes, a day lasts 48 real minutes (docs/GAME_RULES.md §1)
 const START_MINUTE := 6.0 * 60.0 + 30.0
 const START_MONEY := 25000
@@ -144,27 +145,27 @@ func daylight() -> float:
 # ----------------------------------------------------------------------------- save / load
 func save(extra: Dictionary) -> void:
 	var data := {}                                    # (what's in the file already: the other world's keys stay. The
-	if FileAccess.file_exists(SAVE_PATH):             #  mountain drive had written only its own and wiped the city's)
-		var old = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if FileAccess.file_exists(path):             #  mountain drive had written only its own and wiped the city's)
+		var old = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if old is Dictionary:
 			data = old
 	data.merge(extra, true)
 	data.merge({"minute": minute, "day": day, "money": money, "fuel": fuel, "weather": weather, "groceries": groceries,
 		"saved_at": Time.get_datetime_string_from_system()}, true)
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data, "  "))
 
 
 static func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(path)
 
 
 ## Restores the shared state and returns the whole file so the game can take its own parts.
 func load_save() -> Dictionary:
 	if not has_save():
 		return {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not parsed is Dictionary:
 		return {}
 	var data: Dictionary = parsed

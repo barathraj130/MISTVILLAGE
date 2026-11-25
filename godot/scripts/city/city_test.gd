@@ -38,6 +38,7 @@ const Bail := preload("res://scripts/city/bail.gd")
 const Money := preload("res://scripts/city/money.gd")
 const Garage := preload("res://scripts/city/garage.gd")
 const FuelBunks := preload("res://scripts/city/fuel_bunks.gd")
+const FoodShops := preload("res://scripts/city/food_shops.gd")
 const Hospital := preload("res://scripts/city/hospital.gd")
 const Citizens := preload("res://scripts/city/citizens.gd")
 const Gang := preload("res://scripts/city/gang.gd")
@@ -108,6 +109,7 @@ var gang                                    # Suresh's people as the case closes
 var money                                   # his money after the arrest: the frozen account, bills (city/money.gd)
 var garage                                  # the vehicles he owns: fuel, wear, loans (city/garage.gd)
 var bunks                                   # the petrol bunks (city/fuel_bunks.gd)
+var food_shops                              # the food businesses, their tables, eating out (city/food_shops.gd)
 var phone                                   # Karthik's phone, P (story/phone.gd)
 var hands                                   # what he holds and carries, I (story/hands.gd)
 var _prof_frames := 0
@@ -456,7 +458,7 @@ func _ready() -> void:
 		var self_test := false                      # (a self-test never writes your saved game: wallet, challans, weather)
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -534,6 +536,10 @@ func _ready() -> void:
 		bunks.name = "FuelBunks"
 		bunks.city = self
 		add_child(bunks)
+		food_shops = FoodShops.new()                 # stalls and shops selling food, tables to eat at (food_shops.gd)
+		food_shops.name = "FoodShops"
+		food_shops.city = self
+		add_child(food_shops)
 		citizens = Citizens.new()                    # people with a home, a job and a day (citizens.gd)
 		citizens.name = "Citizens"
 		citizens.city = self
@@ -2260,7 +2266,7 @@ func _bought(items: Dictionary) -> void:
 		return
 	var cost := 0
 	for id in items:
-		cost += int(Goods.GOODS[id]["price"]) * int(items[id])
+		cost += store.price_of(str(id)) * int(items[id])     # (what it cost at this counter: shops.json, or GOODS)
 		Goods.add(fines._save_data, id, int(items[id]))
 	fines.sim.money -= cost
 	fines.save()

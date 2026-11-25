@@ -54,13 +54,20 @@ const METHODS := {
 		"chew": [0.0, 0.0], "pace": 3.6, "lift_from": "whole"},
 	"sip_glass": {"hand": "right", "grip": "wrap", "piece": "sip", "size": 0.0, "left": "rest", "tilt": 0.7,
 		"chew": [0.0, 0.0], "pace": 3.8, "lift_from": "whole"},
+	# a bottle: the hand round its body, tipped further at the lips than a glass (the neck's mouth aimed: "rim_z")
+	"sip_bottle": {"hand": "right", "grip": "wrap", "piece": "sip", "size": 0.0, "left": "rest", "tilt": 1.05,
+		"chew": [0.0, 0.0], "pace": 4.2, "lift_from": "whole"},
+	# a packet standing on the table (chips, mixture): the left hand steadies its side (the part's "steady" point),
+	# the right takes a few from the opening, pinched; opened first (its "seal": eater.gd's open step)
+	"packet": {"hand": "right", "grip": "pinch", "hold": 0.004, "piece": "torn", "size": 0.018, "left": "hold_bowl",
+		"chew": [1.2, 1.8], "pace": 3.0, "lift_from": "surface"},
 }
 
 const BREADS := ["poori", "dosa", "chapati", "parotta", "appam", "idiyappam", "roti", "naan", "paratha"]
 const RICES := ["rice", "meals", "pongal", "upma", "curd", "lemon", "tomato", "biryani", "puttu"]   # (puttu crumbles:
                                                                                                  #  mixed with kadala)
 const SIDES := ["sambar", "chutney", "masala", "kurma", "salna", "curry", "stew", "kadala", "rasam", "poriyal",
-	"kuzhambu", "pickle", "dal", "ketchup", "sauce", "mayo"]
+	"kuzhambu", "pickle", "dal", "ketchup", "sauce", "mayo", "raita"]
 
 
 ## A part's kind from its name: "side" (what things are dipped in or mixed with), "bread", "rice" or "piece".
