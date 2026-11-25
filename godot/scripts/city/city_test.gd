@@ -889,6 +889,19 @@ var _sig_prev := {}
 
 ## F: step out of the car (driver's door, on the right) or back in when you're next to it.
 var _switching := false                    # (getting on or off a two-wheeler: the sequence is playing)
+var _switch_gen := 0                       # (bumped by cancel_switch(): a sequence still playing stops where it is)
+
+
+## The story takes him somewhere (into a room) while he's still getting on or off the scooter: the sequence stops,
+## the walker stays the story's. (Without it, the getting-on finished 2.5 s later and freed the walker the story had
+## just put in the police station: the step waited for him for ever.)
+func cancel_switch() -> void:
+	if _switching:
+		_switch_gen += 1
+		_switching = false
+		print("SWITCH cancelled: the story took him on (walker %s)" % ("kept" if walker else "none yet"))
+		if walker:
+			walker.auto_input = Vector2.INF
 
 
 func toggle_on_foot() -> bool:
@@ -1614,8 +1627,11 @@ func _mount_test() -> void:
 ## Off the scooter: the getting-off (jeep.gd dismount), then he's on his feet where he stood up.
 func _get_off_bike() -> void:
 	_switching = true
+	var gen := _switch_gen
 	car.freeze = false
 	await car.dismount()
+	if gen != _switch_gen:                     # (the story took over meanwhile: its walker, not a second one)
+		return
 	var at: Vector3 = car.beside_point()
 	Walker.avatar = "res://assets/people/story_karthik.glb"
 	walker = Walker.new()
@@ -1641,6 +1657,7 @@ func _get_off_bike() -> void:
 ## controls are his once he's sitting.
 func _get_on_bike() -> void:
 	_switching = true
+	var gen := _switch_gen
 	var to: Vector3 = car.beside_point()
 	var t := 0.0
 	walker.active = false
@@ -1650,6 +1667,8 @@ func _get_on_bike() -> void:
 		walker.active = true
 		walker.auto_input = Vector2(0, -1)
 		await get_tree().physics_frame
+		if gen != _switch_gen or walker == null:          # (the story took him into a room meanwhile: he stays)
+			return
 		t += get_physics_process_delta_time()
 	walker.auto_input = Vector2.INF
 	walker.deactivate()
@@ -1661,6 +1680,8 @@ func _get_on_bike() -> void:
 	map.target = car
 	traffic.player = car
 	await car.mount()
+	if gen != _switch_gen:
+		return
 	ask_shift()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_switching = false

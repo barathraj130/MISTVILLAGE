@@ -2834,6 +2834,8 @@ func _walk_in(at_mark: String) -> void:
 	var m := _mark(at_mark)
 	if m == null:
 		return
+	if city.has_method("cancel_switch"):                 # (still getting on or off the scooter: that stops here)
+		city.cancel_switch()
 	if city.walker == null:
 		Walker.avatar = "res://assets/people/story_karthik.glb"
 		city.walker = Walker.new()
