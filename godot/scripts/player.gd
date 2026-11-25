@@ -61,6 +61,8 @@ var scripted := false              # a scene moves him (brush3d.gd): his clips a
 var combat = null                   # in a fight (combat/player_combat.gd): his moves, facing and clips are its
 const FootIK := preload("res://scripts/foot_ik.gd")
 const Gait := preload("res://scripts/gait.gd")
+const WaterPhysics := preload("res://scripts/physics/water_physics.gd")
+const Splash := preload("res://scripts/physics/splash.gd")
 const Reach := preload("res://scripts/reach.gd")
 var hand_reach: Node                # reach.gd: his hand to a door, a drawer, a switch
 var feet: Node                      # foot_ik.gd, on the model's skeleton
@@ -273,6 +275,7 @@ func _physics_process_timed(delta: float) -> void:
 				speed *= 1.0 - clampf(grade * 0.5, 0.0, 0.3)
 			else:
 				speed *= 1.0 - clampf((-grade - 0.2) * 0.8, 0.0, 0.2)
+		speed = _wade(dir, speed, delta)
 		if _stumble > 0.0:                               # catching himself: carried the push's way, your keys half his
 			_stumble -= delta
 			dir = (dir * 0.4 + _stumble_dir * clampf(_stumble, 0.0, 0.6) * 1.6).normalized()
@@ -326,6 +329,49 @@ func _physics_process_timed(delta: float) -> void:
 	if global_position.y < -400.0:         # fell off the world
 		_respawn()
 	_animate(delta)
+
+
+## In water (the world-physics brief, stage 1; scripts/physics/water_physics.gd: the city's tanks and lakes): the
+## deeper it is round his legs, the slower he goes (to about a third at his waist); water ahead deeper than his chest
+## he won't walk into (he doesn't swim: the game has no swimming), he stops at its edge; stepping in at a walk, a
+## splash; moving in it, rings spreading round him. `water_depth`: how deep it is where he stands (m, 0 dry).
+var water_depth := 0.0
+var _ring_t := 0.0
+const WADE_DEEP := 1.15                 # (m: chest deep on him)
+
+
+func _wade(dir: Vector3, speed: float, delta: float) -> float:
+	var d := WaterPhysics.submerged(global_position)
+	var was := water_depth
+	water_depth = maxf(d, 0.0) if d != -INF else 0.0
+	if water_depth <= 0.0 and was <= 0.0:
+		return speed
+	var moving := Vector2(velocity.x, velocity.z).length()
+	if was < 0.06 and water_depth >= 0.06 and moving > 0.8:       # stepping in
+		Splash.burst(get_parent(), global_position + Vector3.UP * (water_depth - d + d), clampf(moving / 4.0, 0.25, 1.0))
+	if water_depth > 0.05 and moving > 0.3:                       # wading: rings round him
+		_ring_t -= delta
+		if _ring_t <= 0.0:
+			_ring_t = 0.45
+			var top := WaterPhysics.surface_at(global_position)
+			if not is_nan(top):
+				Splash.ring(get_parent(), Vector3(global_position.x, top, global_position.z), 0.7 + moving * 0.2)
+	speed *= lerpf(1.0, 0.35, clampf((water_depth - 0.08) / 0.9, 0.0, 1.0))
+	if dir != Vector3.ZERO:                                       # deeper than his chest ahead: no further
+		var ahead := global_position + dir * 0.6
+		var da := WaterPhysics.submerged(Vector3(ahead.x, global_position.y, ahead.z)) \
+			+ (global_position.y - _ground_y(ahead, global_position.y))
+		if da > WADE_DEEP and da > water_depth:
+			speed = 0.0
+	return speed
+
+
+## The ground's height at p (a ray down from a little over him): what the water's depth ahead is measured from.
+func _ground_y(p: Vector3, fallback: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, fallback + 1.5, p.z), Vector3(p.x, fallback - 4.0, p.z))
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return float(hit["position"].y) if not hit.is_empty() else fallback
 
 
 func _animate(delta: float) -> void:

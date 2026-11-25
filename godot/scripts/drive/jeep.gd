@@ -11,6 +11,8 @@ extends VehicleBody3D
 
 const Dents := preload("res://scripts/drive/dents.gd")
 const Surfaces := preload("res://scripts/surfaces.gd")
+const WaterPhysics := preload("res://scripts/physics/water_physics.gd")
+const Splash := preload("res://scripts/physics/splash.gd")
 const Prof := preload("res://scripts/drive/prof.gd")
 const MB := preload("res://scripts/drive/mesh_builder.gd")
 const RiderPose := preload("res://scripts/drive/rider_pose.gd")
@@ -379,6 +381,8 @@ static func _available(kind: String) -> bool:
 
 ## Rebuild this car as another vehicle (GTA-style: you just got into it).
 func configure(kind: String, paint := Color(0, 0, 0, 0)) -> void:
+	water_stalled = false                       # (another vehicle: whatever water the last one met isn't its)
+	water_depth = 0.0
 	_paint = paint
 	for c in get_children():
 		if c == _engine or c == _horn:
@@ -2039,6 +2043,7 @@ func _physics_process_body(delta: float) -> void:
 	if v > 0.3:
 		# rolling resistance and air drag, this vehicle's own (and more of it off the tarmac)
 		apply_central_force(-linear_velocity / v * (crr * mass * 9.81 + 0.6 * cda * v * v + _surface_drag * mass / 1500.0 * minf(v, 12.0)))
+	_through_water(delta, v)
 	# speed-sensitive steering: full lock at a crawl, a few degrees at highway speed
 	# full lock only at a crawl (hairpins, parking); it falls away quickly once you're moving
 	var s := smoothstep(0.0, 18.0, absf(speed))
@@ -2063,6 +2068,64 @@ func _physics_process_body(delta: float) -> void:
 ## its share, `along` m/s in the direction `n`, as if the two had moved off together.
 func share_momentum(n: Vector3, along: float) -> void:
 	_share = Vector4(n.x, n.y, n.z, along)
+
+
+## Through water (the world-physics brief, stage 1; scripts/physics/water_physics.gd): the depth over each wheel's
+## contact; the water pushing back on what's under it, ½·ρ·Cd·(width × depth)·v² (water is heavy: half a metre of it at
+## a walk stops a car within a few lengths); over the vehicle's wading depth (a scooter's 0.22 m, a car's 0.3, the SUV's
+## 0.45, a bus's or lorry's 0.6) the engine takes in water and stops, and turns over again a few seconds after it's
+## out; spray thrown from the wheels moving through it. Not afloat: a road vehicle doesn't swim (the brief), so deep
+## water is a wall of drag and a dead engine, not a boat. Approximations: no water filling the cabin, no current.
+var water_depth := 0.0                  # (deepest over a wheel's contact, m)
+var water_stalled := false
+var _dry_t := 0.0
+var _spray_t := 0.0
+
+
+func wading_depth() -> float:
+	if two_wheeler:
+		return 0.22
+	if mass > 4000.0:
+		return 0.6
+	return 0.45 if vehicle == "luxury_suv" else 0.3
+
+
+func _through_water(delta: float, v: float) -> void:
+	var deepest := 0.0
+	var width := 0.0
+	for w in _wheels:
+		var vw := w as VehicleWheel3D
+		var d := WaterPhysics.submerged(vw.global_position - Vector3.UP * vw.wheel_radius)
+		if d > 0.0:
+			deepest = maxf(deepest, d)
+			width += 0.5 if two_wheeler else 0.45                 # (each wheel's share of what meets the water)
+	water_depth = deepest
+	if deepest <= 0.01:
+		if water_stalled:
+			_dry_t += delta
+			if _dry_t > 4.0:                                     # (out, dried a little: it turns over again)
+				water_stalled = false
+				print("VEHICLE %s: the engine turns over again" % vehicle)
+		return
+	_dry_t = 0.0
+	var wet_front := width * minf(deepest, 0.9)                  # (m²: the wheels and the underside in the water)
+	if v > 0.2:
+		# (quadratic: the water pushed aside; linear: a body deep in it, its weight half carried, barely rolling: a
+		#  car run into a pond stops in the shallows, it doesn't creep on down the bed)
+		apply_central_force(-linear_velocity / v * (0.5 * WaterPhysics.WATER_DENSITY * 0.8 * wet_front * v * v + mass * 1.4 * minf(deepest, 1.5) * v))
+	if deepest > wading_depth() and not water_stalled:
+		water_stalled = true
+		print("VEHICLE %s: water in the engine at %.2f m: stalled" % [vehicle, deepest])
+	if water_stalled:
+		engine_force = 0.0
+	_spray_t -= delta
+	if v > 2.0 and _spray_t <= 0.0 and is_inside_tree():         # (spray from the wheels, more the faster)
+		_spray_t = 0.22
+		for w in _wheels:
+			var vw2 := w as VehicleWheel3D
+			var top := WaterPhysics.surface_at(vw2.global_position)
+			if not is_nan(top):
+				Splash.burst(get_parent(), Vector3(vw2.global_position.x, top, vw2.global_position.z), clampf(v / 12.0, 0.2, 1.0))
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:

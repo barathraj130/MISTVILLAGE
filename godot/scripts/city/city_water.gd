@@ -12,6 +12,7 @@ const Prof := preload("res://scripts/drive/prof.gd")
 ##   temple       the carved theppakulam (steps, parapet, gate, mandapam, lamp pillar) fitted to the tank
 
 const Streamer := preload("res://scripts/city/city_streamer.gd")
+const WaterPhysics := preload("res://scripts/physics/water_physics.gd")
 const NEAR := 900.0
 const FAR := 1200.0
 const SLOPE := 5.0                  # = water.py
@@ -67,6 +68,13 @@ func _ready() -> void:
 		b["name"] = f.get_buffer(f.get_16()).get_string_from_utf8()
 		b["node"] = null
 		bodies.append(b)
+	# the water as physics too (scripts/physics/water_physics.gd): wading, floating things, vehicles; the bed's
+	# height from the streamed tiles
+	WaterPhysics.register(bodies, func(x: float, z: float): return streamer.height_at(x, z) if streamer else NAN)
+	if "--wadetest" in OS.get_cmdline_user_args():
+		_wade_test.call_deferred()
+	if "--drivewadetest" in OS.get_cmdline_user_args():
+		_drive_wade_test.call_deferred()
 	for nm in ["reeds_1", "reeds_2", "reeds_3", "hyacinth_1", "hyacinth_2", "lotus_1", "lotus_2", "egret_stand",
 			"egret_feed", "palmyra", "prosopis_1", "prosopis_2", "theppakulam"]:
 		meshes[nm] = _mesh("res://assets/ponds/%s.glb" % nm)
@@ -638,3 +646,178 @@ void fragment() {
 }
 """
 	return s
+
+
+## (testing) --wadetest: water as physics in the city (the world-physics brief, stage 1). A pond with natural banks
+## (a kuttai, 3 000 to 20 000 m², the nearest such to the city's middle): his car to its bank, Karthik on foot there,
+## facing the middle, walking straight in for 20 s: the depth at his feet, his speed and how far in he is, every
+## second ("WADE ..."); a wooden crate, a sealed bottle and a steel bar dropped in off the bank, where they end up
+## ("WADE float ..."); pictures every 2 s from his own camera (user://wade/).
+func _wade_test() -> void:
+	var tree := get_tree()
+	var city := get_parent()
+	await tree.create_timer(3.0).timeout
+	var pick := {}
+	var best := INF
+	for b in bodies:
+		var box: Rect2 = b["box"]
+		var area := box.size.x * box.size.y
+		if int(b["style"]) == 0 and area > 3000.0 and area < 20000.0:
+			var d := box.get_center().length()
+			if d < best:
+				best = d
+				pick = b
+	if pick.is_empty():
+		print("WADE FAIL: no pond")
+		tree.quit()
+		return
+	var poly: PackedVector2Array = pick["poly"]
+	var c := Vector2.ZERO
+	for q in poly:
+		c += q
+	c /= poly.size()
+	var edge := poly[0]
+	var out_dir := (edge - c).normalized()
+	var bank := edge + out_dir * 7.0                 # (7 m back from the water's edge, on the bank)
+	city.car.global_position = Vector3(bank.x, 500.0, bank.y)
+	city.car.freeze = true
+	var t0 := Time.get_ticks_msec()
+	while is_nan(streamer.height_at(bank.x, bank.y)) and Time.get_ticks_msec() - t0 < 60000:
+		await tree.create_timer(0.5).timeout
+	var gy: float = streamer.height_at(bank.x, bank.y)
+	city.car.global_position = Vector3(bank.x, gy + 1.0, bank.y) + Vector3(out_dir.x, 0, out_dir.y) * 3.0
+	city.car.freeze = false
+	await tree.create_timer(1.5).timeout
+	city.toggle_on_foot()
+	await tree.create_timer(1.0).timeout
+	var w = city.walker
+	if w == null:
+		print("WADE FAIL: not on foot")
+		tree.quit()
+		return
+	w.spawn_at(Vector3(bank.x, gy + 0.2, bank.y), Vector3(c.x, gy, c.y))
+	w.activate()
+	print("WADE pond at (%.0f, %.0f), water level %.1f, his bank %.1f; walking in" % [c.x, c.y, float(pick["level"]), gy])
+	# floating things off the bank, a little to his side
+	var side := Vector3(-out_dir.y, 0, out_dir.x) * 3.0
+	var drops: Array = []
+	for spec in [["crate", Vector3(0.5, 0.3, 0.5), 600.0], ["bottle", Vector3(0.08, 0.25, 0.08), 120.0], ["steel bar", Vector3(0.4, 0.05, 0.05), 7850.0]]:
+		var rb := RigidBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = spec[1]
+		cs.shape = bs
+		rb.add_child(cs)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = spec[1]
+		mi.mesh = bm
+		rb.add_child(mi)
+		rb.mass = float(spec[2]) * bs.size.x * bs.size.y * bs.size.z
+		rb.can_sleep = false
+		city.add_child(rb)
+		var into := edge.lerp(c, 0.25)
+		rb.global_position = Vector3(into.x, float(pick["level"]) + 1.0, into.y) + side + Vector3(drops.size() * 0.8, 0, 0)
+		rb.add_child(preload("res://scripts/physics/buoyancy.gd").new())
+		drops.append([spec[0], rb])
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://wade"))
+	Input.action_press("move_forward")
+	var start: Vector3 = w.global_position
+	for k in 20:
+		await tree.create_timer(1.0).timeout
+		var hv := Vector2(w.velocity.x, w.velocity.z).length()
+		print("WADE %2d s: water at his feet %.2f m, speed %.2f m/s, %.1f m from where he started" % [k + 1, float(w.water_depth), hv, w.global_position.distance_to(start)])
+		if k % 2 == 1:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://wade/wade_%02d.jpg" % (k + 1)), 0.85)
+	Input.action_release("move_forward")
+	for d in drops:
+		var rb: RigidBody3D = d[1]
+		var top: float = WaterPhysics.surface_at(rb.global_position)
+		print("WADE float %-9s: %s" % [d[0], ("floating, its middle %.2f m from the surface" % (rb.global_position.y - top)) if not is_nan(top) and absf(rb.global_position.y - top) < 0.4 else ("%.2f m under the surface" % (top - rb.global_position.y) if not is_nan(top) else "not over the water")])
+	print("WADE done")
+	tree.quit()
+
+
+## (testing) --drivewadetest: a vehicle driven into water (the same pond as --wadetest): the city's car, then his
+## scooter, each from 25 m back on the bank at a steady throttle for 14 s; its speed, the water over its wheels and
+## whether its engine has drowned, every second ("DRIVEWADE ..."), pictures (user://wade/drive_*.jpg).
+func _drive_wade_test() -> void:
+	var tree := get_tree()
+	var city := get_parent()
+	await tree.create_timer(3.0).timeout
+	var pick := {}
+	var best := INF
+	for b in bodies:
+		var box: Rect2 = b["box"]
+		var area := box.size.x * box.size.y
+		if int(b["style"]) == 0 and area > 3000.0 and area < 20000.0 and box.get_center().length() < best:
+			best = box.get_center().length()
+			pick = b
+	var poly: PackedVector2Array = pick["poly"]
+	var c := Vector2.ZERO
+	for q in poly:
+		c += q
+	c /= poly.size()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://wade"))
+	# a clear run in: round the shore, the first place where nothing (a palm, a pole: they're solid) stands between
+	# 25 m back on the bank and the water's edge
+	city.car.global_position = Vector3(poly[0].x, 500.0, poly[0].y)
+	city.car.freeze = true
+	var t1 := Time.get_ticks_msec()
+	while is_nan(streamer.height_at(poly[0].x, poly[0].y)) and Time.get_ticks_msec() - t1 < 60000:
+		await tree.create_timer(0.5).timeout
+	await tree.create_timer(2.0).timeout
+	var edge := poly[0]
+	var space: PhysicsDirectSpaceState3D = city.car.get_world_3d().direct_space_state
+	for i in range(0, poly.size(), 3):
+		var e := poly[i]
+		var od := (e - c).normalized()
+		var s0 := e + od * 25.0
+		var ok := true
+		for lateral in [-1.0, 0.0, 1.0]:
+			var sd: Vector2 = Vector2(-od.y, od.x) * float(lateral)
+			var a3 := Vector3(s0.x + sd.x, float(pick["level"]) + 2.5, s0.y + sd.y)
+			var b3 := Vector3(e.x + sd.x, float(pick["level"]) + 1.0, e.y + sd.y)
+			var q := PhysicsRayQueryParameters3D.create(a3, b3)
+			q.exclude = [city.car.get_rid()]
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty() and (hit["position"] as Vector3).distance_to(b3) > 3.0:
+				ok = false
+		if ok:
+			edge = e
+			break
+	var out_dir := (edge - c).normalized()
+	for kind in ["", "karthik_scooter"]:
+		var car = city.car
+		if kind != "":
+			car.configure(kind)
+		var start := edge + out_dir * (25.0 if kind == "" else 12.0)   # (the scooter from nearer: past the trees)
+		car.global_position = Vector3(start.x, 500.0, start.y)
+		car.freeze = true
+		var t0 := Time.get_ticks_msec()
+		while is_nan(streamer.height_at(start.x, start.y)) and Time.get_ticks_msec() - t0 < 60000:
+			await tree.create_timer(0.5).timeout
+		var gy: float = streamer.height_at(start.x, start.y)
+		var face := Vector3(c.x - start.x, 0, c.y - start.y).normalized()
+		car.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), Vector3(start.x, gy + 1.0, start.y))
+		if (car.forward() as Vector3).dot(face) < 0.0:          # (its own front, whichever axis the model uses)
+			car.global_transform = Transform3D(Basis.looking_at(-face, Vector3.UP), Vector3(start.x, gy + 1.0, start.y))
+		car.linear_velocity = Vector3.ZERO
+		car.freeze = false
+		await tree.create_timer(1.5).timeout
+		car.autopilot = true
+		car.in_brake = 0.0
+		car.in_handbrake = false
+		car.in_steer = 0.0
+		car.in_throttle = 0.7
+		print("DRIVEWADE %s from the bank, %.0f m from the water" % [car.vehicle, 25.0])
+		for k in 14:
+			await tree.create_timer(1.0).timeout
+			print("DRIVEWADE %s %2d s: %.1f km/h, water over the wheels %.2f m, engine %s" % [car.vehicle, k + 1, absf(float(car.speed)) * 3.6, float(car.water_depth), "drowned" if car.water_stalled else "running"])
+			if k == 7 or k == 11:
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://wade/drive_%s_%02d.jpg" % [car.vehicle, k + 1]), 0.85)
+		car.in_throttle = 0.0
+	print("DRIVEWADE done")
+	tree.quit()
