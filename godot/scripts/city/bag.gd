@@ -58,11 +58,12 @@ func toggle() -> void:
 	tray.clear()
 	_discard = ""
 	lang = city.story.lang if city.story else "en"
-	if visible and city.store:                      # (pictures of what's in it: drawn by the counter's kit)
+	var st = city.get("store")                      # (the city's counter; the hill drive's bag has none)
+	if visible and st:                              # (pictures of what's in it: drawn by the counter's kit)
 		var want: Array = []
 		for id in _items():
 			want.append({"id": str(id), "price": 0, "left": -1, "note": ""})
-		city.store.call("_thumbs_for", want)
+		st.call("_thumbs_for", want)
 
 
 ## Use one (by id): food and drink go to a table (food_shops.gd); first aid now; the safety things stay in the bag.
@@ -202,7 +203,8 @@ func _draw() -> void:
 	_txt(box.position + Vector2(w - 200 * k, 40 * k), L("Wallet ₹%d", "பர்ஸ் ₹%d") % money, 15 * k, INK2, 600, 176 * k, HORIZONTAL_ALIGNMENT_RIGHT)
 	if items.is_empty():
 		_txt(box.position + Vector2(24 * k, 84 * k), L("Empty. Stalls and shops sell snacks, tea, water, first aid.", "காலி. கடைகள்ல சாப்பாடு, டீ, தண்ணீர், முதலுதவி எல்லாம் கிடைக்கும்."), 15 * k, INK2, 400, w - 48 * k)
-	var thumbs: Dictionary = city.store.get("_thumbs") if city.store else {}
+	var st2 = city.get("store")
+	var thumbs: Dictionary = st2.get("_thumbs") if st2 else {}
 	var shown := int((h - 150 * k) / row)
 	var first := clampi(_sel - shown + 1, 0, maxi(items.size() - shown, 0))
 	for j in mini(shown, items.size() - first):

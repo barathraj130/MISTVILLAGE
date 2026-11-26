@@ -104,6 +104,8 @@ var _herd_log_t := -10.0             # (testing: --autodrive logs the traffic ro
 const Goods := preload("res://scripts/city/goods.gd")
 const StoreUI := preload("res://scripts/city/store.gd")
 const BagUI := preload("res://scripts/city/bag.gd")
+const FinaleFilm := preload("res://scripts/drive/finale_film.gd")
+var _film                                         # Part 1's last ride as a film (finale_film.gd), while it plays
 var store: Control                 # a shop's counter in the hill towns (store.gd, as in the city)
 var bag: Control                   # what he carries (bag.gd), B
 var _b_down := false
@@ -621,6 +623,16 @@ func _start() -> void:
 	cam.make_current()
 	Graphics.apply_window()
 	_apply_quality()
+	if not _finale.is_empty() and not "--nofilm" in args:   # (the climb as a film, then his own at the gate)
+		_film = FinaleFilm.new()
+		_film.name = "FinaleFilm"
+		_film.game = self
+		_film.log_shots = "--filmtest" in args
+		for a in args:
+			if a.begins_with("--shots="):
+				_film.shot_dir = a.get_slice("=", 1)
+		add_child(_film)
+		_film.start.call_deferred()
 	if "--autodrive" in args:
 		jeep.autopilot = true
 		for s in route.stages:
@@ -947,7 +959,7 @@ func _interactions() -> void:
 				tea_break = true
 				sim.money -= 20
 				_message("Chai break, ₹20. Below you, the plains have vanished under a sea of clouds.", 6.0)
-	if action.is_valid() and (Input.is_action_just_pressed("interact") or (jeep.autopilot and _prompt.contains("chai"))):
+	if action.is_valid() and not (_film and _film.playing) and (Input.is_action_just_pressed("interact") or (jeep.autopilot and _prompt.contains("chai"))):
 		action.call()
 		_prompt = ""
 
@@ -1296,6 +1308,9 @@ func _process(delta: float) -> void:
 		town_traffic.player = walker if walker else jeep
 	if pedestrians:
 		pedestrians.player = walker if walker else jeep
+	if _film and _film.playing:                         # (the film: no keys but its own skip)
+		_screenshots()
+		return
 	var bk := Input.is_key_pressed(KEY_B)
 	if bk and not _b_down and bag and not store.visible:
 		bag.toggle()
@@ -1859,6 +1874,7 @@ func _snap() -> void:
 					var hit := get_world_3d().direct_space_state.intersect_ray(q)
 					var y: float = (hit["position"] as Vector3).y if hit else jeep.global_position.y
 					walker.spawn_at(Vector3(out.x, y + 1.0, out.y), Vector3(mid.x, y + 1.0, mid.y))
+					sim.money = maxi(sim.money, 500)  # (a self-test: never saved; money to buy with)
 					print("SHOPTEST at a %s in %s, %.0f m from the car; wallet %d" % [best["kind"], best["town"], (best["centre"] as Vector2).distance_to(Vector2(jeep.global_position.x, jeep.global_position.z)), sim.money])
 				1:
 					print("SHOPTEST prompt: %s" % _prompt)
