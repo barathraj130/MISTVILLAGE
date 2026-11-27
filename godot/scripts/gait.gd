@@ -26,6 +26,7 @@ extends Node
 ## quiet and comes back when he moves again.
 const Prof := preload("res://scripts/drive/prof.gd")
 const HeadLook := preload("res://scripts/story/head_look.gd")
+const PoseFade := preload("res://scripts/pose_fade.gd")
 const Surfaces := preload("res://scripts/surfaces.gd")
 
 const SLOW := 0.9
@@ -39,6 +40,13 @@ const SPRINT := 5.6
 ##  landed besides: foot_ik.gd)
 const POINTS := [["LocoSlow", SLOW, 0.86], ["LocoWalk", WALK, 1.27], ["LocoFast", FAST, 1.61], ["LocoJog", JOG, 2.86],
 	["LocoSprint", SPRINT, 3.58]]
+## (2026-11-27: the Loco clips remade with each foot on a path over the ground (tools/humans/karthik_loco.py,
+##  story_cast.py FOOT_PATH), in story_karthik_loco.glb, put in place of his own when it's there: a cycle covers
+##  exactly these metres, set in the clips, not measured from them. docs/HUMANS_AUDIT_2026-11-27.md)
+const LOCO_GLB := "res://assets/people/story_karthik_loco.glb"
+const POINTS_PATH := [["LocoSlow", SLOW, 1.12], ["LocoWalk", WALK, 1.45], ["LocoFast", FAST, 1.80], ["LocoJog", JOG, 2.62],
+	["LocoSprint", SPRINT, 3.63]]
+var points: Array = POINTS
 const CLIPS := ["LocoSlow", "LocoWalk", "LocoFast", "LocoJog", "LocoSprint", "Idle", "Tired", "StepTurn", "HandOpen", "HandPoint",
 	"HandPhone", "HandPapers", "HandFist", "HandGrip", "Crouch", "CrouchWalk"]
 const CROUCH := 0.6                   # m/s, crouched (CrouchWalk: ~0.34 m a cycle)
@@ -84,6 +92,13 @@ var _step_players: Array = []
 var _step_i := 0
 var _splash: CPUParticles3D
 var _sk: Skeleton3D
+const LOC := "parameters/sm/Locomotion/"
+const CRO := "parameters/sm/Crouch/"
+var _air_ok := false                  # the model has Jump, Fall and Land (story_karthik_loco.glb)
+var _air_t := 0.0                     # seconds off the ground
+var _jumped := false                  # this time off the ground began with a jump (player.gd: Space)
+var _landing := 0.0
+var machine := "Locomotion"           # the state machine's state now (for the debug and the tests)
 var _fl := -1
 var _fr := -1
 
@@ -99,64 +114,169 @@ static func attach(player: CharacterBody3D, model: Node3D, anim: AnimationPlayer
 	g.name = "Gait"
 	g.p = player
 	g.ap = anim
+	if model.scene_file_path.ends_with("story_karthik.glb") and not "--oldloco" in OS.get_cmdline_user_args() \
+			and use_path_clips(anim):
+		g.points = POINTS_PATH
 	player.add_child(g)
 	g._build(model)
 	return g
 
 
+## The foot-path Loco clips (story_karthik_loco.glb) in place of the model's own, in its default library (shared by
+## every Karthik made from story_karthik.glb: the story's actor walks as he does). False if the file isn't there.
+static func use_path_clips(anim: AnimationPlayer) -> bool:
+	if not ResourceLoader.exists(LOCO_GLB) or not anim.has_animation_library(""):
+		return false
+	var lib := anim.get_animation_library("")
+	if lib.has_meta("loco_path"):
+		return true
+	var src := (load(LOCO_GLB) as PackedScene).instantiate()
+	var aps := src.find_children("*", "AnimationPlayer", true, false)
+	if aps.is_empty():
+		src.free()
+		return false
+	var sap := aps[0] as AnimationPlayer
+	var n := 0
+	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"]]:
+		var nm := StringName(pt[0])
+		if sap.has_animation(nm) and not lib.has_animation(nm):       # (the air: new)
+			lib.add_animation(nm, sap.get_animation(nm).duplicate())
+			continue
+		if sap.has_animation(nm) and lib.has_animation(nm):
+			lib.remove_animation(nm)
+			lib.add_animation(nm, sap.get_animation(nm).duplicate())
+			n += 1
+	src.free()
+	lib.set_meta("loco_path", n == POINTS_PATH.size())
+	return n == POINTS_PATH.size()
+
+
+## A looping clip from the Blender tools starts with a frame that repeats the next (the exporter's frame 0 = frame
+## 1): every cycle held one pose for 1/24 s (a hitch each step) and ran 1/24 s long. Shifted to start at frame 1,
+## the key at 0 put back by sampling it, the length one cycle: the end meets the start exactly. Once per clip.
+const FRAME := 1.0 / 24.0
+
+
+static func seamless(a: Animation) -> void:
+	if a.has_meta("seamless") or a.length <= FRAME * 2.0:
+		return
+	a.set_meta("seamless", true)
+	var held := true                                     # (only if it really begins with the held frame)
+	for i in a.get_track_count():
+		if a.track_get_type(i) == Animation.TYPE_ROTATION_3D and a.track_get_key_count(i) > 2:
+			if not a.rotation_track_interpolate(i, 0.0).is_equal_approx(a.rotation_track_interpolate(i, FRAME * 0.9)):
+				held = false
+				break
+	if not held:
+		return
+	for i in a.get_track_count():
+		var tt := a.track_get_type(i)
+		if tt != Animation.TYPE_ROTATION_3D and tt != Animation.TYPE_POSITION_3D and tt != Animation.TYPE_SCALE_3D:
+			continue
+		var first: Variant = a.rotation_track_interpolate(i, FRAME) if tt == Animation.TYPE_ROTATION_3D else \
+			(a.position_track_interpolate(i, FRAME) if tt == Animation.TYPE_POSITION_3D else a.scale_track_interpolate(i, FRAME))
+		var keys := []
+		for k in a.track_get_key_count(i):
+			var t := a.track_get_key_time(i, k) - FRAME
+			if t > 0.0005:
+				keys.append([t, a.track_get_key_value(i, k)])
+		while a.track_get_key_count(i) > 0:
+			a.track_remove_key(i, 0)
+		a.track_insert_key(i, 0.0, first)
+		for kv in keys:
+			a.track_insert_key(i, kv[0], kv[1])
+	a.length -= FRAME
+
+
 func _build(model: Node3D) -> void:
 	for c in CLIPS:
 		ap.get_animation(c).loop_mode = Animation.LOOP_LINEAR
-	var root := AnimationNodeBlendTree.new()
+		if points == POINTS_PATH:                          # (the foot-path set: their cycle exactly 1 s, S metres)
+			seamless(ap.get_animation(c))
+	var loco := AnimationNodeBlendTree.new()          # LOCOMOTION: standing, turning on the spot, walking, running
 	var move := AnimationNodeBlendSpace1D.new()
 	move.sync = true                                     # (the heels of every clip down together)
 	move.min_space = 0.0
 	move.max_space = 7.0
-	for pt in POINTS:
+	for pt in points:
 		var an := AnimationNodeAnimation.new()
 		an.animation = pt[0]
-		move.add_blend_point(an, float(pt[1]))
-	root.add_node("move", move)
-	root.add_node("cadence", AnimationNodeTimeScale.new())
-	root.connect_node("cadence", 0, "move")
+		move.add_blend_point(an, float(pt[1]), -1, StringName(pt[0]))
+	loco.add_node("move", move)
+	loco.add_node("cadence", AnimationNodeTimeScale.new())
+	loco.connect_node("cadence", 0, "move")
 	for c in ["Idle", "Tired", "StepTurn"]:
 		var an := AnimationNodeAnimation.new()
 		an.animation = c
-		root.add_node(c.to_lower(), an)
+		loco.add_node(c.to_lower(), an)
 	var idle_in := "idle"
 	if ap.has_animation("IdlePocket"):                   # standing a while: the hands into his pockets, now and then
 		ap.get_animation("IdlePocket").loop_mode = Animation.LOOP_LINEAR
 		var pk := AnimationNodeAnimation.new()
 		pk.animation = "IdlePocket"
-		root.add_node("idlepocket", pk)
+		loco.add_node("idlepocket", pk)
 		var pm := AnimationNodeBlend2.new()
 		pm.sync = true                                   # (the two stand alike: the weight shifting together)
-		root.add_node("pocketmix", pm)
-		root.connect_node("pocketmix", 0, "idle")
-		root.connect_node("pocketmix", 1, "idlepocket")
+		loco.add_node("pocketmix", pm)
+		loco.connect_node("pocketmix", 0, "idle")
+		loco.connect_node("pocketmix", 1, "idlepocket")
 		idle_in = "pocketmix"
-	root.add_node("rest", AnimationNodeBlend2.new())
-	root.connect_node("rest", 0, idle_in)
-	root.connect_node("rest", 1, "tired")
-	root.add_node("stand", AnimationNodeBlend2.new())
-	root.connect_node("stand", 0, "rest")
-	root.connect_node("stand", 1, "stepturn")
-	root.add_node("out", AnimationNodeBlend2.new())
-	root.connect_node("out", 0, "stand")
-	root.connect_node("out", 1, "cadence")
+	loco.add_node("rest", AnimationNodeBlend2.new())
+	loco.connect_node("rest", 0, idle_in)
+	loco.connect_node("rest", 1, "tired")
+	loco.add_node("stand", AnimationNodeBlend2.new())
+	loco.connect_node("stand", 0, "rest")
+	loco.connect_node("stand", 1, "stepturn")
+	loco.add_node("out", AnimationNodeBlend2.new())
+	loco.connect_node("out", 0, "stand")
+	loco.connect_node("out", 1, "cadence")
+	loco.connect_node("output", 0, "out")
+	var crouch := AnimationNodeBlendTree.new()        # CROUCH: low and still, or stepping low
 	for c in ["Crouch", "CrouchWalk"]:                   # crouched: still, or stepping low (its own pace)
 		var an := AnimationNodeAnimation.new()
 		an.animation = c
-		root.add_node(c.to_lower(), an)
-	root.add_node("ccad", AnimationNodeTimeScale.new())
-	root.connect_node("ccad", 0, "crouchwalk")
-	root.add_node("cmove", AnimationNodeBlend2.new())
-	root.connect_node("cmove", 0, "crouch")
-	root.connect_node("cmove", 1, "ccad")
-	root.add_node("crouchmix", AnimationNodeBlend2.new())
-	root.connect_node("crouchmix", 0, "out")
-	root.connect_node("crouchmix", 1, "cmove")
-	var last := "crouchmix"
+		crouch.add_node(c.to_lower(), an)
+	crouch.add_node("ccad", AnimationNodeTimeScale.new())
+	crouch.connect_node("ccad", 0, "crouchwalk")
+	crouch.add_node("cmove", AnimationNodeBlend2.new())
+	crouch.connect_node("cmove", 0, "crouch")
+	crouch.connect_node("cmove", 1, "ccad")
+	crouch.connect_node("output", 0, "cmove")
+	# The state machine (2026-11-27): the moving body's states, each a blend of its own, cross-faded into each other
+	# (the brief's IDLE / WALK / FAST_WALK / RUN / SPRINT / TURN are the Locomotion blend on his speed and turning;
+	# CROUCH / CROUCH_WALK the Crouch blend; JUMP, FALL, LAND the air). update() asks it to travel (_machine()).
+	var sm := AnimationNodeStateMachine.new()
+	sm.add_node("Locomotion", loco, Vector2(0, 0))
+	sm.add_node("Crouch", crouch, Vector2(250, 0))
+	var air := ap.has_animation("Jump") and ap.has_animation("Fall") and ap.has_animation("Land")
+	if air:
+		ap.get_animation("Fall").loop_mode = Animation.LOOP_LINEAR
+		seamless(ap.get_animation("Fall"))
+		ap.get_animation("Jump").loop_mode = Animation.LOOP_NONE
+		ap.get_animation("Land").loop_mode = Animation.LOOP_NONE
+		for c in ["Jump", "Fall", "Land"]:
+			var an := AnimationNodeAnimation.new()
+			an.animation = c
+			sm.add_node(c, an, Vector2(125 * ["Jump", "Fall", "Land"].find(c), 200))
+	_air_ok = air
+	_tr(sm, "Start", "Locomotion", 0.0, true)
+	_tr(sm, "Locomotion", "Crouch", 0.3)
+	_tr(sm, "Crouch", "Locomotion", 0.3)
+	if air:
+		_tr(sm, "Locomotion", "Jump", 0.1)
+		_tr(sm, "Locomotion", "Fall", 0.3)               # (walked off an edge)
+		_tr(sm, "Crouch", "Fall", 0.3)
+		_tr(sm, "Jump", "Fall", 0.25, true)               # (the drive off the ground over, still up: the air)
+		_tr(sm, "Jump", "Land", 0.1)                     # (a short hop: down before it's over)
+		_tr(sm, "Fall", "Land", 0.08)
+		_tr(sm, "Land", "Locomotion", 0.25, true)        # (the knees taken up: on as he was)
+		_tr(sm, "Land", "Jump", 0.1)
+		_tr(sm, "Jump", "Locomotion", 0.2)
+		_tr(sm, "Fall", "Locomotion", 0.2)
+		_tr(sm, "Land", "Crouch", 0.25)
+	var root := AnimationNodeBlendTree.new()
+	root.add_node("sm", sm)
+	var last := "sm"
 	for side in ["l", "r"]:                              # a hand's own pose over whatever he's doing (hand())
 		var hn := AnimationNodeAnimation.new()
 		hn.animation = "HandOpen"
@@ -181,6 +301,8 @@ func _build(model: Node3D) -> void:
 		_sk = sks[0]
 		_fl = _sk.find_bone("foot_l")
 		_fr = _sk.find_bone("foot_r")
+		if not "--nofade" in OS.get_cmdline_user_args():
+			fader = PoseFade.attach(_sk, ap, tree)
 		look = HeadLook.new()
 		look.name = "WalkLook"
 		_sk.add_child(look)
@@ -215,6 +337,15 @@ func _build(model: Node3D) -> void:
 	_splash.top_level = true
 	add_child(_splash)
 	_actions()
+
+
+func _tr(sm: AnimationNodeStateMachine, from: String, to: String, xfade: float, at_end := false) -> void:
+	var t := AnimationNodeStateMachineTransition.new()
+	t.xfade_time = xfade
+	if at_end:
+		t.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END
+		t.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+	sm.add_transition(from, to, t)
 
 
 ## The tracks of one hand's bones (the wrist and every finger joint) as the clips name them.
@@ -381,6 +512,26 @@ func decel(from: float) -> float:
 	return d * float(Surfaces.foot_of(surface)["stop"])
 
 
+## Handing him over (2026-11-27): the tree stops and `clip` starts (pose_fade.gd blends from the pose he was in, so
+## it doesn't snap); resume() is the way back: the tree has him again, faded in the same way.
+var fader: Node                       # pose_fade.gd, under his skeleton
+
+
+func release(clip := "", blend := 0.0) -> void:
+	held = true
+	if tree.active:
+		tree.active = false
+	if clip != "" and ap.has_animation(clip):
+		ap.play(clip, blend)
+
+
+func resume() -> void:
+	held = false
+	if ap.is_playing():
+		ap.stop(true)
+	tree.active = true
+
+
 ## Each physics frame from player.gd after it moved: his breath, the ground, the clips, the head, the camera.
 func update(delta: float, sp: float, turning: float, down: bool) -> void:
 	var _p0 := Time.get_ticks_usec()
@@ -390,7 +541,7 @@ func update(delta: float, sp: float, turning: float, down: bool) -> void:
 	if externally and tree.active:                       # (someone else is playing his clips: leave them be)
 		tree.active = false
 	elif not externally and not tree.active:
-		tree.active = true
+		resume()
 	_breath(delta, sp)
 	_surf_t -= delta
 	if _surf_t <= 0.0:
@@ -426,18 +577,18 @@ func _blend(delta: float, sp: float, turning: float, down: bool) -> void:
 	var moving := 0.0 if down else clampf((sp - 0.08) / 0.45, 0.0, 1.0)
 	_move_w = lerpf(_move_w, moving, 1.0 - exp(-delta * 10.0))
 	var pos := clampf(sp, SLOW, SPRINT)
-	tree.set("parameters/move/blend_position", pos)
+	tree.set(LOC + "move/blend_position", pos)
 	var cyc := _cycle(pos)                               # the ground one cycle covers at this blend (m)
 	var scale := maxf(sp, 0.25) / cyc                    # cycles a second: the feet keep pace with the ground
 	if backing:
 		scale = -scale
-	tree.set("parameters/cadence/scale", scale)
+	tree.set(LOC + "cadence/scale", scale)
 	var want_turn := clampf(absf(turning) / 2.0, 0.0, 1.0) if sp < 0.3 and not down else 0.0
 	_turn_w = lerpf(_turn_w, want_turn, 1.0 - exp(-delta * 8.0))
-	tree.set("parameters/stand/blend_amount", _turn_w)
+	tree.set(LOC + "stand/blend_amount", _turn_w)
 	var tired := clampf((55.0 - stamina) / 45.0, 0.0, 1.0) if (spent or stamina < 55.0) else 0.0
 	_tired_w = lerpf(_tired_w, tired, 1.0 - exp(-delta * 2.0))
-	tree.set("parameters/rest/blend_amount", _tired_w)
+	tree.set(LOC + "rest/blend_amount", _tired_w)
 	if sp < 0.1 and not down and not backing and _tired_w < 0.3:   # standing still: the hands go into his pockets
 		_still += delta                                  # after a while, come out again, go back in...
 		if _still > _pocket_at:
@@ -448,12 +599,12 @@ func _blend(delta: float, sp: float, turning: float, down: bool) -> void:
 		_pocket = false
 		_pocket_at = 8.0
 	_pocket_w = move_toward(_pocket_w, 1.0 if _pocket else 0.0, delta * (1.2 if _pocket else 3.0))
-	tree.set("parameters/pocketmix/blend_amount", _pocket_w)
-	tree.set("parameters/out/blend_amount", _move_w)
+	tree.set(LOC + "pocketmix/blend_amount", _pocket_w)
+	tree.set(LOC + "out/blend_amount", _move_w)
 	_crouch_w = move_toward(_crouch_w, 1.0 if crouched else 0.0, delta * 3.5)   # (down or up in about a third of a second)
-	tree.set("parameters/crouchmix/blend_amount", _crouch_w)
-	tree.set("parameters/cmove/blend_amount", _move_w)
-	tree.set("parameters/ccad/scale", maxf(sp, 0.2) / CROUCH_CYCLE)
+	_machine(delta, down)
+	tree.set(CRO + "cmove/blend_amount", _move_w)
+	tree.set(CRO + "ccad/scale", maxf(sp, 0.2) / CROUCH_CYCLE)
 	for sd in ["l", "r"]:
 		_hand_w[sd] = move_toward(_hand_w[sd], 1.0 if _hand[sd] != "" else 0.0, delta * 5.0)
 		tree.set("parameters/hand_%s/blend_amount" % sd, _hand_w[sd])
@@ -461,17 +612,60 @@ func _blend(delta: float, sp: float, turning: float, down: bool) -> void:
 		state = "turn"
 	if backing:
 		state = "back"
+	if machine in ["Jump", "Fall", "Land"]:
+		state = machine.to_lower()
+
+
+## Which state the machine should be in: off the ground a moment (not a kerb's step down), the air; down again
+## after a real time in it, the landing (which plays out and goes on into walking by itself); low, Crouch.
+func _machine(delta: float, down: bool) -> void:
+	var pb := tree.get("parameters/sm/playback") as AnimationNodeStateMachinePlayback
+	if pb == null:
+		return
+	var cur := str(pb.get_current_node())
+	machine = cur
+	var floor_ := p.is_on_floor() or down
+	if floor_:
+		var was := _air_t
+		_air_t = 0.0
+		if _air_ok and cur in ["Jump", "Fall"] and (was > 0.25 or _jumped):
+			_jumped = false
+			_landing = 0.3                               # (asked: held until the machine is there, not overruled
+			pb.travel("Land")                            #  next frame while it's still on its way)
+			return
+		_jumped = false
+		if _landing > 0.0 and cur != "Land":
+			_landing -= delta
+			return
+		_landing = 0.0
+		if cur == "Land":                                # (it plays out, then on to Locomotion by itself)
+			if crouched:
+				pb.travel("Crouch")
+			return
+		var want := "Crouch" if crouched else "Locomotion"
+		if cur != want:
+			pb.travel(want)
+		return
+	_air_t += delta
+	if p.velocity.y > 2.0 and _air_t < 0.1:
+		_jumped = true
+	if not _air_ok:
+		return
+	if _jumped and cur in ["Locomotion", "Land", "Crouch"]:
+		pb.travel("Jump")
+	elif not _jumped and _air_t > 0.35 and cur in ["Locomotion", "Crouch"]:
+		pb.travel("Fall")
 
 
 ## The cycle's ground at a blend position, interpolated between the clips as their weights are.
 func _cycle(pos: float) -> float:
-	for i in range(POINTS.size() - 1):
-		var a: Array = POINTS[i]
-		var b: Array = POINTS[i + 1]
+	for i in range(points.size() - 1):
+		var a: Array = points[i]
+		var b: Array = points[i + 1]
 		if pos <= float(b[1]):
 			var t := (pos - float(a[1])) / (float(b[1]) - float(a[1]))
 			return lerpf(float(a[2]), float(b[2]), clampf(t, 0.0, 1.0))
-	return float(POINTS[-1][2])
+	return float(points[-1][2])
 
 
 ## What's under his feet: the collision's "surface", the weather's wet; the steps his feet are on (foot IK).
@@ -661,5 +855,5 @@ func _synth(kind: String, rng: RandomNumberGenerator) -> AudioStreamWAV:
 ## (development: --movedebug and the tests)
 func debug_data() -> Dictionary:
 	return {"state": state, "stamina": snappedf(stamina, 0.1), "surface": surface, "stairs": on_stairs,
-		"blend": snappedf(float(tree.get("parameters/move/blend_position")), 0.01),
-		"cadence": snappedf(float(tree.get("parameters/cadence/scale")), 0.01), "tree": tree.active}
+		"blend": snappedf(float(tree.get(LOC + "move/blend_position")), 0.01),
+		"cadence": snappedf(float(tree.get(LOC + "cadence/scale")), 0.01), "tree": tree.active, "machine": machine}

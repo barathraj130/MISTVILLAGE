@@ -1,0 +1,315 @@
+"""
+Karthik's walk and run (docs/HUMANS_AUDIT_2026-11-27.md, stage A0-A2): the five Loco clips (LocoSlow, LocoWalk,
+LocoFast, LocoJog, LocoSprint) made with story_cast.py's foot paths (FOOT_PATH: each foot laid on the ground and the
+leg reaching it, so the foot that carries him stays still), exported ALONE as story_morning.py does: the armature
+with these clips and one hidden triangle, as godot/assets/people/story_karthik_loco.glb. scripts/gait.gd puts them in
+place of the Loco clips inside story_karthik.glb (the model, face and clothes are not rebuilt or changed).
+
+    Blender -b --python tools/humans/karthik_loco.py -- [--cache build/karthik_rig.blend] [--strip DIR] [--old]
+
+--cache   build Karthik once and keep him there (MPFB's build takes ~15 min); later runs open it in seconds
+--strip   pictures from the side, front and back at eight moments of each clip, the ground marked
+--old     the old joint-angle clips (FOOT_PATH off), to compare: measures only, exports nothing
+Prints LOCOPATH <clip> <metres a cycle> <stance slide m/s> <toe dip cm> <hips' range cm> for each clip.
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import story_cast as SC  # noqa: E402
+
+OUT = os.path.join(HERE, "..", "..", "godot", "assets", "people", "story_karthik_loco.glb")
+CLIPS = [c[0] for c in SC.LOCO]
+
+
+def rig(args):
+    cache = os.path.abspath(args[args.index("--cache") + 1]) if "--cache" in args else None
+    if cache and os.path.exists(cache):
+        bpy.ops.wm.open_mainfile(filepath=cache)
+        arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
+        objs = [o for o in bpy.data.objects if o.type == 'MESH' and o.parent == arm]
+        print("LOCO rig from", cache, flush=True)
+        return arm, objs
+    c = [c for c in SC.CAST if c[0] == "karthik"][0]
+    SC.clear()
+    SC.stride = SC.STRIDE.get(c[9], 1.0)
+    arm, objs = SC.build(c)
+    if cache:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        if arm.animation_data:
+            for tr in list(arm.animation_data.nla_tracks):
+                arm.animation_data.nla_tracks.remove(tr)
+        bpy.ops.wm.save_as_mainfile(filepath=cache, copy=True)
+        print("LOCO rig saved", cache, flush=True)
+    return arm, objs
+
+
+def pose(arm, name, t):
+    entry = [c for c in SC.LOCO if c[0] == name][0]
+    SC.AMP_LEG, SC.AMP_ARM, SC.LEAN = entry[2], entry[3], entry[4]
+    SC.LOCO_NOW = name
+    SC.HAND_NOW = "walk" if entry[1] == "walk" else "relaxed"
+    SC.rest(arm)
+    SC.arms_down(arm)
+    (SC.walk_phase if entry[1] == "walk" else SC.run_phase)(arm, t)
+    bpy.context.view_layer.update()
+
+
+def points(arm):
+    out = {}
+    for sd in ("l", "r"):
+        out["heel_" + sd] = SC.head_of(arm, "foot_" + sd)
+        out["ball_" + sd] = SC.head_of(arm, "ball_" + sd)
+        out["toe_" + sd] = SC.tail_of(arm, "ball_" + sd)
+    return out
+
+
+def measure(arm):
+    """Each clip played over the ground at its own pace (the body moving S metres a cycle along -Y): how still the
+    foot that's down stays (the lowest of its heel, ball and toe while within 1.5 cm of where they rest), how far any
+    toe goes under the ground, and how the hips rise and fall."""
+    n = 48
+    rest_pts = None
+    SC.rest(arm)
+    SC.arms_down(arm)
+    bpy.context.view_layer.update()
+    rest_pts = points(arm)
+    res = {}
+    for name in CLIPS:
+        P = SC.PATHS[name] if SC.FOOT_PATH else None
+        S = P["S"] if P else {"LocoSlow": 0.86, "LocoWalk": 1.27, "LocoFast": 1.61, "LocoJog": 2.86, "LocoSprint": 3.58}[name]
+        raw, hips = [], []
+        for k in range(n):
+            pose(arm, name, k / float(n))
+            raw.append(points(arm))
+            hips.append(SC.head_of(arm, "pelvis").z)
+
+        def at(j, key):                                   # over the ground: the body S metres on each cycle
+            return raw[j % n][key] + Vector((0.0, -S * j / float(n), 0.0))
+        slides, dip = [], 0.0
+        for k in range(n):
+            for sd in ("l", "r"):
+                for part in ("heel", "ball", "toe"):
+                    dip = max(dip, rest_pts[part + "_" + sd].z - raw[k][part + "_" + sd].z)
+                down = [part + "_" + sd for part in ("heel", "ball", "toe")
+                        if raw[k][part + "_" + sd].z - rest_pts[part + "_" + sd].z < 0.015]
+                if down:                                  # (m a cycle: at the clip's own pace, a cycle is a second)
+                    slides.append(min(((at(k + 1, key) - at(k - 1, key)) * (n / 2.0)).length for key in down))
+        slides.sort()
+        med = slides[len(slides) // 2] if slides else 0.0
+        p90 = slides[int(len(slides) * 0.9)] if slides else 0.0
+        res[name] = (S, med, p90, dip * 100.0, (max(hips) - min(hips)) * 100.0)
+        print("LOCOPATH %-10s %.2f m/cycle  planted foot moves: median %.3f, 90%% %.3f m/cycle  toe under ground %.1f cm"
+              "  hips rise and fall %.1f cm" % (name, S, med, p90, dip * 100.0, (max(hips) - min(hips)) * 100.0), flush=True)
+    return res
+
+
+def strip(arm, objs, out_dir):
+    sc = bpy.context.scene
+    if arm.animation_data:
+        for tr in arm.animation_data.nla_tracks:
+            tr.mute = True
+    engines = [e.identifier for e in sc.render.bl_rna.properties["engine"].enum_items]
+    sc.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in engines else 'BLENDER_EEVEE'
+    sc.render.resolution_x, sc.render.resolution_y = 420, 720
+    sc.render.image_settings.file_format = 'JPEG'
+    cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
+    sc.collection.objects.link(cam)
+    cam.data.lens = 50
+    sc.camera = cam
+    sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", 'SUN'))
+    sun.data.energy = 3.0
+    sun.rotation_euler = (math.radians(50), 0, math.radians(60))
+    sc.collection.objects.link(sun)
+    floor = bpy.data.objects.new("Floor", bpy.data.meshes.new("Floor"))
+    floor.data.from_pydata([(-3, -3, 0), (3, -3, 0), (3, 3, 0), (-3, 3, 0)], [], [(0, 1, 2, 3)])
+    sc.collection.objects.link(floor)
+    os.makedirs(out_dir, exist_ok=True)
+    views = {"side": (4.2, 0.0, 0.9), "front": (0.0, -4.6, 1.0), "back": (0.0, 4.6, 1.0)}
+    for name, (fn, nf, loop) in AIR.items():          # the air, from the side
+        cam.location = views["side"]
+        cam.rotation_euler = (Vector((0, 0, 0.85)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        for k in range(4):
+            SC.rest(arm)
+            SC.arms_down(arm)
+            fn(arm, k / 4.0 if loop else k / 3.0)
+            sc.render.filepath = os.path.join(out_dir, "%s_side_%d.jpg" % (name, k))
+            bpy.ops.render.render(write_still=True)
+    for name in ("LocoWalk", "LocoJog", "LocoSprint"):
+        for view, loc in views.items():
+            if view != "side" and name == "LocoSprint":
+                continue
+            cam.location = loc
+            cam.rotation_euler = (Vector((0, 0, 0.85)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+            for k in range(8):
+                pose(arm, name, k / 8.0)
+                sc.render.filepath = os.path.join(out_dir, "%s_%s_%d.jpg" % (name, view, k))
+                bpy.ops.render.render(write_still=True)
+    print("LOCOSTRIP", out_dir, flush=True)
+
+
+# ---- in the air (the state machine's JUMP, FALL, LAND: scripts/gait.gd) ----
+# Space lifts him at once (player.gd jump_velocity, no wind-up: the game answers the key), so Jump starts as the legs
+# drive off the ground: straight, the feet pointed, the arms swung up and forward, then the knees come up a little in
+# the air. Fall: the air held (looping), legs a little bent and apart front to back, arms out for balance, a slow
+# reach. Land: the feet flat on the ground as he comes down, the knees and hips giving (the hips ~15 cm down at the
+# deepest, the chest forward, the arms forward for balance), then up again by half a second.
+def _feet(arm, sd, sg, ahead=0.0, lift=0.0, phi=0.0):
+    """A foot `ahead` m in front of where it stands (on his track), `lift` m up, toes up by phi degrees (- pointed)."""
+    G = SC._foot_geom(arm)[sd]
+    A = Vector((sg * SC.TRACK, G["A"].y - ahead, G["A"].z + lift))
+    B = A + SC._rot(phi) @ (G["B"] - G["A"])
+    if phi < 0.0 and lift < 0.01:                    # (on the ball, the heel up: the ball stays on the ground)
+        B = Vector((sg * SC.TRACK, G["B"].y - ahead, G["B"].z))
+        A = B + SC._rot(phi) @ (G["A"] - G["B"])
+    return A, B
+
+
+def _legs(arm, drop, feet):
+    SC.lower(arm, "pelvis", -drop)
+    for sd, sg in (("l", 1.0), ("r", -1.0)):
+        A, B = _feet(arm, sd, sg, *feet[sd])
+        SC._leg_to(arm, sd, A, B, Vector((sg * 0.12, -1.0, 0.0)))
+
+
+def _arms(arm, ahead, out, down):
+    """Both hands placed (two-bone IK, the elbow toward a pole behind, below and out: it bends as an elbow does, no
+    twist): `ahead` m in front of the shoulder, `out` m out to the side, `down` m below it; the hand on along the
+    forearm."""
+    for sd, sg in (("l", 1.0), ("r", -1.0)):
+        sh = SC.head_of(arm, "upperarm_" + sd)
+        el0, wr0 = SC.head_of(arm, "lowerarm_" + sd), SC.head_of(arm, "hand_" + sd)
+        l1, l2 = (el0 - sh).length, (wr0 - el0).length
+        wrist = sh + Vector((sg * out, -ahead, -down))
+        d = wrist - sh
+        if d.length > (l1 + l2) * 0.97:                  # (never a straight, locked arm)
+            wrist = sh + d.normalized() * (l1 + l2) * 0.97
+        elbow = SC.two_bone(sh, wrist, l1, l2, Vector((sg * 0.6, 0.5, -0.6)))
+        SC.aim(arm, "upperarm_" + sd, lambda: SC.head_of(arm, "lowerarm_" + sd), elbow)
+        SC.aim(arm, "lowerarm_" + sd, lambda: SC.head_of(arm, "hand_" + sd), wrist)
+
+
+def jump(arm, k):
+    """k: 0 the drive off the ground .. 1 the knees up in the air."""
+    e = SC._ss(k)
+    SC.turn(arm, "spine_01", 'X', 6.0 - 4.0 * e)
+    SC.turn(arm, "neck_01", 'X', -4.0)
+    _arms(arm, 0.32 - 0.06 * e, 0.06 + 0.04 * e, 0.22 + 0.06 * e)        # (swung up and forward, the elbows bent)
+    _legs(arm, -0.02 - 0.0 * e, {"l": (0.04 * e, 0.12 * e, -35.0 + 30.0 * e), "r": (-0.02 * e, 0.07 * e, -40.0 + 30.0 * e)})
+
+
+def fall(arm, k):
+    """k in [0, 1): a slow sway of the arms and legs, held in the air."""
+    w = math.sin(2.0 * math.pi * k)
+    SC.turn(arm, "spine_01", 'X', 4.0)
+    _arms(arm, 0.16 + 0.03 * w, 0.24 + 0.03 * w, 0.34)                   # (out a little for balance)
+    _legs(arm, 0.0, {"l": (0.08 + 0.02 * w, 0.14, -12.0), "r": (-0.06 - 0.02 * w, 0.2, -18.0)})
+
+
+def land(arm, k):
+    """k: 0 touching down .. 1 standing; deepest at ~0.25."""
+    d = 0.16 * math.sin(math.pi * min(k / 0.5, 1.0) ** 0.6) * (1.0 - SC._ss((k - 0.5) / 0.5)) if k < 1.0 else 0.0
+    g = d / 0.16
+    SC.turn(arm, "spine_01", 'X', 4.0 + 20.0 * g)
+    SC.turn(arm, "neck_01", 'X', -10.0 * g)
+    _arms(arm, 0.05 + 0.25 * g, 0.08 + 0.06 * g, 0.5 - 0.15 * g)         # (forward for balance as he gives)
+    _legs(arm, d, {"l": (0.04 * (1.0 - k), 0.0, 0.0), "r": (-0.03 * (1.0 - k), 0.0, 0.0)})
+
+
+AIR = {"Jump": (jump, 10, False), "Fall": (fall, 24, True), "Land": (land, 12, False)}
+
+
+def clip(arm, name, frames):
+    """story_cast.clip, but each pose built with no action on the armature and only then keyed: with the clip's own
+    action assigned, every update while posing re-applied the keys already made at the scene's frame, so a pose came
+    out depending on what had run before it (the forearms twisted up to 160° in the air clips, 27° in the walk)."""
+    act = bpy.data.actions.new(name)
+    act.use_fake_user = True
+    arm.animation_data_create()
+    for tr in arm.animation_data.nla_tracks:
+        tr.mute = True
+    for f, fn in frames:
+        arm.animation_data.action = None
+        SC.rest(arm)
+        SC.arms_down(arm)
+        fn(arm)
+        bpy.context.view_layer.update()
+        vals = [(pb, pb.rotation_quaternion.copy(), pb.location.copy()) for pb in arm.pose.bones]
+        arm.animation_data.action = act
+        for pb, q, loc in vals:
+            pb.rotation_quaternion = q
+            pb.location = loc
+            pb.keyframe_insert("rotation_quaternion", frame=f)
+            pb.keyframe_insert("location", frame=f)
+    arm.animation_data.action = None
+    tr = arm.animation_data.nla_tracks.new()
+    tr.name = name
+    tr.strips.new(name, int(frames[0][0]), act)
+
+
+def export(arm):
+    if arm.animation_data:
+        for tr in list(arm.animation_data.nla_tracks):
+            arm.animation_data.nla_tracks.remove(tr)
+    global_hands = SC.HAND_NOW
+    for name in CLIPS:
+        entry = [c for c in SC.LOCO if c[0] == name][0]
+        SC.AMP_LEG, SC.AMP_ARM, SC.LEAN = entry[2], entry[3], entry[4]
+        SC.LOCO_NOW = name
+        SC.HAND_NOW = "walk" if entry[1] == "walk" else "relaxed"
+        fn = SC.walk_phase if entry[1] == "walk" else SC.run_phase
+        clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, fn)) for k in range(25)])
+    SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", global_hands
+    for name, (fn, frames, loop) in AIR.items():
+        clip(arm, name, [(1 + k, (lambda kk, f, nf, lp: (lambda a: f(a, (kk % nf) / float(nf) if lp else kk / float(nf))))(k, fn, frames, loop))
+                            for k in range(frames + 1)])
+    for tr in arm.animation_data.nla_tracks:
+        tr.mute = False
+    SC.rest(arm)
+    SC.arms_down(arm)
+    for o in bpy.data.objects:                        # (only the armature goes out, with one hidden triangle)
+        if o != arm:
+            o.select_set(False)
+    me = bpy.data.meshes.new("loco_anchor")
+    me.from_pydata([(0, 0, 1.0), (0.001, 0, 1.0), (0, 0.001, 1.0)], [], [(0, 1, 2)])
+    o = bpy.data.objects.new("loco_anchor", me)
+    bpy.context.scene.collection.objects.link(o)
+    o.parent = arm
+    o.vertex_groups.new(name="pelvis").add([0, 1, 2], 1.0, 'REPLACE')
+    o.modifiers.new("Armature", 'ARMATURE').object = arm
+    bpy.ops.object.select_all(action='DESELECT')
+    arm.select_set(True)
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(OUT), export_format='GLB', use_selection=True,
+                              export_yup=True, export_skins=True, export_animations=True,
+                              export_animation_mode='NLA_TRACKS', export_anim_slide_to_zero=True)   # (from 0: no held
+    print("LOCO", os.path.abspath(OUT), "%.2f MB" % (os.path.getsize(os.path.abspath(OUT)) / 1e6), flush=True)
+
+
+def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    SC.FOOT_PATH = "--old" not in args
+    arm, objs = rig(args)
+    SC._foot_geom.cache = None
+    shown = {o.name: o.hide_viewport for o in objs}
+    for o in objs:                                    # (the meshes out of the way while poses are worked out:
+        o.hide_viewport = True                        #  every update re-evaluated his clothes and body)
+    measure(arm)
+    for o in objs:
+        o.hide_viewport = shown[o.name]
+    if "--strip" in args:
+        strip(arm, objs, os.path.abspath(args[args.index("--strip") + 1]))
+    if "--old" not in args and "--noexport" not in args:
+        for o in objs:
+            o.hide_viewport = True
+        export(arm)
+
+
+if __name__ == "__main__":
+    main()

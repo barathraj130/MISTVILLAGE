@@ -568,11 +568,20 @@ def clip(arm, name, frames):
     arm.animation_data_create()
     for tr in arm.animation_data.nla_tracks:          # the clips made before this one must not shape its pose
         tr.mute = True
-    arm.animation_data.action = act
     for f, fn in frames:
+        # (2026-11-27) each pose built with no action on the armature, then keyed: with the clip's action assigned,
+        # every update while posing re-applied the keys already made at the scene's frame, so a pose depended on what
+        # had run before it (forearms twisted up to 160° in the air clips: docs/HUMANS_AUDIT_2026-11-27.md)
+        arm.animation_data.action = None
         rest(arm)
         arms_down(arm)
         fn(arm)
+        bpy.context.view_layer.update()
+        vals = [(pb, pb.rotation_quaternion.copy(), pb.location.copy()) for pb in arm.pose.bones]
+        arm.animation_data.action = act
+        for pb, q, loc in vals:
+            pb.rotation_quaternion = q
+            pb.location = loc
         key_all(arm, f)
     arm.animation_data.action = None
     tr = arm.animation_data.nla_tracks.new()
@@ -720,9 +729,13 @@ def walk_phase(a, t):
     the arm comes forward, the wrist loose; not held stiff at the sides); the head stays level and steady. The foot he stands on stays
     on the ground (_plant): the hips rise over it and fall as the weight passes to the other."""
     w = 2.0 * math.pi * t
+    if FOOT_PATH:
+        _foot_geom(a)
     rest_feet = _feet_now(a)                               # (standing: where his heels and toes meet the ground)
     legs_under(a)                                          # (the legs under him, not splayed)
     for side, g in (("l", t - 0.25), ("r", t - 0.75)):
+        if FOOT_PATH:
+            break
         turn(a, "thigh_" + side, 'X', -gait(GAIT_HIP, g) * stride * AMP_LEG)
         turn(a, "calf_" + side, 'X', gait(GAIT_KNEE, g) * (0.4 + 0.6 * stride) * math.sqrt(AMP_LEG))
         turn(a, "foot_" + side, 'X', gait(GAIT_ANKLE, g) * math.sqrt(AMP_LEG))
@@ -734,7 +747,8 @@ def walk_phase(a, t):
         m.translation.x += 0.014 * math.sin(2.0 * math.pi * (t - 0.25))
         pb.matrix = a.matrix_world.inverted() @ m
         bpy.context.view_layer.update()
-    lower(a, "pelvis", -0.02 * AMP_LEG * (0.5 + 0.5 * math.cos(4.0 * math.pi * (t - 0.25))))   # down as each heel lands
+    if not FOOT_PATH:
+        lower(a, "pelvis", -0.02 * AMP_LEG * (0.5 + 0.5 * math.cos(4.0 * math.pi * (t - 0.25))))   # down as each heel lands
     turn(a, "pelvis", 'Z', 4.0 * AMP_LEG * math.sin(w))                  # the hips turning with the swinging leg
     for side in ("l", "r"):                                # (the legs pointing on along his way, not turned out with
         turn(a, "thigh_" + side, 'Z', -3.2 * AMP_LEG * math.sin(w))    #  the hips: the feet on their own tracks)
@@ -756,6 +770,9 @@ def walk_phase(a, t):
         turn(a, "clavicle_" + side, 'X', 3.0 * s)                             # the shoulder rolling with the arm
     turn(a, "neck_01", 'Z', 3.0 * math.sin(w))                               # the head keeps looking where he goes
     turn(a, "neck_01", 'X', -3.5 - 0.5 * LEAN)
+    if FOOT_PATH:
+        legs_path(a, t)                                    # each foot on its path over the ground, the hips to suit
+        return
     _plant(a, rest_feet)                                   # the foot he stands on on the ground: the hips rise and fall
 
 
@@ -788,6 +805,180 @@ def _plant(a, rest_feet, only=None, lift_only=False):
     lower(a, "pelvis", -lo)
 
 
+# ---- the legs on a path over the ground (2026-11-27, docs/HUMANS_AUDIT_2026-11-27.md) ----
+# The joint-angle curves above move the foot that's on the ground at an uneven speed under him: the clip's stance
+# foot slid back and forth against the ground (the toe dragged ~25 cm back as he pushed off), which no stride number
+# in gait.gd can match. Here each foot's path is laid out over the ground instead and the leg reaches it (two-bone
+# IK, the knee forward): while a foot is down its point of contact moves back under him at exactly the speed he
+# goes (a cycle covers S metres: it is still on the ground), rolling as a foot does: onto the heel (toes up), flat,
+# then up onto the ball (the heel rising, the toes kept flat on the ground) to push off; then it swings forward on a
+# smooth curve (lifting clear, the toes up for the next heel strike) to land where the next stance begins. The hips
+# come down only as far as the legs need to reach (the body vaulting over the standing leg, as the old _plant did),
+# a little more in a run (the knee giving as he lands), and fly between steps in a run.
+FOOT_PATH = True
+LOCO_NOW = "LocoWalk"                                  # (which clip is being made: its path below)
+#            S m a cycle, β stance, y_off (+ behind), φ heel strike °, φ toe-off °, g1 flat from, g2 heel off,
+#            clearance m, hips' extra drop m, run: knee give, flight apex m
+PATHS = {
+    "LocoSlow": dict(S=1.12, beta=0.65, yoff=0.03, phs=7.0, pto=-30.0, g1=0.10, g2=0.40, clr=0.05, base=0.015),
+    "LocoWalk": dict(S=1.45, beta=0.62, yoff=0.03, phs=10.0, pto=-38.0, g1=0.09, g2=0.36, clr=0.065, base=0.012),
+    "LocoFast": dict(S=1.80, beta=0.59, yoff=0.04, phs=12.0, pto=-42.0, g1=0.08, g2=0.33, clr=0.075, base=0.012),
+    "LocoJog": dict(S=2.62, beta=0.34, yoff=0.14, phs=4.0, pto=-40.0, g1=0.06, g2=0.12, clr=0.30, base=0.02,
+                    comp=0.12, apex=0.035, run=True),
+    "LocoSprint": dict(S=3.63, beta=0.28, yoff=0.17, phs=-6.0, pto=-45.0, g1=0.05, g2=0.08, clr=0.42, base=0.03,
+                       comp=0.13, apex=0.045, run=True),
+}
+PATHS["Walk"], PATHS["Run"] = PATHS["LocoWalk"], PATHS["LocoJog"]
+TRACK = 0.085                                          # each foot's line out from the middle (ankles ~17 cm apart)
+TOE_OUT = 6.0                                          # degrees the toes point out
+TOE_MAX = 25.0                                         # the most a shoe bends at the ball (more stretched it to a point)
+
+
+def _ss(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+def _foot_geom(a):
+    """His foot as it stands (the rest pose): the ankle, the ball joint, the toe tip, the heel's contact (just behind
+    and under the ankle), and the legs' lengths. Read once: the rest pose is the same for every frame."""
+    g = getattr(_foot_geom, "cache", None)
+    if g is not None and g["arm"] == a.name:
+        return g
+    out = {"arm": a.name}
+    bn = a.data.bones
+    mw = a.matrix_world
+    for sd in ("l", "r"):
+        an, ba = mw @ bn["foot_" + sd].head_local, mw @ bn["ball_" + sd].head_local
+        tip = mw @ bn["ball_" + sd].tail_local
+        hip, kn = mw @ bn["thigh_" + sd].head_local, mw @ bn["calf_" + sd].head_local
+        out[sd] = dict(A=an.copy(), B=ba.copy(), T=tip.copy(), H=Vector((an.x, an.y + 0.045, ba.z - 0.012)),
+                       L=(kn - hip).length + (an - kn).length)
+    _foot_geom.cache = out
+    return out
+
+
+def _rot(phi):                                         # toes up by phi degrees (he faces -Y; X is his left)
+    return Matrix.Rotation(-math.radians(phi), 3, 'X')
+
+
+def _stance_foot(P, sd, sg, g):
+    """The foot at stance phase g (0 heel strike .. beta toe-off) in the body's frame: (ankle, ball, tip, pitch, toe)."""
+    G = _foot_geom.cache[sd]
+    yref = P["yoff"] + P["S"] * (g - P["beta"] / 2.0)
+    shift = Vector((sg * TRACK - G["A"].x, yref, 0.0))
+    out = Matrix.Rotation(sg * math.radians(TOE_OUT), 3, 'Z')     # (the toes a little out, about the ankle)
+    A = G["A"] + shift
+    B = A + out @ (G["B"] - G["A"])
+    T = A + out @ (G["T"] - G["A"])
+    H = A + out @ (G["H"] - G["A"])
+    if g < P["g1"]:                                    # on the heel, the toes coming down
+        phi = P["phs"] * (1.0 - _ss(g / P["g1"]))
+        piv = H if phi >= 0.0 else B
+    elif g < P["g2"]:
+        phi, piv = 0.0, A
+    else:                                              # up onto the ball: the heel rising, the toes flat
+        phi = P["pto"] * _ss((g - P["g2"]) / max(P["beta"] - P["g2"], 1e-3))
+        piv = B
+    R = _rot(phi)
+    A2, B2, T2 = piv + R @ (A - piv), piv + R @ (B - piv), piv + R @ (T - piv)
+    toe = min(-phi, TOE_MAX) if (phi < 0.0 and piv is B) else 0.0
+    if toe:                                            # the toes flat on the ground as far as a shoe bends; past
+        T2 = T.copy()                                  # that the foot rolls on over the toe tip (it stays put)
+        B2 = T + _rot(phi + toe) @ (B - T)
+        A2 = B2 + R @ (A - B)
+    return A2, B2, T2, phi, toe
+
+
+def _foot_at(P, sd, sg, g):
+    """The foot at gait phase g in [0, 1) (0: this foot's heel strike)."""
+    g %= 1.0
+    if g < P["beta"]:
+        return _stance_foot(P, sd, sg, g)
+    T = 1.0 - P["beta"]
+    u = (g - P["beta"]) / T
+    A0, B0, T0, p0, t0 = _stance_foot(P, sd, sg, P["beta"])
+    A1, B1, T1, p1, t1 = _stance_foot(P, sd, sg, 0.0)
+    v = P["S"] * T                                     # (it leaves and lands still on the ground: moving back under
+    h00, h10, h01, h11 = 2*u**3 - 3*u*u + 1, u**3 - 2*u*u + u, -2*u**3 + 3*u*u, u**3 - u*u   # him as he goes)
+    y = h00 * A0.y + h10 * v + h01 * A1.y + h11 * v
+    x = A0.x + (A1.x - A0.x) * _ss(u)
+    z = A0.z + (A1.z - A0.z) * _ss(u) + P["clr"] * math.sin(math.pi * u ** (0.5 if P.get("run") else 0.7))
+    phi = p0 * (1.0 - _ss(u / 0.55)) + p1 * _ss((u - 0.4) / 0.6)
+    toe = t0 * (1.0 - _ss(u / 0.3))
+    G = _foot_geom.cache[sd]
+    out = Matrix.Rotation(sg * math.radians(TOE_OUT), 3, 'Z')
+    A = Vector((x, y, z))
+    R = _rot(phi)
+    B = A + R @ (out @ (G["B"] - G["A"]))
+    Tp = B + _rot(phi + toe) @ (out @ (G["T"] - G["B"]))
+    lo = min(B.z - G["B"].z, Tp.z - G["T"].z)          # (the toes clear of the ground through the swing)
+    if 0.05 < u < 0.95 and lo < 0.012:
+        d = Vector((0.0, 0.0, 0.012 - lo))
+        A, B, Tp = A + d, B + d, Tp + d
+    return A, B, Tp, phi, toe
+
+
+def _hip_drop(a, P, feet, t, strikes):
+    """How far the hips must come down (m) for both legs to reach their feet, as the legs are now over them."""
+    G = _foot_geom.cache
+    need = 0.0
+    for sd, sg in (("l", 1.0), ("r", -1.0)):
+        hip = head_of(a, "thigh_" + sd)
+        A = feet[sd][0]
+        g = (t - strikes[sd]) % 1.0
+        k = 0.985
+        if P.get("run") and g < P["beta"]:             # the knee gives as he lands and straightens to push off
+            k -= P["comp"] * math.sin(math.pi * g / P["beta"])
+        flat = (Vector((hip.x, hip.y, 0.0)) - Vector((A.x, A.y, 0.0))).length
+        reach = k * G[sd]["L"]
+        if flat < reach:
+            need = max(need, hip.z - A.z - math.sqrt(reach * reach - flat * flat))
+        else:
+            need = max(need, hip.z - A.z)
+    return need
+
+
+def legs_path(a, t, kind="walk"):
+    """The legs for this moment t of the cycle (left heel down at 0.25, right at 0.75), the hips lowered to suit; the
+    pelvis's turn and tilt already made by the caller. kind: "walk" or "run" (the path of LOCO_NOW if it is one)."""
+    P = PATHS.get(LOCO_NOW, PATHS["LocoWalk"])
+    if bool(P.get("run")) != (kind == "run"):
+        P = PATHS["Run" if kind == "run" else "Walk"]
+    _foot_geom(a)
+    strikes = {"l": 0.25, "r": 0.75}
+    feet = {sd: _foot_at(P, sd, sg, t - strikes[sd]) for sd, sg in (("l", 1.0), ("r", -1.0))}
+    bpy.context.view_layer.update()
+    drop = _hip_drop(a, P, feet, t, strikes)
+    if not P.get("run"):                               # the hips rise and fall ~4 cm in a walk, no more: at the
+        heel = max(_hip_drop(a, P, {sd: _foot_at(P, sd, sg, ts - strikes[sd]) for sd, sg in (("l", 1.0), ("r", -1.0))},
+                             ts, strikes) for ts in (0.25, 0.75))   # heel strike they're lowest (both feet down
+        drop = max(drop, heel - P.get("bob", 0.04))    # and far apart); between, the knee stays soft, not straight
+    drop += P["base"]
+    if P.get("run"):                                   # between steps both feet are off: he flies, highest midway
+        down = [sd for sd in strikes if (t - strikes[sd]) % 1.0 < P["beta"]]
+        if not down:
+            gl = (t - strikes["l"]) % 1.0
+            gr = (t - strikes["r"]) % 1.0
+            off_sd, on_sd = ("l", "r") if (gl - P["beta"]) % 1.0 < (gr - P["beta"]) % 1.0 else ("r", "l")
+            t_off = strikes[off_sd] + P["beta"]          # the last foot left the ground then; the next lands then
+            t_on = strikes[on_sd]
+            span = (t_on - t_off) % 1.0
+            s = ((t - t_off) % 1.0) / max(span, 1e-3)
+            d0 = _hip_drop(a, P, {sd: _foot_at(P, sd, sg, t_off - strikes[sd]) for sd, sg in (("l", 1.0), ("r", -1.0))},
+                           t_off - 1e-4, strikes)
+            d1 = _hip_drop(a, P, {sd: _foot_at(P, sd, sg, t_on - strikes[sd]) for sd, sg in (("l", 1.0), ("r", -1.0))},
+                           t_on, strikes)
+            drop = d0 + (d1 - d0) * s - 4.0 * P["apex"] * s * (1.0 - s)
+    lower(a, "pelvis", -drop)
+    for sd, sg in (("l", 1.0), ("r", -1.0)):
+        A, B, Tp, phi, toe = feet[sd]
+        _leg_to(a, sd, A, B, Vector((sg * 0.12, -1.0, 0.0)))
+        if toe and "ball_" + sd in a.pose.bones:       # (bent up: about +X a forward bone turns down)
+            turn(a, "ball_" + sd, 'X', -toe)
+    return drop
+
+
 # A run (a jog, ~3.9 m/s) on the clinical running curves (Novacheck, The biomechanics of running), at % of the
 # cycle from this leg's foot strike: the foot is down only ~38% of it, then both feet are off the ground. The hip
 # meets the ground flexed ~30°, extends ~10° behind at toe-off and swings through to ~45°; the knee gives ~40° as the
@@ -806,13 +997,18 @@ def run_phase(a, t):
     come forward only to the ribs, the forward one bent more), hands loosely closed;
     the head stays steady, looking ahead."""
     w = 2.0 * math.pi * t
+    if FOOT_PATH:
+        _foot_geom(a)
     rest_feet = _feet_now(a)
     legs_under(a)
     for side, g in (("l", t - 0.25), ("r", t - 0.75)):
+        if FOOT_PATH:
+            break
         turn(a, "thigh_" + side, 'X', -gait(RUN_HIP, g) * stride * AMP_LEG)
         turn(a, "calf_" + side, 'X', gait(RUN_KNEE, g) * min(AMP_LEG, 1.2))
         turn(a, "foot_" + side, 'X', gait(RUN_ANKLE, g))
-    lower(a, "pelvis", -0.03 - 0.03 * math.cos(4.0 * math.pi * (t - 0.42)))   # low at mid-stance, up in the air
+    if not FOOT_PATH:
+        lower(a, "pelvis", -0.03 - 0.03 * math.cos(4.0 * math.pi * (t - 0.42)))   # low at mid-stance, up in the air
     turn(a, "spine_01", 'X', 10.0 + LEAN)                                 # leaning into the run
     turn(a, "neck_01", 'X', -6.0)
     turn(a, "pelvis", 'Z', 6.0 * math.sin(w))
@@ -826,6 +1022,9 @@ def run_phase(a, t):
         turn(a, "lowerarm_" + side, 'X', -(72.0 - 12.0 * s))           # bent ~75°: the hands come to the waist, not the chest
         hand_pose(a, side, "run")                                 # hands loosely closed (over the relaxed hand)
     turn(a, "neck_01", 'Z', 2.5 * math.sin(w))
+    if FOOT_PATH:
+        legs_path(a, t, "run")
+        return
     down = [s for s, g in (("l", t - 0.25), ("r", t - 0.75)) if 0.02 < (g % 1.0) < 0.34]
     if down:                                               # a foot down: on the ground (it takes his weight)
         _plant(a, rest_feet, down[0])
@@ -1324,14 +1523,16 @@ LOCO = [("LocoSlow", "walk", 0.7, 0.55, -1.0), ("LocoWalk", "walk", 1.0, 1.0, 0.
 
 
 def loco(arm):
-    global AMP_LEG, AMP_ARM, LEAN
+    global AMP_LEG, AMP_ARM, LEAN, LOCO_NOW
     global HAND_NOW
     for name, kind, leg, arm_amp, lean in LOCO:
         AMP_LEG, AMP_ARM, LEAN = leg, arm_amp, lean
+        LOCO_NOW = name
         HAND_NOW = "walk" if kind == "walk" else "relaxed"   # (a run closes them itself: run_phase)
         fn = walk_phase if kind == "walk" else run_phase
         clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, fn)) for k in range(25)])
     AMP_LEG, AMP_ARM, LEAN = 1.0, 1.0, 0.0
+    LOCO_NOW = "LocoWalk"
     HAND_NOW = "relaxed"
     for pose in ("open", "point", "phone", "papers", "fist", "grip"):   # hands alone, laid over any clip (gait.gd
         HAND_NOW = pose                                                  #  filters it to the fingers)
@@ -1490,10 +1691,11 @@ def loco_measure(arm):
     slides): each moment, each foot's lowest point (the heel under the ankle, the ball, the toe tip); while it's on
     the ground, how fast that same point moves back under him; the median. Prints LOCOMEASURE <clip> <m a cycle>
     <% of the cycle each foot is down>."""
-    global AMP_LEG, AMP_ARM, LEAN
+    global AMP_LEG, AMP_ARM, LEAN, LOCO_NOW
     n = 96
     for name, kind, leg, arm_amp, lean in LOCO:
         AMP_LEG, AMP_ARM, LEAN = leg, arm_amp, lean
+        LOCO_NOW = name
         fn = walk_phase if kind == "walk" else run_phase
         frames = []
         for k in range(n):

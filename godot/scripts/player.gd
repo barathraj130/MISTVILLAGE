@@ -632,31 +632,60 @@ var _slide_n := 0
 var _slide_prev := {}
 
 
-## The planted foot's slide: the lower foot each frame (it's the one bearing him), how it moves over the ground,
-## m/s; and along his way (+: it creeps forward, the clip's steps too short for his speed; −: too long).
+## The planted foot's slide (m/s), and along his way (+: it creeps forward, the clip's steps too short for his speed;
+## −: too long). A foot is on the ground where its heel (the ankle) or its ball is as low as it is when he stands
+## (within 2.5 cm: learned standing, `_rest_y`); the point that's down is the one that should be still, so its
+## motion over the ground is the slide (a heel rolling up onto the ball: the ball's). Both down: the stiller.
+## Not counted in a run's flight (no foot down).
 var _slide_fwd := 0.0
+var _rest_y := {}                    # bone → its height over his feet standing (m)
+var _pose_now := {}                  # bone → world position, read as the skeleton is drawn (after the foot IK)
+
+
+func _read_feet() -> void:
+	var sk: Skeleton3D = gait._sk
+	for b in ["foot_l", "foot_r", "ball_l", "ball_r"]:
+		var i := sk.find_bone(b)
+		if i >= 0:
+			_pose_now[b] = sk.global_transform * sk.get_bone_global_pose(i).origin
+
+
+func learn_rest_feet() -> void:
+	if gait == null or gait._sk == null:
+		return
+	var sk: Skeleton3D = gait._sk
+	if not sk.skeleton_updated.is_connected(_read_feet):
+		sk.skeleton_updated.connect(_read_feet)
+	_read_feet()
+	for b in _pose_now:
+		_rest_y[b] = (_pose_now[b] as Vector3).y - global_position.y
 
 
 func _measure_slide(delta: float) -> void:
 	if gait == null or gait._sk == null:
 		return
 	var sk: Skeleton3D = gait._sk
-	var lo := ""
-	var ly := INF
-	var pos := {}
-	for s in ["l", "r"]:                                 # (the ankle of the lower foot: the clip's stride is measured
-		var w: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("foot_" + s)).origin   # by it)
-		pos[s] = w
-		if w.y < ly:
-			ly = w.y
-			lo = s
-	if _slide_prev.get("foot", "") == lo and ly - global_position.y < 0.1:   # (on the ground: not the run's flight)
-		var d: Vector3 = pos[lo] - _slide_prev["at"]
-		var fwd := Vector3(sin(_model_yaw), 0.0, cos(_model_yaw))
-		_slide_sum += Vector2(d.x, d.z).length() / maxf(delta, 0.001)
-		_slide_fwd += d.dot(fwd) / maxf(delta, 0.001)
+	if _rest_y.is_empty():
+		learn_rest_feet()
+	var now := _pose_now.duplicate()
+	var fwd := Vector3(sin(_model_yaw), 0.0, cos(_model_yaw))
+	var best := INF
+	var best_f := 0.0
+	if not _slide_prev.is_empty() and delta > 0.0:
+		for b in now:
+			var w: Vector3 = now[b]
+			if not _slide_prev.has(b) or w.y - global_position.y > float(_rest_y[b]) + 0.025:
+				continue
+			var d: Vector3 = w - (_slide_prev[b] as Vector3)
+			var v := Vector2(d.x, d.z).length() / delta
+			if v < best:
+				best = v
+				best_f = d.dot(fwd) / delta
+	if best != INF:
+		_slide_sum += best
+		_slide_fwd += best_f
 		_slide_n += 1
-	_slide_prev = {"foot": lo, "at": pos[lo]}
+	_slide_prev = now
 
 
 func _gait_phase(name: String, input: Vector2, pace: String, secs: float, side: Camera3D, turn_input := 0.0) -> void:
@@ -869,9 +898,8 @@ func sit_down_at(seat: Vector3, yaw: float, pose := "Sit") -> void:
 	if anim == null or model == null:
 		return
 	CrowdClips.add(model, "m")
-	if gait:                                               # (his own tree out of the way while he sits)
-		gait.held = true
-		gait.tree.active = false
+	if gait:                                               # (his own tree out of the way while he sits: handed over
+		gait.release()                                     #  from the pose he's in, gait.gd)
 	rotation.y = yaw
 	var my := yaw + PI                                     # (the model faces +Z)
 	var fwd := Vector3(sin(my), 0.0, cos(my))
@@ -909,11 +937,10 @@ func stand_up_from_seat() -> void:
 		a.loop_mode = Animation.LOOP_NONE
 		anim.play("crowd/StandUp", 0.15)
 		await get_tree().create_timer(a.length - 0.05).timeout
-	if anim.has_animation("Idle"):
-		anim.play("Idle", 0.3)
 	if gait:
-		gait.held = false
-		anim.stop()                                        # (the tree has him again, standing)
+		gait.resume()                                      # (the tree has him again, from the pose he stood up in)
+	elif anim.has_animation("Idle"):
+		anim.play("Idle", 0.3)
 
 
 func _sit_test() -> void:
