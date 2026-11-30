@@ -531,6 +531,8 @@ def rest(arm):
         pb.rotation_mode = 'QUATERNION'
         pb.rotation_quaternion = Quaternion()
         pb.location = Vector()
+        pb.scale = Vector((1.0, 1.0, 1.0))             # (2026-11-27: poses are set by matrix; their rounding left a scale
+                                                       #  that rest didn't clear, so one pose leaked into the next)
     bpy.context.view_layer.update()
 
 
@@ -589,8 +591,11 @@ def clip(arm, name, frames):
     tr.strips.new(name, int(frames[0][0]), act)
 
 
-def _leg_to(a, side, ankle, ball, pole):
-    """A leg's ankle to `ankle` (two-bone IK, the knee toward `pole`), the foot laid so its ball is at `ball`."""
+def _leg_to(a, side, ankle, ball, pole, tip=None):
+    """A leg's ankle to `ankle` (two-bone IK, the knee toward `pole`), the foot laid so its ball is at `ball`; with
+    `tip` (where the toe tip should be) the foot also rolled about the ankle-ball line to bring the toes there (aiming
+    by the ball alone leaves that roll to chance: with the shin steep, in a crouch, the shoe twisted and the toes went
+    into the ground)."""
     hip = head_of(a, "thigh_" + side)
     kn0, an0 = head_of(a, "calf_" + side), head_of(a, "foot_" + side)
     knee = two_bone(hip, ankle, (kn0 - hip).length, (an0 - kn0).length, pole)
@@ -598,6 +603,18 @@ def _leg_to(a, side, ankle, ball, pole):
     aim(a, "calf_" + side, lambda: head_of(a, "foot_" + side), ankle)
     if "ball_" + side in a.pose.bones:
         aim(a, "foot_" + side, lambda: head_of(a, "ball_" + side), ball)
+        if tip is not None:
+            A, B = head_of(a, "foot_" + side), head_of(a, "ball_" + side)
+            ax = (B - A).normalized()
+            now = tail_of(a, "ball_" + side) - B
+            want = Vector(tip) - B
+            now -= ax * now.dot(ax)
+            want -= ax * want.dot(ax)
+            if now.length > 1e-4 and want.length > 1e-4:
+                ang = now.normalized().angle(want.normalized())
+                if now.cross(want).dot(ax) < 0.0:
+                    ang = -ang
+                qturn(a, "foot_" + side, Quaternion(ax, ang))
 
 
 def idle(a, k, b=0.0):
@@ -866,8 +883,8 @@ def _stance_foot(P, sd, sg, g):
     """The foot at stance phase g (0 heel strike .. beta toe-off) in the body's frame: (ankle, ball, tip, pitch, toe)."""
     G = _foot_geom.cache[sd]
     yref = P["yoff"] + P["S"] * (g - P["beta"] / 2.0)
-    shift = Vector((sg * TRACK - G["A"].x, yref, 0.0))
-    out = Matrix.Rotation(sg * math.radians(TOE_OUT), 3, 'Z')     # (the toes a little out, about the ankle)
+    shift = Vector((sg * P.get("track", TRACK) - G["A"].x, yref, 0.0))
+    out = Matrix.Rotation(sg * math.radians(P.get("toe_out", TOE_OUT)), 3, 'Z')     # (the toes a little out, about the ankle)
     A = G["A"] + shift
     B = A + out @ (G["B"] - G["A"])
     T = A + out @ (G["T"] - G["A"])
@@ -907,7 +924,7 @@ def _foot_at(P, sd, sg, g):
     phi = p0 * (1.0 - _ss(u / 0.55)) + p1 * _ss((u - 0.4) / 0.6)
     toe = t0 * (1.0 - _ss(u / 0.3))
     G = _foot_geom.cache[sd]
-    out = Matrix.Rotation(sg * math.radians(TOE_OUT), 3, 'Z')
+    out = Matrix.Rotation(sg * math.radians(P.get("toe_out", TOE_OUT)), 3, 'Z')
     A = Vector((x, y, z))
     R = _rot(phi)
     B = A + R @ (out @ (G["B"] - G["A"]))
@@ -973,7 +990,7 @@ def legs_path(a, t, kind="walk"):
     lower(a, "pelvis", -drop)
     for sd, sg in (("l", 1.0), ("r", -1.0)):
         A, B, Tp, phi, toe = feet[sd]
-        _leg_to(a, sd, A, B, Vector((sg * 0.12, -1.0, 0.0)))
+        _leg_to(a, sd, A, B, Vector((sg * 0.12, -1.0, 0.0)), Tp if P.get("roll") else None)
         if toe and "ball_" + sd in a.pose.bones:       # (bent up: about +X a forward bone turns down)
             turn(a, "ball_" + sd, 'X', -toe)
     return drop

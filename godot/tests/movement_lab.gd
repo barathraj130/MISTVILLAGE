@@ -80,6 +80,13 @@ func _hsp() -> float:
 
 
 func _run() -> void:
+	var only := OS.get_environment("LABONLY")             # (e.g. LABONLY=starts,crouch: just those)
+	if only != "":
+		for part in only.split(","):
+			await call("_" + {"starts": "starts_stops", "crouch": "crouch", "sit": "sit", "jump": "jump", "snap": "snap_walk"}.get(part, part))
+		print("MOVE done")
+		get_tree().quit()
+		return
 	await _start_stop("walk")
 	await _start_stop("jog")
 	await _start_stop("sprint")
@@ -92,6 +99,8 @@ func _run() -> void:
 	await _snap_walk()
 	await _sit()
 	await _jump()
+	await _starts_stops()
+	await _crouch()
 	print("MOVE done")
 	get_tree().quit()
 
@@ -229,11 +238,15 @@ var _t_all := 0.0
 var _shown: Array[Quaternion] = []                         # the pose as drawn (after the modifiers: the fade, the IK)
 
 
+var _drawn_low := INF                                      # the lowest a leg/hand bone is drawn over his feet (m)
+
+
 func _grab() -> void:
 	var sk: Skeleton3D = w.gait._sk
 	_shown.resize(sk.get_bone_count())
 	for i in sk.get_bone_count():
 		_shown[i] = sk.get_bone_pose_rotation(i)
+	_drawn_low = minf(_drawn_low, _lowest(sk))
 
 
 func _bone_step() -> float:
@@ -256,8 +269,8 @@ func _bone_step() -> float:
 		_prev_q[i] = q
 	_t_all += get_process_delta_time()
 	if worst > 15.0 and OS.get_environment("SNAPTRACE") != "":
-		print("SNAP %.2f s %.1f° %s  ap %s %s  tree %s" % [_t_all, worst, sk.get_bone_name(wb), w.anim.current_animation,
-			w.anim.is_playing(), w.gait.tree.active])
+		print("SNAP %.2f s %.1f° %s  ap %s %s  tree %s  sp %.2f %s  feet %s  move_w %.2f turn_w %.2f" % [_t_all, worst, sk.get_bone_name(wb), w.anim.current_animation,
+			w.anim.is_playing(), w.gait.tree.active, _hsp(), str(w.gait.debug_data()), w.feet.debug if w.feet else "-", w.gait._move_w, w.gait._turn_w])
 	return worst
 
 
@@ -355,3 +368,103 @@ func _jump() -> void:
 	w.auto_input = Vector2.ZERO
 	w.auto_pace = ""
 	_report("ledge", {"states": seen, "worst_deg": _worst(fr), "landed_y": snappedf(w.global_position.y, 0.01)})
+
+
+# ---- starts, stops, the crouch (stages A3-A4): each window's planted-foot slide, worst bone turn in a frame, and the
+# lowest any bone comes over the floor (the floor is y 0 here; under it: into the ground) ----
+func _window(name: String, secs: float, input: Vector2, pace: String, extra := {}) -> void:
+	w.auto_input = input
+	w.auto_pace = pace
+	w._slide_sum = 0.0
+	w._slide_fwd = 0.0
+	w._slide_n = 0
+	w._slide_prev = {}
+	var worst: Array = []
+	var low := INF
+	var low_at := 0.0
+	_drawn_low = INF                                       # (not the frames before this window: a teleport into place)
+	var sk: Skeleton3D = w.gait._sk
+	var t := 0.0
+	while t < secs:
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		t += dt
+		if extra.has("turn"):                                  # (a crouched turn: the keys sweeping round)
+			w.auto_input = Vector2(sin(t * float(extra["turn"])), -cos(t * float(extra["turn"]))) * input.length()
+		w._measure_slide(dt)
+		worst.append(_bone_step())
+		for i in sk.get_bone_count():
+			if _shown.size() == sk.get_bone_count():
+				pass
+		if _drawn_low < low:
+			low = _drawn_low
+			low_at = t
+		_drawn_low = INF
+	var d := {"secs": secs, "speed": snappedf(_hsp(), 0.01), "slide": snappedf(w._slide_sum / maxf(w._slide_n, 1), 0.01),
+		"slide_fwd": snappedf(w._slide_fwd / maxf(w._slide_n, 1), 0.01), "samples": w._slide_n, "worst_deg": _worst(worst),
+		"lowest_cm": snappedf(low * 100.0, 0.1), "low_at_s": snappedf(low_at, 0.01), "low_bone": low_bone, "machine": w.gait.machine, "state": w.gait.state}
+	_report(name, d)
+
+
+var low_bone := ""
+
+
+func _lowest(sk: Skeleton3D) -> float:
+	var lo := INF
+	for b in ["pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r", "hand_l", "hand_r"]:
+		var i := sk.find_bone(b)
+		if i >= 0:
+			var y := (sk.global_transform * sk.get_bone_global_pose(i)).origin.y - w.global_position.y
+			if y < lo:
+				lo = y
+				low_bone = b
+	return lo
+
+
+func _starts_stops() -> void:
+	for pace in ["walk", "jog", "sprint"]:
+		await _place(Vector3(6 * ["walk", "jog", "sprint"].find(pace), 0, -100))
+		_prev_q = {}
+		await _window("start_" + pace, 1.2, Vector2(0, -1), pace)
+		await _window("cruise_" + pace, 1.5, Vector2(0, -1), pace)
+		await _window("stop_" + pace, 1.4, Vector2.ZERO, "")
+
+
+func _crouch() -> void:
+	await _place(Vector3(30, 0, -100))
+	_prev_q = {}
+	await _window("stand", 1.0, Vector2.ZERO, "")
+	var skk: Skeleton3D = w.gait._sk
+	_report("stand_heights", {"body_y": snappedf(w.global_position.y, 0.001), "model_y": snappedf(w.model.position.y, 0.001),
+		"skel_y": snappedf(skk.global_position.y, 0.001), "ball_l_y": snappedf((skk.global_transform * skk.get_bone_global_pose(skk.find_bone("ball_l"))).origin.y, 0.001),
+		"foot_l_y": snappedf((skk.global_transform * skk.get_bone_global_pose(skk.find_bone("foot_l"))).origin.y, 0.001),
+		"pelvis_y": snappedf((skk.global_transform * skk.get_bone_global_pose(skk.find_bone("pelvis"))).origin.y, 0.001),
+		"ball_r_y": snappedf((skk.global_transform * skk.get_bone_global_pose(skk.find_bone("ball_r"))).origin.y, 0.001), "ik": w.feet.debug})
+	w.set_crouch(true)
+	await _window("crouch_down", 0.8, Vector2.ZERO, "")
+	await _window("crouch_still", 1.5, Vector2.ZERO, "")
+	await _window("crouch_walk", 3.0, Vector2(0, -1), "")
+	await _window("crouch_stop", 1.0, Vector2.ZERO, "")
+	await _window("crouch_turn", 2.0, Vector2(0, -0.5), "", {"turn": 1.5})
+	await _window("crouch_settle", 0.8, Vector2.ZERO, "")
+	var up: bool = not w.set_crouch(false)
+	await _window("crouch_up", 1.0, Vector2.ZERO, "")
+	_report("crouch_capsule", {"stood_up": up, "capsule_h": snappedf(w._capsule.height, 0.01)})
+	# under a low bar (1.3 m: a lorry's tail, a counter): in crouched, can't stand there, out the far side, up
+	_box(Vector3(60, 1.3 + 0.1, -100 - 4.0), Vector3(3.0, 0.2, 3.0))
+	await _place(Vector3(60, 0, -100))
+	w.set_crouch(true)
+	await _window("crouch_in", 6.5, Vector2(0, -1), "")       # (0.6 m/s: to the bar's middle, z -104)
+	w.auto_input = Vector2.ZERO
+	await _window("crouch_under", 0.5, Vector2.ZERO, "")
+	var z_under := w.global_position.z
+	var refused: bool = w.set_crouch(false)                    # (true: still crouched, no room)
+	w.auto_input = Vector2(0, -1)
+	var t := 0.0
+	while w.global_position.z > -100 - 6.2 and t < 6.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	w.auto_input = Vector2.ZERO
+	var stood: bool = not w.set_crouch(false)
+	_report("crouch_bar", {"under_at_z": snappedf(z_under, 0.01), "stand_refused_under": refused, "stood_out": stood,
+		"head_y": snappedf(w.global_position.y + w._capsule.height, 0.01), "out_z": snappedf(w.global_position.z, 0.01)})

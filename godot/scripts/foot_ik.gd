@@ -26,6 +26,12 @@ var debug := ""
 var lock_on := true                  # (testing: --nofootlock, to compare)
 var _lock := {"l": Vector3.INF, "r": Vector3.INF}   # where each foot landed (world), or INF: not held
 var _lock_w := {"l": 0.0, "r": 0.0}
+var _let_go := {"l": Vector3.INF, "r": Vector3.INF}   # where a foot was held as it was let go
+var _stretched := {"l": false, "r": false}           # let go for stretching: not held again till it has lifted
+var _ik_w := 0.0                     # the leg IK's influence, eased
+var align: Node                      # foot_align.gd, after the leg IK
+var _floor_w := 0.0                  # on the ground (any pace): his feet kept out of it
+var _ball_rest := 1.0                # the ball of the foot's height standing (m; learned; 1: not yet)
 var _ankle_low := 0.12               # the lowest his ankles come over the ground in the clips (m), learned
 
 
@@ -54,7 +60,7 @@ func _setup(sk: Skeleton3D) -> void:
 	sk.add_child(ik)
 	for i in 2:
 		var s: String = SIDES[i]
-		_bones[s] = [sk.find_bone("thigh_" + s), sk.find_bone("calf_" + s), sk.find_bone("foot_" + s)]
+		_bones[s] = [sk.find_bone("thigh_" + s), sk.find_bone("calf_" + s), sk.find_bone("foot_" + s), sk.find_bone("ball_" + s)]
 		ik.set_root_bone_name(i, "thigh_" + s)
 		ik.set_middle_bone_name(i, "calf_" + s)
 		ik.set_end_bone_name(i, "foot_" + s)
@@ -71,6 +77,9 @@ func _setup(sk: Skeleton3D) -> void:
 		ik.set_target_node(i, ik.get_path_to(t))
 		ik.set_pole_node(i, ik.get_path_to(pl))
 	ik.influence = 0.0
+	align = load("res://scripts/foot_align.gd").new()
+	align.name = "FootAlign"
+	sk.add_child(align)                                  # (after the leg IK: the feet laid as the clip lays them)
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -79,6 +88,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		return
 	var sp := Vector2(player.velocity.x, player.velocity.z).length()
 	var on: bool = player.is_on_floor() and sp < 2.6 and not player.get("scripted") and player.get("_down") == 0.0
+	var g8 = player.get("gait")                          # (not while a seat, a scene or a fight has his clips: the
+	var own: bool = g8 == null or (not g8.held and g8.tree != null and g8.tree.active)   #  sitting knee flipped 95°)
+	var grounded: bool = player.is_on_floor() and not player.get("scripted") and player.get("_down") == 0.0 and own
+	_floor_w = move_toward(_floor_w, 1.0 if grounded else 0.0, delta * 6.0)
 	if lock_on and "--nofootlock" in OS.get_cmdline_user_args():
 		lock_on = false
 	_w = move_toward(_w, 1.0 if on else 0.0, delta * 4.0)
@@ -106,27 +119,53 @@ func _process_modification_with_delta(delta: float) -> void:
 		sk.set_bone_pose_position(_pelvis, pose + pb * Vector3(0, -_drop, 0))
 	var fwd := (player.get("model") as Node3D).global_basis.z.normalized()
 	var locking := false
+	for s in SIDES:                                      # (the clip's lie of each foot, before the IK moves the leg)
+		align.want[_bones[s][2]] = sk.get_bone_global_pose(_bones[s][2]).basis
 	for s in SIDES:
 		var f: Vector3 = feet[s]
 		var t := f + Vector3(0, _ground[s], 0)          # the clip's lift kept, over this foot's own ground
 		var lift: float = f.y - base                    # (the clip's ankle over his feet' level)
 		if sp < 0.05 and _w > 0.9:
 			_ankle_low = lerpf(_ankle_low, minf(_ankle_low, lift), 0.5)   # (standing: the ankle at rest)
+			if _bones[s][3] >= 0:                        # (and the ball of the foot)
+				var by := (xf * sk.get_bone_global_pose(_bones[s][3]).origin).y - base
+				_ball_rest = clampf(by if _ball_rest > 0.5 else lerpf(_ball_rest, by, 0.05), 0.0, 0.03)   # (smoothed, not the
+				# lowest: just stopped, the blend still has a foot low, and the lowest learned 2 cm under the floor)
 		var down := lock_on and _w > 0.5 and sp > 0.1 and lift < _ankle_low + 0.025
-		if down and _lock[s] == Vector3.INF:
+		if not down:
+			_stretched[s] = false
+		if down and _lock[s] == Vector3.INF and not _stretched[s]:
 			_lock[s] = t                                 # (it lands: here)
 		if not down:
 			_lock[s] = Vector3.INF
 		var held: Vector3 = _lock[s]
 		if held != Vector3.INF and Vector2(held.x - t.x, held.z - t.z).length() > 0.3:
-			_lock[s] = Vector3.INF                        # (holding it would stretch the leg: let go)
-			held = Vector3.INF
-		_lock_w[s] = move_toward(float(_lock_w[s]), 1.0 if held != Vector3.INF else 0.0, delta * (30.0 if held != Vector3.INF else 12.0))
+			_lock[s] = Vector3.INF                        # (holding it would stretch the leg: let go, and not held again
+			held = Vector3.INF                            #  till it has lifted: re-held at once a frame later, it jumped)
+			_stretched[s] = true
+		_lock_w[s] = move_toward(float(_lock_w[s]), 1.0 if held != Vector3.INF else 0.0, delta * (30.0 if held != Vector3.INF else 8.0))
 		if held != Vector3.INF:
-			t = Vector3(held.x, t.y, held.z).lerp(t, 1.0 - float(_lock_w[s]))
-			locking = true
+			_let_go[s] = held
+		var from: Vector3 = held if held != Vector3.INF else _let_go[s]
+		if from != Vector3.INF and float(_lock_w[s]) > 0.0:  # (let go, it eases back to the clip's foot from where it
+			t = Vector3(from.x, t.y, from.z).lerp(t, 1.0 - float(_lock_w[s]))   #  was held: it snapped there before,
+			locking = true                               #  up to 30 cm in a frame, at every start and stop)
+		elif held == Vector3.INF:
+			_let_go[s] = Vector3.INF
+		# never into the ground, at any pace (2026-11-27): the heel (ankle) and the ball no lower over this foot's
+		# ground than standing. Two paces blending, or the crouch and standing, put a ball of the foot up to 8 cm under
+		# the floor (and a run had no foot IK at all). Lifted by what it's under; foot_align.gd keeps the foot's lie.
+		var gy := base + float(_ground[s])
+		var ball_y := (xf * sk.get_bone_global_pose(_bones[s][3]).origin).y if _bones[s][3] >= 0 and _ball_rest < 0.5 else INF
+		var need := maxf(_ankle_low - (t.y - gy), (_ball_rest - (ball_y - gy)) if ball_y != INF else 0.0)
+		if need > 0.005 and _floor_w > 0.0:
+			t.y += need * _floor_w
 		(_targets[s] as Node3D).global_position = t
 		var knee: Vector3 = xf * sk.get_bone_global_pose(_bones[s][1]).origin
 		(_poles[s] as Node3D).global_position = knee + fwd * 0.6
-	ik.influence = _w if (_drop > 0.005 or absf(_ground["l"]) > 0.01 or absf(_ground["r"]) > 0.01 or locking) else 0.0
+	var want_ik := _w if (_drop > 0.005 or absf(_ground["l"]) > 0.01 or absf(_ground["r"]) > 0.01 or locking) else 0.0
+	want_ik = maxf(want_ik, _floor_w)                    # (on the ground the legs stay the IK's, at any pace: switched
+	_ik_w = move_toward(_ik_w, want_ik, delta * 6.0)     #  on only for a foot under the floor, it flickered each stride)    # (eased: switched straight on as the first foot locked, off
+	ik.influence = _ik_w                                 #  at a stop, it popped the knee 29-39° in a frame)
+	align.weight = _ik_w
 	debug = "feet %+.2f %+.2f  hips -%.2f  ik %.2f" % [_ground["l"], _ground["r"], _drop, ik.influence]

@@ -231,3 +231,93 @@ checked whether this happens without these changes.
 - **Shoes** look a little long and pointed when the swinging foot is fully pointed in a run.
 - **Air clips** are a first pass (the arms are simple).
 - **The NPCs** (crowd, citizens, cast actors) still play their old Walk with the held frame (stage A7).
+
+---
+
+# Stages A3–A4: starts, stops, running, crouching (28–30 November 2026)
+
+Measured as before: the movement lab (headless, 60 fps) and the game. New lab windows (`LABONLY=starts,crouch`) cover
+starting, cruising and stopping at each pace, and the crouch from start to finish. In each window the lab records
+three things: the planted foot's slide, the most any bone turns in one drawn frame, and how low the ball of the foot is
+drawn under the floor (it rests at +0.8 cm standing).
+
+## What was wrong, and the fix
+
+### 1. Every Blender clip depended on the clips built before it
+**This was the root cause.** `story_cast.rest()` reset each bone's rotation and location but not its scale, while
+every pose is set by matrix, so rounding left a scale behind that leaked from one pose into the next. The sprint's
+3 cm toe dip and 0.064 m-a-cycle slide, and the crouch walk's 2.9 cm, came from the clips posed before them. Measured
+alone, they were clean. Now `rest()` resets the scale too (`tools/humans/story_cast.py`). Every clip measures 0.000–
+0.002 m a cycle and 0.0 cm of toe in the ground. **This affects every clip story_cast has ever built** (the cast, the
+crowd); they'll be clean from their next rebuild.
+
+### 2. The foot IK popped at every start and stop
+Starting and stopping turned a knee or thigh 29–39° in one frame. There were three causes, all in `scripts/foot_ik.gd`:
+- **Switched on with no blend:** its influence jumped from 0 to full the moment the first foot locked. It's now
+  eased.
+- **A held foot let go snapped back:** it jumped up to 30 cm to where the clip had it. It now blends back from where
+  it was held.
+- **A foot let go for over-stretching was grabbed again the next frame** at the new spot, which is a jump. It now
+  isn't held again until it has lifted.
+
+### 3. Feet went into the ground while two poses blended
+Blending joint by joint, from standing into a walk, from a walk into a jog, or between standing and crouching, put
+the ball of a foot 5–8 cm under the floor. The foot IK now works at every pace while he's on the ground and the walk
+tree has his clips (it stays out of sitting, scenes and fights). It lifts a heel or ball that's below its standing
+height. The two-bone IK let the foot roll with the shin, so a new `scripts/foot_align.gd` runs after it and lays each
+foot back the way the clip had it. The standing ball height is learned as a smoothed value; the first version learned
+the lowest, which caught the low frames just after a stop.
+
+### 4. The crouch on foot paths
+The old crouch clips turned the joints by angle. The new Crouch and CrouchWalk (`tools/humans/karthik_loco.py`) use
+the same foot paths as the walk:
+- a 0.70 m step and a long double support
+- feet 24 cm apart and turned out 12°, the knees over the toes
+- hips 30 cm down, the chest over the knees, the head up, the hands by the knees, a breath and a weight shift standing
+
+The foot is also rolled to put its toe tip where the path wants it (`_leg_to(..., tip)`); aiming by the ball alone
+let the shoe twist under a steep shin. The game plays them at 0.70 m a cycle (`gait.gd crouch_cycle`).
+
+A bug from this stage was caught too: `use_path_clips` counted the swapped crouch clips as paces, so it returned
+false and the walk fell back to the old stride lengths.
+
+## Results (movement lab)
+
+| | before | after |
+|---|---|---|
+| start walking / jogging / sprinting: worst bone turn in a frame | 29° / 35° / 18° | 7° / 16° / 17° (a run's stride: 15–17°) |
+| stop from a jog / a sprint | 35° / 39° | 15° / 16° |
+| ball of the foot under the floor (worst, all windows) | 5–8 cm | ≤ 0.7 cm under its standing height |
+| crouch walk, planted foot slide | 0.69 m/s | **0.04** |
+| crouch turn | 0.49 m/s | 0.14 |
+| crouching down / getting up, slide | 0.22 / 0.17 m/s | 0.01 / 0.03 |
+| crouch down / up, foot under the floor | 4.9 / 6.1 cm | 0.1 / 0.2 cm |
+| walking, worst bone turn in a frame | 13° | 7.6° |
+| sitting down / getting up | 7.7° / 7.7° | 7.7° / 7.7° (unchanged) |
+
+**Under a 1.3 m bar** (new lab test): crouched, he walks under it; standing there is refused (no headroom); he
+crouch-walks out the far side and stands.
+
+Unchanged and passing: stairs up and down, kerb, 10° and 20° slopes, 0.9 m corridor, reversing, a jump (Jump → Fall
+→ Land → Locomotion), walking off a ledge (Locomotion → Fall → Land → Locomotion).
+
+## In the game
+- `--gaittest` on the street, along his way: crouch walk +0.02 m/s (was +0.56), walk +0.04, fast +0.02, slow +0.01.
+  The jog and sprint phases ran into something on the street, so they aren't comparable.
+- `--sittest`, `--falltest` and `--story --storyfrom=138 --stairtest` all complete.
+- The Day 4 story stretch (`--storyfrom=91 --storyskip --storystop=99`): bail signed, on to step 99.
+- No script errors in any run.
+
+Pictures (`docs/shots/loco/`): `sheet_crouch.jpg` (Blender, the crouch still and the crouch walk) and
+`game_walk_side_a4.jpg` (the walk on the street). The game test's crouch pictures were blocked by a wall where it left
+him, so none is included.
+
+## Still open
+- **Jog and sprint creep +0.15–0.29 m/s along his way in Godot only.** The Blender clips hold the foot to 0.002 m a
+  cycle, the loops are exactly one cycle long, and the walk shows no creep with locking off. The cause isn't found
+  yet; it isn't the clip length, the toe tip, or the foot locking.
+- **No dedicated run-stop or run-start clips.** Starts and stops are the speed blend with the foot IK, so they're
+  smooth now but generic.
+- **Crouch interactions** (inspecting evidence low, picking up from a crouch, cover against cars and walls) are
+  stage A6.
+- **The cast and crowd clips** need a rebuild to pick up the `rest()` fix and the held-frame fix (stage A7).

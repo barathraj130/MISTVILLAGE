@@ -50,6 +50,13 @@ def rig(args):
 
 
 def pose(arm, name, t):
+    if name in CROUCH:
+        SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.HAND_NOW = 1.0, 1.0, 0.0, "relaxed"   # (nothing left from a run)
+        SC.rest(arm)
+        SC.arms_down(arm)
+        CROUCH[name][0](arm, t)
+        bpy.context.view_layer.update()
+        return
     entry = [c for c in SC.LOCO if c[0] == name][0]
     SC.AMP_LEG, SC.AMP_ARM, SC.LEAN = entry[2], entry[3], entry[4]
     SC.LOCO_NOW = name
@@ -80,7 +87,8 @@ def measure(arm):
     bpy.context.view_layer.update()
     rest_pts = points(arm)
     res = {}
-    for name in CLIPS:
+    names = os.environ.get("LOCOONLY", "").split(",") if os.environ.get("LOCOONLY") else CLIPS + (["CrouchWalk"] if SC.FOOT_PATH else [])
+    for name in names:
         P = SC.PATHS[name] if SC.FOOT_PATH else None
         S = P["S"] if P else {"LocoSlow": 0.86, "LocoWalk": 1.27, "LocoFast": 1.61, "LocoJog": 2.86, "LocoSprint": 3.58}[name]
         raw, hips = [], []
@@ -91,11 +99,13 @@ def measure(arm):
 
         def at(j, key):                                   # over the ground: the body S metres on each cycle
             return raw[j % n][key] + Vector((0.0, -S * j / float(n), 0.0))
-        slides, dip = [], 0.0
+        slides, dip, dip_at = [], 0.0, ""
         for k in range(n):
             for sd in ("l", "r"):
                 for part in ("heel", "ball", "toe"):
-                    dip = max(dip, rest_pts[part + "_" + sd].z - raw[k][part + "_" + sd].z)
+                    d = rest_pts[part + "_" + sd].z - raw[k][part + "_" + sd].z
+                    if d > dip:
+                        dip, dip_at = d, "%s_%s at %.2f" % (part, sd, k / float(n))
                 down = [part + "_" + sd for part in ("heel", "ball", "toe")
                         if raw[k][part + "_" + sd].z - rest_pts[part + "_" + sd].z < 0.015]
                 if down:                                  # (m a cycle: at the clip's own pace, a cycle is a second)
@@ -105,7 +115,7 @@ def measure(arm):
         p90 = slides[int(len(slides) * 0.9)] if slides else 0.0
         res[name] = (S, med, p90, dip * 100.0, (max(hips) - min(hips)) * 100.0)
         print("LOCOPATH %-10s %.2f m/cycle  planted foot moves: median %.3f, 90%% %.3f m/cycle  toe under ground %.1f cm"
-              "  hips rise and fall %.1f cm" % (name, S, med, p90, dip * 100.0, (max(hips) - min(hips)) * 100.0), flush=True)
+              "  hips rise and fall %.1f cm  (deepest: %s)" % (name, S, med, p90, dip * 100.0, (max(hips) - min(hips)) * 100.0, dip_at), flush=True)
     return res
 
 
@@ -131,7 +141,7 @@ def strip(arm, objs, out_dir):
     sc.collection.objects.link(floor)
     os.makedirs(out_dir, exist_ok=True)
     views = {"side": (4.2, 0.0, 0.9), "front": (0.0, -4.6, 1.0), "back": (0.0, 4.6, 1.0)}
-    for name, (fn, nf, loop) in AIR.items():          # the air, from the side
+    for name, (fn, nf, loop) in list(AIR.items()) + list(CROUCH.items()):   # the air and the crouch, from the side
         cam.location = views["side"]
         cam.rotation_euler = (Vector((0, 0, 0.85)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
         for k in range(4):
@@ -224,6 +234,60 @@ def land(arm, k):
 AIR = {"Jump": (jump, 10, False), "Fall": (fall, 24, True), "Land": (land, 12, False)}
 
 
+# ---- crouched (stage A4): low on the same foot paths ----
+# The old Crouch / CrouchWalk turned the joints by angle (story_cast.crouch): the crouched step slid ~0.7 m/s against
+# the ground. Here the feet are on paths over the ground as in the walk (a short step, 0.7 m a cycle, a long double
+# support, the foot only skimming up), a little wider apart and turned out (knees over the toes), and the hips come
+# down ~40 cm with the knees folding to suit; the chest leans over the knees, the head up, the hands loose in front.
+SC.PATHS["CrouchWalk"] = dict(S=0.70, beta=0.72, yoff=0.02, phs=3.0, pto=-16.0, g1=0.10, g2=0.50, clr=0.05, base=0.30,
+                              bob=0.02, track=0.12, toe_out=12.0, roll=True)
+SC.PATHS["Crouch"] = SC.PATHS["CrouchWalk"]
+CROUCH_S = SC.PATHS["CrouchWalk"]["S"]
+
+
+def _crouch_body(a, sw, b=0.0, look=0.0):
+    SC.turn(a, "spine_01", 'X', 26.0)                  # over the knees
+    SC.turn(a, "spine_02", 'X', 8.0 - 1.5 * b)
+    SC.turn(a, "neck_01", 'X', -24.0)                  # the head up, watching
+    SC.turn(a, "head", 'X', -8.0)
+    SC.turn(a, "head", 'Z', look)
+    for side, sg in (("l", 1.0), ("r", -1.0)):              # (the hands up by the knees, the elbows bent)
+        SC.turn(a, "upperarm_" + side, 'X', -24.0 + 7.0 * sg * sw)
+        SC.turn(a, "upperarm_" + side, 'Y', sg * 8.0)
+        SC.turn(a, "lowerarm_" + side, 'X', -62.0)
+
+
+def crouch_walk(a, t):
+    SC.LOCO_NOW = "CrouchWalk"
+    _crouch_body(a, math.sin(2.0 * math.pi * (t - 0.05)))
+    SC.turn(a, "pelvis", 'Z', 3.0 * math.sin(2.0 * math.pi * t))
+    SC.legs_path(a, t)
+
+
+def crouch_still(a, k):
+    """k in [0, 1): the weight easing from one foot to the other and back, a breath; the feet still (the left a few cm
+    ahead)."""
+    SC.LOCO_NOW = "Crouch"
+    P = SC.PATHS["Crouch"]
+    b = math.sin(2.0 * math.pi * k)
+    _crouch_body(a, 0.0, b, 4.0 * math.sin(2.0 * math.pi * k))
+    SC._foot_geom(a)
+    g = {"l": P["beta"] * 0.5 - 0.06 / P["S"], "r": P["beta"] * 0.5 + 0.04 / P["S"]}
+    feet = {sd: SC._stance_foot(P, sd, sg, g[sd]) for sd, sg in (("l", 1.0), ("r", -1.0))}
+    m = a.matrix_world @ a.pose.bones["pelvis"].matrix          # (the hips easing over one foot, then the other)
+    m.translation.x += 0.025 * math.sin(2.0 * math.pi * k)
+    a.pose.bones["pelvis"].matrix = a.matrix_world.inverted() @ m
+    bpy.context.view_layer.update()
+    drop = SC._hip_drop(a, P, feet, 0.0, {"l": -g["l"], "r": -g["r"]}) + P["base"] + 0.006 * b
+    SC.lower(a, "pelvis", -drop)
+    for sd, sg in (("l", 1.0), ("r", -1.0)):
+        A, B, Tp, phi, toe = feet[sd]
+        SC._leg_to(a, sd, A, B, Vector((sg * 0.25, -1.0, 0.0)), Tp)
+
+
+CROUCH = {"Crouch": (crouch_still, 48, True), "CrouchWalk": (crouch_walk, 24, True)}
+
+
 def clip(arm, name, frames):
     """story_cast.clip, but each pose built with no action on the armature and only then keyed: with the clip's own
     action assigned, every update while posing re-applied the keys already made at the scene's frame, so a pose came
@@ -264,8 +328,8 @@ def export(arm):
         SC.HAND_NOW = "walk" if entry[1] == "walk" else "relaxed"
         fn = SC.walk_phase if entry[1] == "walk" else SC.run_phase
         clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, fn)) for k in range(25)])
-    SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", global_hands
-    for name, (fn, frames, loop) in AIR.items():
+    SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", "relaxed"
+    for name, (fn, frames, loop) in list(AIR.items()) + list(CROUCH.items()):
         clip(arm, name, [(1 + k, (lambda kk, f, nf, lp: (lambda a: f(a, (kk % nf) / float(nf) if lp else kk / float(nf))))(k, fn, frames, loop))
                             for k in range(frames + 1)])
     for tr in arm.animation_data.nla_tracks:

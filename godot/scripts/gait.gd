@@ -49,8 +49,10 @@ const POINTS_PATH := [["LocoSlow", SLOW, 1.12], ["LocoWalk", WALK, 1.45], ["Loco
 var points: Array = POINTS
 const CLIPS := ["LocoSlow", "LocoWalk", "LocoFast", "LocoJog", "LocoSprint", "Idle", "Tired", "StepTurn", "HandOpen", "HandPoint",
 	"HandPhone", "HandPapers", "HandFist", "HandGrip", "Crouch", "CrouchWalk"]
-const CROUCH := 0.6                   # m/s, crouched (CrouchWalk: ~0.34 m a cycle)
+const CROUCH := 0.6                   # m/s, crouched (CrouchWalk: ~0.34 m a cycle; the foot-path one 0.70 m)
 const CROUCH_CYCLE := 0.34
+const CROUCH_CYCLE_PATH := 0.70
+var crouch_cycle := CROUCH_CYCLE
 
 var p: CharacterBody3D                # player.gd
 var ap: AnimationPlayer
@@ -117,6 +119,7 @@ static func attach(player: CharacterBody3D, model: Node3D, anim: AnimationPlayer
 	if model.scene_file_path.ends_with("story_karthik.glb") and not "--oldloco" in OS.get_cmdline_user_args() \
 			and use_path_clips(anim):
 		g.points = POINTS_PATH
+		g.crouch_cycle = CROUCH_CYCLE_PATH
 	player.add_child(g)
 	g._build(model)
 	return g
@@ -137,7 +140,7 @@ static func use_path_clips(anim: AnimationPlayer) -> bool:
 		return false
 	var sap := aps[0] as AnimationPlayer
 	var n := 0
-	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"]]:
+	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"], ["Crouch"], ["CrouchWalk"]]:
 		var nm := StringName(pt[0])
 		if sap.has_animation(nm) and not lib.has_animation(nm):       # (the air: new)
 			lib.add_animation(nm, sap.get_animation(nm).duplicate())
@@ -145,7 +148,8 @@ static func use_path_clips(anim: AnimationPlayer) -> bool:
 		if sap.has_animation(nm) and lib.has_animation(nm):
 			lib.remove_animation(nm)
 			lib.add_animation(nm, sap.get_animation(nm).duplicate())
-			n += 1
+			if pt.size() > 1:                            # (the five paces: all must be there for their strides)
+				n += 1
 	src.free()
 	lib.set_meta("loco_path", n == POINTS_PATH.size())
 	return n == POINTS_PATH.size()
@@ -161,6 +165,12 @@ static func seamless(a: Animation) -> void:
 	if a.has_meta("seamless") or a.length <= FRAME * 2.0:
 		return
 	a.set_meta("seamless", true)
+	var last := 0.0                                      # (and one that ends after its last key: the last key is the
+	for i in a.get_track_count():                        #  first again, so the time after it was a held frame too)
+		if a.track_get_key_count(i) > 0:
+			last = maxf(last, a.track_get_key_time(i, a.track_get_key_count(i) - 1))
+	if last > 0.5 and a.length > last + 0.001:
+		a.length = last
 	var held := true                                     # (only if it really begins with the held frame)
 	for i in a.get_track_count():
 		if a.track_get_type(i) == Animation.TYPE_ROTATION_3D and a.track_get_key_count(i) > 2:
@@ -604,7 +614,7 @@ func _blend(delta: float, sp: float, turning: float, down: bool) -> void:
 	_crouch_w = move_toward(_crouch_w, 1.0 if crouched else 0.0, delta * 3.5)   # (down or up in about a third of a second)
 	_machine(delta, down)
 	tree.set(CRO + "cmove/blend_amount", _move_w)
-	tree.set(CRO + "ccad/scale", maxf(sp, 0.2) / CROUCH_CYCLE)
+	tree.set(CRO + "ccad/scale", maxf(sp, 0.2) / crouch_cycle)
 	for sd in ["l", "r"]:
 		_hand_w[sd] = move_toward(_hand_w[sd], 1.0 if _hand[sd] != "" else 0.0, delta * 5.0)
 		tree.set("parameters/hand_%s/blend_amount" % sd, _hand_w[sd])

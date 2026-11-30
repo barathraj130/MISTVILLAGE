@@ -642,12 +642,18 @@ var _rest_y := {}                    # bone → its height over his feet standin
 var _pose_now := {}                  # bone → world position, read as the skeleton is drawn (after the foot IK)
 
 
+const TOE_LEN := 0.077                # the toe bone's length (the MPFB rig's ball_l/r): its tail is the toe tip
+
+
 func _read_feet() -> void:
 	var sk: Skeleton3D = gait._sk
 	for b in ["foot_l", "foot_r", "ball_l", "ball_r"]:
 		var i := sk.find_bone(b)
 		if i >= 0:
-			_pose_now[b] = sk.global_transform * sk.get_bone_global_pose(i).origin
+			var g := sk.global_transform * sk.get_bone_global_pose(i)
+			_pose_now[b] = g.origin
+			if b.begins_with("ball"):                    # (the toe tip: a run rolls over it, the ball rising off the ground)
+				_pose_now["tip" + b.substr(4)] = g * Vector3(0.0, TOE_LEN, 0.0)
 
 
 func learn_rest_feet() -> void:
