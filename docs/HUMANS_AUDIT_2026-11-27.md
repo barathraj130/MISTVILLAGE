@@ -379,3 +379,94 @@ ragdoll → up; a 4 m drop → limp), the fight, sitting, and the story stretch 
 - **Pick-up:** a 25° one-frame jump in the forearm as he rises, while the hand IK lets go.
 - **Not started:** getting into and out of a car (the scooter exists), sleeping, desk work for Karthik, an injured walk,
   climbing.
+
+---
+
+# Stages A7–A8: everyone's walk, and animation by distance (30 November 2026)
+
+## A7: the NPCs walk on the foot paths
+
+**What was wrong.** Every NPC system (street walkers, named citizens, indoor walkers, room crowds, the story's actors)
+played each model's own `Walk`. Those clips were built by joint angles with the two `story_cast` bugs, they held a
+frame every cycle, and each system sped them up by a guessed stride: 1.25 m (walkers, citizens), 1.18 (the cast), 0.85
+(sarees). Measured on all 24 crowd and cast models walking at 1.3 m/s (`tests/npc_walk_test.gd`):
+- the planted foot slid **0.64 m/s on average, 1.11 at worst** (Karthik's old Walk under the actors' 1.18)
+- the lowest foot floated or sank **up to 7.3 cm**
+
+**The fix:**
+- **One set of foot-path clips per sex.** `tools/humans/karthik_loco.py --who m1|w1 --npc` builds a crowd man and a
+  crowd woman (any crowd or cast person can now be built from a cached rig) and exports `Walk`, `WalkShort` and `Run`
+  alone: Karthik's paths, with `WalkShort` at 0.72 of the stride for a saree or a veshti.
+  `npc_loco_m.glb`/`npc_loco_w.glb` are 0.17 MB each.
+- **`scripts/people/npc_loco.gd`** maps them onto any person of the crowd's 53-bone rig as the library `npc`:
+  - only the bones' rotations carry over, plus the hips' position, scaled by the leg-length ratio. The shorter
+    person's hips sit lower by the same proportion, which is what keeps the feet on the ground.
+  - one library per model, shared by everyone made from it (memory)
+  - `stride(person, clip)`: the source stride × the leg ratio × the person's size, which the walkers vary by ±5%
+  - who has short steps (a saree or veshti) and who is a woman comes from the cast and crowd lists
+  - the Sketchfab people (other bones, other axes) and the old 18-bone `person_*` keep their own clips
+- **Wired into every NPC system:** `city_walkers.gd` (the clip, and its speed from the walker's real pace each frame),
+  `citizens.gd`, `room_walkers.gd`, `crowd.gd` and `actor.gd` (the story's people). Walkers on the phone or carrying a
+  bag still play those clips.
+
+| 24 crowd and cast models at 1.3 m/s | old clip, old stride | foot-path clip, own stride |
+|---|---|---|
+| planted foot slide, mean | 0.64 m/s | **0.02 m/s** |
+| planted foot slide, worst person | 1.11 m/s | **0.04 m/s** |
+| lowest foot off the ground, worst | 7.3 cm | **1.5 cm** |
+
+Strides come out between 0.98 m (Raghavan in his veshti) and 1.51 m (Ashwin).
+
+## A8: animation by distance
+
+**`scripts/people/anim_lod.gd`.** Every city person who gets the shared walk or the crowd clips is registered. Their
+AnimationPlayer is switched to manual and advanced by one runner:
+- every frame under 20 m
+- 30 times a second at 20–45 m
+- 10 times a second at 45–90 m
+- 5 times a second beyond that
+- 4 times a second when the camera can't see them; not at all when they're hidden
+
+Updates are staggered across frames, and the time owed is carried, so a walk keeps its step. The player, the story's
+actors and Karthik's fight clips are left out. `--noanimlod` turns it off to compare.
+
+**Measured** (`scenes/anim_lod_bench.tscn`: 150 crowd people walking, 120 from 5 to 150 m in front of the camera and 30
+behind):
+
+| | off | on |
+|---|---|---|
+| players advanced a frame | 150 | 18–30 |
+| headless, process time (median of three pairs) | 3.8–3.9 ms | 3.4–3.8 ms |
+| windowed, frames a second (three pairs) | 45 / 15 / 56 | **88 / 60 / 145** |
+| windowed, render CPU time | 5.1 / 7.5 / 3.5 ms | 2.9 / 4.1 / 0.35 ms |
+
+The animation sampling itself is cheap native code (the headless saving is only ~0.3 ms). The saving comes from not
+re-posing and re-skinning far and unseen people every frame. Windowed runs on the M1 are noisy: one earlier run with it
+off reached 145 fps, so these are three paired runs, not a precise figure. They all point the same way. Metal reports
+no GPU time.
+
+In the city, at the default street spot, there are only 31 animation players, and pausing all of them saves ~1 ms of
+an 81 ms frame (`--cpusplit`). Animation isn't the city's bottleneck; traffic and scripts are (see
+`MASTER_AUDIT_2026-11-18.md`).
+
+## Tested
+- **The NPC walk test** (above), all 24 models.
+- **`--walkertest`:** walking, pausing, crossing and kerbs as before, 0 off the ground. One "stuck" walker, which is
+  the walkers' movement (not changed here).
+- **`--citizentest=09:00 --pedcheck`:** 2,000 checks, 0 floating, 0 sunk, 0 on a vehicle; 1 in a parked vehicle, 1 in
+  street furniture, 9 walk-throughs. That's the NPCs' steering, not their animation (open below).
+- **The Day 4 story stretch:** the actors walk on the new clips; bail signed, on to step 99.
+- **No script errors.**
+
+Picture: `docs/shots/loco/game_npc_walk_a7.jpg` (crowd men and women walking on the foot-path clips, near and far, in
+the benchmark scene; the walker test's own picture came out inside a wall).
+
+## Still open
+- **Old clips still in use:** walkers on the phone or carrying a bag (`crowd/WalkPhone`, `crowd/WalkCarry`), the
+  Sketchfab people (12 models, their own rigs) and the drive scene's 18-bone `person_*` pedestrians.
+- **NPC steering:** the occasional walk-through, or a person standing in a parked vehicle or street furniture
+  (`--pedcheck`). That's movement, a separate fix.
+- **No turn-in-place or stop clip for NPCs.** They slow over ~0.6 s and turn as they walk.
+- **No foot IK for NPCs** on stairs or kerbs (the paths assume flat ground).
+- **The level-of-detail tiers are fixed** (20 / 45 / 90 m), not tuned per place, and the windowed gains above are from
+  noisy runs.

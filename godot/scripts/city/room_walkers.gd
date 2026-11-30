@@ -8,6 +8,7 @@ extends Node3D
 ## turning back. One who has Karthik right in front of them waits for him to pass (or, if he stays, turns back).
 
 const Crowd := preload("res://scripts/city/crowd.gd")
+const NpcLoco := preload("res://scripts/people/npc_loco.gd")
 const STRIDE := 1.25
 
 var player: Node3D                   # Karthik on foot (city.walker)
@@ -143,7 +144,13 @@ func _place(w: Dictionary, dt: float) -> void:
 
 func _play(w: Dictionary, clip: String, speed: float) -> void:
 	var ap: AnimationPlayer = w["anim"]
-	if ap == null or not ap.has_animation(clip):
+	if ap == null:
+		return
+	var npc := NpcLoco.clip(w["node"], clip)          # (the foot-path walk on their own legs: npc_loco.gd)
+	if npc != clip and ap.has_animation(npc):
+		speed = float(w["speed"]) / NpcLoco.stride(w["node"], npc)
+		clip = npc
+	if not ap.has_animation(clip):
 		return
 	if ap.current_animation != clip:
 		ap.play(clip, 0.3)

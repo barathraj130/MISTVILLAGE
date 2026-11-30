@@ -128,6 +128,7 @@ static func fill(room: Node3D, body: StaticBody3D, key: String, fill := 0.7, kin
 
 ## One of our people, chosen and dressed by rng, added under parent (null if the model isn't there).
 const Living := preload("res://scripts/city/sf_living.gd")
+const NpcLoco := preload("res://scripts/people/npc_loco.gd")
 
 
 static func person(parent: Node, rng: RandomNumberGenerator) -> Node3D:
@@ -145,6 +146,7 @@ static func person(parent: Node, rng: RandomNumberGenerator) -> Node3D:
 		parent.add_child(p)
 		p.scale = Vector3.ONE * rng.randf_range(0.96, 1.04)
 		p.set_meta("stride", STRIDE.get(key, 1.18))    # (the cast's Walk: 1.18 m a cycle, measured on the clip)
+		NpcLoco.add_for(p, "crowd_" + key)             # (the foot-path walk, if it's there: npc_loco.gd)
 		return p
 	var who: String = WHO[rng.randi() % WHO.size()]
 	if not ResourceLoader.exists(DIR % who):

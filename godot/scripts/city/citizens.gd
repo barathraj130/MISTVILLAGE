@@ -28,6 +28,7 @@ extends Node
 
 const Prof := preload("res://scripts/drive/prof.gd")
 const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
+const NpcLoco := preload("res://scripts/people/npc_loco.gd")
 const Living := preload("res://scripts/city/sf_living.gd")
 const HeadLook := preload("res://scripts/story/head_look.gd")
 const PedSteer := preload("res://scripts/city/ped_steer.gd")
@@ -488,6 +489,7 @@ func _bring(c: Dictionary, at: Vector3) -> void:
 	for clip in (aps[0] as AnimationPlayer).get_animation_list():
 		(aps[0] as AnimationPlayer).get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	CrowdClips.add(n, str(p.get("sex", "m")))
+	NpcLoco.add_for(n, model)                          # (the foot-path walk on their own legs)
 	var sks := n.find_children("*", "Skeleton3D", true, false)
 	if not sks.is_empty():
 		var hl := HeadLook.new()
@@ -678,13 +680,18 @@ func _play(c: Dictionary, clip: String, blend := 0.3) -> void:
 	CrowdClips.hold(c["node"], str(HOLDS.get(clip, "")))
 	if not ap.has_animation(clip):
 		clip = "Idle"
-	if ap.current_animation != clip:
-		ap.play(clip, blend)
 	if clip == "Walk" and (_rain() or c.get("gather_t", 0.0) > 0.0) and ap.has_animation("Run"):
 		clip = "Run"                                   # (hurrying: out of the rain, or to someone down)
-		if ap.current_animation != clip:
-			ap.play(clip, blend)
 	var run_pace := HELP_PACE if c.get("gather_t", 0.0) > 0.0 else RAIN_PACE
+	var pace := PACE if clip == "Walk" else run_pace
+	var npc := NpcLoco.clip(c["node"], clip)           # (the foot-path walk on their own legs: npc_loco.gd)
+	if npc != clip and ap.has_animation(npc):
+		if ap.current_animation != npc:
+			ap.play(npc, blend)
+		ap.speed_scale = pace / NpcLoco.stride(c["node"], npc)   # (a cycle covers exactly their stride)
+		return
+	if ap.current_animation != clip:
+		ap.play(clip, blend)
 	ap.speed_scale = (PACE / STRIDE) if clip == "Walk" else ((run_pace / 3.9) if clip == "Run" else 1.0)
 
 

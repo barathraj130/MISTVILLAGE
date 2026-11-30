@@ -7,6 +7,7 @@ extends RefCounted
 
 const SRC := {"m": "res://assets/people/crowd_clips_m.glb", "w": "res://assets/people/crowd_clips_w.glb"}
 const Kit := preload("res://scripts/story/food_kit.gd")
+const AnimLod := preload("res://scripts/people/anim_lod.gd")
 
 static var _libs := {}                                  # sex → [clip name, Animation (tracks as "Skeleton3D:bone")]
 
@@ -42,6 +43,8 @@ static func add(person: Node, sex: String, same_rig := false) -> bool:
 	if aps.is_empty() or sks.is_empty():
 		return false
 	var ap := aps[0] as AnimationPlayer
+	if not same_rig:                                    # (a person of the city: animated by distance, anim_lod.gd;
+		AnimLod.track(person)                           #  not Karthik in a fight)
 	if same_rig:                                        # (one of the story's own people, built on the crowd's rig
 		var skp := String(ap.get_node(ap.root_node).get_path_to(sks[0]))   #  (story_cast.py): every clip he lacks,
 		var have: AnimationLibrary = ap.get_animation_library("crowd") if ap.has_animation_library("crowd") else null

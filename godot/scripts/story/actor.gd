@@ -5,6 +5,7 @@ extends Node3D
 ## you walk up to and talk to (E).
 
 const PEOPLE := "res://assets/people/%s.glb"
+const NpcLoco := preload("res://scripts/people/npc_loco.gd")
 const WALK_STRIDE := {"story_amma": 0.85, "story_raghavan": 1.0}  # m a Walk cycle: shorter steps in a saree, a veshti
 
 var model: Node3D
@@ -37,6 +38,8 @@ func setup(person: String, key: String, height_fn: Callable, hair := Color(0, 0,
 	var aps := model.find_children("*", "AnimationPlayer", true, false)
 	if not aps.is_empty():
 		anim = aps[0] as AnimationPlayer
+		NpcLoco.add_for(model, person, false)           # (the foot-path walk on their own legs: npc_loco.gd; always
+		                                                 #  animated every frame: the story's people are watched)
 		for a in anim.get_animation_list():             # (every clip loops: Sit breathes, SitEat goes on eating)
 			anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	play("Idle")
@@ -73,6 +76,12 @@ func _tint_hair(c: Color) -> void:
 
 func play(name: String) -> void:
 	seated = name.begins_with("Sit")
+	var npc := NpcLoco.clip(model, name) if model else name   # (the foot-path walk on their own legs: npc_loco.gd)
+	if anim and npc != name and anim.has_animation(npc):
+		if anim.current_animation != npc:
+			anim.play(npc, 0.3)
+		anim.speed_scale = _speed / NpcLoco.stride(model, npc)   # (a cycle covers exactly their stride)
+		return
 	if anim and anim.has_animation(name) and anim.current_animation != name:
 		anim.play(name, 0.3)
 	if anim:

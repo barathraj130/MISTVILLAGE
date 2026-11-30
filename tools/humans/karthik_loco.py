@@ -35,7 +35,12 @@ def rig(args):
         objs = [o for o in bpy.data.objects if o.type == 'MESH' and o.parent == arm]
         print("LOCO rig from", cache, flush=True)
         return arm, objs
-    c = [c for c in SC.CAST if c[0] == "karthik"][0]
+    who = args[args.index("--who") + 1] if "--who" in args else "karthik"
+    cast = [c for c in SC.CAST if c[0] == who]
+    if not cast:                                      # (a crowd person: crowd_cast.py's list, its woven sarees)
+        import crowd_cast as CC
+        cast = [c for c in CC.CROWD if c[0] == who]
+    c = cast[0]
     SC.clear()
     SC.stride = SC.STRIDE.get(c[9], 1.0)
     arm, objs = SC.build(c)
@@ -395,6 +400,11 @@ def export(arm):
         tr.mute = False
     SC.rest(arm)
     SC.arms_down(arm)
+    _export_alone(arm, OUT)
+
+
+def _export_alone(arm, out):
+    """The armature and its clips, with one hidden triangle (so Godot makes a Skeleton3D of it), keyed from 0."""
     for o in bpy.data.objects:                        # (only the armature goes out, with one hidden triangle)
         if o != arm:
             o.select_set(False)
@@ -409,14 +419,51 @@ def export(arm):
     arm.select_set(True)
     o.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    bpy.ops.export_scene.gltf(filepath=os.path.abspath(OUT), export_format='GLB', use_selection=True,
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(out), export_format='GLB', use_selection=True,
                               export_yup=True, export_skins=True, export_animations=True,
                               export_animation_mode='NLA_TRACKS', export_anim_slide_to_zero=True)   # (from 0: no held
-    print("LOCO", os.path.abspath(OUT), "%.2f MB" % (os.path.getsize(os.path.abspath(OUT)) / 1e6), flush=True)
+    print("LOCO", os.path.abspath(out), "%.2f MB" % (os.path.getsize(os.path.abspath(out)) / 1e6), flush=True)
+
+
+# ---- the NPCs' walk (stage A7): one set on a crowd man (m1) and one on a crowd woman (w1), mapped onto every
+# person of the rig at runtime (scripts/people/npc_loco.gd: turns only, the hips' height scaled to each one's legs,
+# the stride by the same ratio). Walk and Run are Karthik's foot paths; WalkShort the short steps of a saree or a
+# veshti (0.72 of the stride, a little quicker, the same rolling foot).
+SC.PATHS["WalkShort"] = dict(SC.PATHS["LocoWalk"], S=SC.PATHS["LocoWalk"]["S"] * 0.72, clr=0.05)
+NPC = [("Walk", "LocoWalk", "walk", 1.0, 1.0, 0.0), ("WalkShort", "WalkShort", "walk", 0.8, 0.8, 0.0),
+       ("Run", "LocoJog", "run", 1.0, 1.0, 0.0)]
+
+
+def export_npc(arm, out):
+    if arm.animation_data:
+        for tr in list(arm.animation_data.nla_tracks):
+            arm.animation_data.nla_tracks.remove(tr)
+    for name, path, kind, leg, arm_amp, lean in NPC:
+        def fn(a, t, path=path, kind=kind, leg=leg, arm_amp=arm_amp, lean=lean):
+            SC.AMP_LEG, SC.AMP_ARM, SC.LEAN = leg, arm_amp, lean
+            SC.LOCO_NOW = path
+            SC.HAND_NOW = "walk" if kind == "walk" else "relaxed"
+            (SC.walk_phase if kind == "walk" else SC.run_phase)(a, t)
+        clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, fn)) for k in range(25)])
+        print("NPCLOCO %s: %.2f m a cycle" % (name, SC.PATHS[path]["S"]), flush=True)
+    SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", "relaxed"
+    for tr in arm.animation_data.nla_tracks:
+        tr.mute = False
+    SC.rest(arm)
+    SC.arms_down(arm)
+    _export_alone(arm, out)
 
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if "--npc" in args:                               # (the NPCs' set: --who m1|w1 --npc out.glb)
+        SC.FOOT_PATH = True
+        arm, objs = rig(args)
+        SC._foot_geom.cache = None
+        for o in objs:
+            o.hide_viewport = True
+        export_npc(arm, os.path.abspath(args[args.index("--npc") + 1]))
+        return
     SC.FOOT_PATH = "--old" not in args
     arm, objs = rig(args)
     SC._foot_geom.cache = None

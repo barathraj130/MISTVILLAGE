@@ -25,6 +25,8 @@ const KINDS := ["m1", "m2", "m3", "m4", "m5", "m6", "w1", "w2", "w3", "w4", "w5"
 const STRIDE := 1.25
 const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
 const Living := preload("res://scripts/city/sf_living.gd")
+const NpcLoco := preload("res://scripts/people/npc_loco.gd")
+const SHORT_STEPS := ["m3", "w1", "w2", "w3", "w6"]     # (a veshti, a saree: short steps; crowd.gd's STRIDE)
 const PedSteer := preload("res://scripts/city/ped_steer.gd")
 const Prof := preload("res://scripts/drive/prof.gd")
 const SPAWN_MIN := 35.0
@@ -85,6 +87,7 @@ func _ready() -> void:
 		node.set_meta("habit", habit)
 		for m in node.find_children("*", "MeshInstance3D", true, false):
 			(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		NpcLoco.add(node, kk.left(1), kk in SHORT_STEPS)
 		node.scale = Vector3.ONE * _rng.randf_range(0.95, 1.04)
 		people.append({"node": node, "ap": ap, "strip": -1, "s": 0.0, "dir": 1.0, "side": 0.0,
 			"speed": _rng.randf_range(1.05, 1.5), "state": "off", "timer": 0.0, "yaw": 0.0, "want": 0.0, "acc": 0.0,
@@ -504,6 +507,9 @@ func _move(q: Dictionary, dt: float) -> void:
 	var node: Node3D = q["node"]
 	if q["strip"] < 0 or q["strip"] >= _strips.size():
 		return
+	var sd := NpcLoco.stride(q["node"], str(q.get("anim", "")))   # (the foot-path clips: a cycle covers exactly
+	if sd > 0.0 and g != "":                                     #  this much of the ground on their legs)
+		(q["ap"] as AnimationPlayer).speed_scale = maxf(v, 0.2) / sd
 	if q["state"] == "cross":                            # straight over the road
 		var cr: Dictionary = q["cross"]
 		var to: Vector3 = cr["to"]
@@ -797,3 +803,5 @@ func _heading(st: Dictionary, s: float, dir: float) -> float:
 func _left(st: Dictionary, s: float, dir: float) -> Vector3:
 	var d := _dir_at(st, s) * dir
 	return Vector3(d.z, 0, -d.x)
+	elif name == "Walk" or name == "Run":                # (the foot-path walk, on their own legs: npc_loco.gd)
+		name = NpcLoco.clip(q["node"], name)
