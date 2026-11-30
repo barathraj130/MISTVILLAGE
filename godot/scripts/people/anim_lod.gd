@@ -12,6 +12,8 @@ extends Node
 ## The player and the story's actors aren't registered: they're always full.
 ##   AnimLod.track(person)    register (from npc_loco.gd and crowd_clips.gd); freed people drop out by themselves
 ##   --noanimlod              off (every player as it was), to compare
+## Close up (under 20 m, seen) a person's feet are put on the ground under each (npc_feet.gd), when the city has given
+## the ground (ground_fn); off again beyond.
 ## Static: one runner made under the tree's root when the first person is registered.
 
 const TIERS := [[20.0, 0.0], [45.0, 1.0 / 30.0], [90.0, 0.1], [INF, 0.2]]   # [up to m, at least s between updates]
@@ -19,6 +21,10 @@ const OUT_OF_VIEW := 0.25
 
 static var _runner: Node = null
 static var off := false
+static var ground_fn: Callable                          # (x, y, z) -> the ground's height there or NAN (the city's
+                                                        #  ground_near, through vehicles): npc_feet.gd near the camera
+const NpcFeet := preload("res://scripts/people/npc_feet.gd")
+const FEET_NEAR := 20.0
 
 var _people: Array = []                                 # [AnimationPlayer, Node3D, seconds owed, seconds since]
 var _frame := 0
@@ -46,7 +52,7 @@ static func track(person: Node) -> void:
 	person.set_meta("anim_lod", true)
 	var ap := aps[0] as AnimationPlayer
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	_runner._people.append([ap, person, 0.0, 0.0])
+	_runner._people.append([ap, person, 0.0, 0.0, null, false])   # [.., their feet (npc_feet.gd), tried to make them]
 
 
 static func runner() -> Node:
@@ -73,12 +79,19 @@ func _process(dt: float) -> void:
 			continue
 		var at := n.global_position + Vector3.UP
 		var every := OUT_OF_VIEW
+		var near := false
 		if cam == null or cam.is_position_in_frustum(at):
 			var d := eye.distance_to(at)
+			near = d < FEET_NEAR
 			for t in TIERS:
 				if d <= float(t[0]):
 					every = float(t[1])
 					break
+		if near and e[4] == null and not bool(e[5]) and ground_fn.is_valid():   # (feet on the ground, close up)
+			e[5] = true
+			e[4] = NpcFeet.attach(n, ground_fn)
+		if e[4] != null and is_instance_valid(e[4]) and bool(e[4].on) != near:
+			e[4].set_on(near)
 		# (an update when it's due, spread: those due this often take turns by their place in the list)
 		if float(e[3]) + 0.0001 < every or (every > 0.0 and (_frame + i) % 2 == 1 and float(e[3]) < every * 1.5):
 			continue

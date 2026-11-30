@@ -5,15 +5,18 @@ extends RefCounted
 ## against the ground), held a frame each cycle, and were played on guessed strides (1.25, 1.18, 0.85 m).
 ##   add(person, sex, short)   the clips, once per model (shared by every person made from it); false if the rig isn't
 ##                             the crowd's (the Sketchfab people keep their own)
-##   clip(person, name)        "Walk" → "npc/Walk" (or "npc/WalkShort" for a saree or a veshti), "Run" → "npc/Run";
-##                             anything else as it is
+##   clip(person, name)        "Walk" → "npc/Walk" (or "npc/WalkShort" for a saree or a veshti), "Run" → "npc/Run",
+##                             crowd/WalkPhone, crowd/WalkCarry and StepTurn → their npc/ versions; anything else as it is
+##   stop_ok(person, ap)       on a walk clip, whether now is a moment to stop on: the swinging foot passing the standing
+##                             one (it comes down beside it), not mid-stride (the feet slid together in the blend)
 ##   stride(person, name)      metres one cycle of that clip covers on this person (the source's, scaled to their legs)
 ## A clip goes on as its bones' turns only, plus the hips' place scaled by the leg-length ratio (a shorter person's
 ## hips lower by as much, so the feet stay on the ground). crowd_clips.gd's way of carrying clips, with the height.
 
 const AnimLod := preload("res://scripts/people/anim_lod.gd")
 const SRC := {"m": "res://assets/people/npc_loco_m.glb", "w": "res://assets/people/npc_loco_w.glb"}
-const S := {"Walk": 1.45, "WalkShort": 1.044, "Run": 2.62}   # m a cycle on the source body (karthik_loco.py NPC)
+const S := {"Walk": 1.45, "WalkShort": 1.044, "Run": 2.62, "WalkPhone": 1.45, "WalkCarry": 1.45}   # m a cycle on the
+# source body (karthik_loco.py NPC: WalkPhone and WalkCarry are the walk with crowd_clips.py's phone and bag arms)
 
 ## Who walks in a saree or a veshti (short steps), and who is a woman, by model (crowd_cast.py CROWD, story_cast.py CAST).
 const SHORT := ["crowd_m3", "crowd_w1", "crowd_w2", "crowd_w3", "crowd_w6", "story_amma", "story_raghavan",
@@ -90,6 +93,7 @@ static func add(person: Node, sex: String, short := false, lod := true) -> bool:
 	if not ap.has_animation_library("npc"):
 		ap.add_animation_library("npc", _libs[key][0])
 	person.set_meta("npc_loco", float(_libs[key][1]))
+	person.set_meta("npc_has", (_libs[key][0] as AnimationLibrary).get_animation_list())
 	person.set_meta("npc_short", short)
 	if lod:
 		AnimLod.track(person)                            # (animated by distance: anim_lod.gd)
@@ -106,11 +110,26 @@ static func add_for(person: Node, model: String, lod := true) -> bool:
 static func clip(person: Node, name: String) -> String:
 	if not person.has_meta("npc_loco"):
 		return name
+	var want := ""
 	if name == "Walk":
-		return "npc/WalkShort" if bool(person.get_meta("npc_short", false)) else "npc/Walk"
-	if name == "Run":
-		return "npc/Run"
+		want = "WalkShort" if bool(person.get_meta("npc_short", false)) else "Walk"
+	elif name == "Run":
+		want = "Run"
+	elif name == "crowd/WalkPhone" or name == "crowd/WalkCarry":   # (on the phone, with a bag: the same feet)
+		want = name.substr(6)
+	elif name == "StepTurn":                            # (stepping round on the spot)
+		want = name
+	if want != "" and StringName(want) in person.get_meta("npc_has", []):
+		return "npc/" + want
 	return name
+
+
+static func stop_ok(person: Node, ap: AnimationPlayer) -> bool:
+	var c := str(ap.current_animation)
+	if not c.begins_with("npc/Walk") or ap.current_animation_length <= 0.0:
+		return true
+	var ph := fposmod(ap.current_animation_position / ap.current_animation_length, 0.5)   # (left 0.06, right 0.56:
+	return absf(ph - 0.06) < 0.07                                                          #  the two feet alike)
 
 
 ## Metres a cycle of `name` (as clip() gives it) covers on this person; 0 if it isn't one of these.

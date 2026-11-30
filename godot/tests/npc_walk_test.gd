@@ -8,6 +8,7 @@ extends SceneTree
 ##   godot --headless --path godot --script tests/npc_walk_test.gd
 
 const NpcLoco := preload("res://scripts/people/npc_loco.gd")
+const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
 const PACE := 1.3
 const OLD_STRIDE := {"crowd_m3": 1.0, "crowd_w1": 0.85, "crowd_w2": 0.85, "crowd_w3": 0.85, "crowd_w6": 0.85,
 	"story_amma": 0.85, "story_raghavan": 1.0}
@@ -21,16 +22,23 @@ func _initialize() -> void:
 				and not "clips" in f and not "_morning" in f and not "_loco" in f:
 			models.append(f.get_basename())
 	models.sort()
-	var tot := {"old": [], "new": []}
+	var tot := {}
 	for m in models:
-		for mode in ["old", "new"]:
-			var r := _walk(m, mode)
-			if r.is_empty():
+		for c in ["Walk", "crowd/WalkPhone", "crowd/WalkCarry"]:
+			if c != "Walk" and not m.begins_with("crowd_"):
 				continue
-			r["model"] = m
-			r["mode"] = mode
-			print("NPCWALK " + JSON.stringify(r))
-			tot[mode].append(r)
+			for mode in ["old", "new"]:
+				var r := _walk(m, mode, c)
+				if r.is_empty():
+					continue
+				r["model"] = m
+				r["mode"] = mode
+				r["clip"] = c
+				print("NPCWALK " + JSON.stringify(r))
+				var key: String = mode + " " + c
+				if not tot.has(key):
+					tot[key] = []
+				tot[key].append(r)
 	for mode in tot:
 		var n: int = tot[mode].size()
 		if n == 0:
@@ -46,7 +54,7 @@ func _initialize() -> void:
 	quit()
 
 
-func _walk(model: String, mode: String) -> Dictionary:
+func _walk(model: String, mode: String, want := "Walk") -> Dictionary:
 	var n := (load("res://assets/people/%s.glb" % model) as PackedScene).instantiate() as Node3D
 	root.add_child(n)
 	var aps := n.find_children("*", "AnimationPlayer", true, false)
@@ -57,13 +65,19 @@ func _walk(model: String, mode: String) -> Dictionary:
 	var ap := aps[0] as AnimationPlayer
 	var sk := sks[0] as Skeleton3D
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	var clip := "Walk"
+	var clip := want
 	var stride := float(OLD_STRIDE.get(model, 1.18 if model.begins_with("story_") else 1.25))
+	if want != "Walk":                                   # (the crowd's phone and bag walks: crowd_clips.gd, walked
+		CrowdClips.add(n, model.substr(6, 1))           #  at city_walkers' 1.25)
+		stride = 1.25
 	if mode == "new":
-		if not NpcLoco.add_for(n, model):
+		if not NpcLoco.add_for(n, model, false):
 			n.free()
 			return {}
-		clip = NpcLoco.clip(n, "Walk")
+		clip = NpcLoco.clip(n, want)
+		if not clip.begins_with("npc/"):
+			n.free()
+			return {}
 		stride = NpcLoco.stride(n, clip)
 	if not ap.has_animation(clip):
 		n.free()

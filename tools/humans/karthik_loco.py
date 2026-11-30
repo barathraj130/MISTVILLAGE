@@ -446,6 +446,17 @@ def export_npc(arm, out):
             (SC.walk_phase if kind == "walk" else SC.run_phase)(a, t)
         clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, fn)) for k in range(25)])
         print("NPCLOCO %s: %.2f m a cycle" % (name, SC.PATHS[path]["S"]), flush=True)
+    import crowd_clips as CCL                         # walking on the phone, walking with a bag: crowd_clips.py's arms
+    for name, fn in (("WalkPhone", CCL.walk_phone), ("WalkCarry", CCL.walk_carry)):   # over the foot-path walk
+        def f2(a, t, fn=fn):
+            SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", "walk"
+            fn(a, t)
+        clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, f2)) for k in range(25)])
+        print("NPCLOCO %s: %.2f m a cycle" % (name, SC.PATHS["LocoWalk"]["S"]), flush=True)
+    def f3(a, t):                                     # stepping round on the spot (story_cast.step_turn), for turning
+        SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", "relaxed"   # in place
+        SC.step_turn(a, t)
+    clip(arm, "StepTurn", [(1 + k, (lambda kk: (lambda a: f3(a, (kk % 24) / 24.0)))(k)) for k in range(25)])
     SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", "relaxed"
     for tr in arm.animation_data.nla_tracks:
         tr.mute = False
