@@ -9,6 +9,10 @@ var side := "r"
 var target := Vector3.ZERO           # in the world
 var pole := Vector3.ZERO             # in the world
 var weight := 0.0
+## (stage A5) the surface the hand comes to (its normal, the world; zero: none): the fingers laid along it, the palm to
+## it, so they rest on a door or a wall instead of going into it (the wrist alone went to the point before).
+var surface_normal := Vector3.ZERO
+var palm_sign := 1.0                 # which side of the hand bone is the palm (set per side by reach.gd)
 var error := 0.0                     # (testing: after the last solve, how far the wrist is from the target, m)
 
 
@@ -52,6 +56,23 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var r2 := _turn(w2 - lo2.origin, want_w - lo2.origin)
 	sk.set_bone_global_pose(b_lo, Transform3D(r2 * lo2.basis, lo2.origin))
 	error = sk.get_bone_global_pose(b_hd).origin.distance_to(t)
+	if surface_normal != Vector3.ZERO:                   # the hand laid on the surface: fingers along it, palm to it
+		var n := (inv.basis * surface_normal).normalized()
+		var hd := sk.get_bone_global_pose(b_hd)
+		var f := hd.basis.y.normalized()                 # (the fingers' way)
+		var along := (wrist - s)                         # (on along the reach, flattened onto the surface)
+		along = along - n * along.dot(n)
+		if along.length() < 1e-3:
+			along = f - n * f.dot(n)
+		along = along.normalized()
+		var r := _turn(f, f.slerp(along, weight))
+		var b2 := r * hd.basis
+		var palm := (b2.z * palm_sign).normalized()      # (the palm's side, square to the fingers)
+		var want_palm := -n - along * (-n).dot(along)
+		if want_palm.length() > 1e-3:
+			var rp := _turn(palm, palm.slerp(want_palm.normalized(), weight))
+			b2 = rp * b2
+		sk.set_bone_global_pose(b_hd, Transform3D(b2, hd.origin))
 
 
 ## The rotation that takes direction a onto direction b (shortest way).

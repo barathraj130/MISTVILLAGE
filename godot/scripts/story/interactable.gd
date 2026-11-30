@@ -385,8 +385,8 @@ func go(w: Node3D) -> void:
 		return
 	var kind := str(it["kind"])                          # his hand to it first: the drawer's pull, the switch, the
 	var at := _w(it["at"])
-	if kind in ["drawer", "switch", "locked"] and w.has_method("reach") and float(it["at"][2]) > 0.8:   #  almirah's
-		# (a low drawer, under a desk, is pulled without a reach: standing, his hand can't get down to it)
+	if kind in ["drawer", "switch", "locked"] and w.has_method("reach"):   #  almirah's
+		# (a low drawer, under a desk: he crouches for it, player.gd reach; before, standing, it was pulled without one)
 		if kind == "drawer":
 			var dr: Node3D = _drawers[it["id"]]
 			at = dr.global_position - dr.global_basis.z * (float(it.get("size", [0, 0.5])[1]) * 0.5 + 0.05)
@@ -623,8 +623,11 @@ func _run_test(dt: float) -> void:
 	if o != "":
 		go(w)
 	if str(it["kind"]) in ["drawer", "switch", "locked"]:   # (his hand on it: a picture from beside him)
-		await get_tree().create_timer(0.42).timeout
 		var r = w.get("hand_reach")
+		var waited := 0.0                               # (till the hand is there: a low one crouches first, ~0.8 s)
+		while r and r.ik.weight < 0.8 and waited < 1.5 or waited < 0.42:
+			await get_tree().process_frame
+			waited += get_process_delta_time()
 		if r:
 			var hb: int = r.sk.find_bone("hand_" + r._side)
 			var hp: Vector3 = r.sk.global_transform * r.sk.get_bone_global_pose(hb).origin

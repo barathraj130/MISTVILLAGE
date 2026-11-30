@@ -49,6 +49,20 @@ func fade(secs := -1.0) -> void:
 	fades += 1
 
 
+## Fade from a pose given bone by bone (local transforms): the pose a ragdoll came to rest in (ragdoll.gd), which the
+## simulator set after this modifier had run, so it never was this one's "shown".
+func fade_from(local: Array[Transform3D], secs := -1.0) -> void:
+	_snap_p.resize(local.size())
+	_snap_r.resize(local.size())
+	for i in local.size():
+		_snap_p[i] = local[i].origin
+		_snap_r[i] = local[i].basis.get_rotation_quaternion()
+	_dur = fade_time if secs < 0.0 else secs
+	_t = 0.0
+	fades += 1
+	_sig = _owner()                                      # (and not a second fade from the hand-over itself)
+
+
 func _owner() -> String:
 	var a := ""
 	if ap and ap.is_playing():

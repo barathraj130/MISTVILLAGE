@@ -83,7 +83,7 @@ func _run() -> void:
 	var only := OS.get_environment("LABONLY")             # (e.g. LABONLY=starts,crouch: just those)
 	if only != "":
 		for part in only.split(","):
-			await call("_" + {"starts": "starts_stops", "crouch": "crouch", "sit": "sit", "jump": "jump", "snap": "snap_walk"}.get(part, part))
+			await call("_" + {"starts": "starts_stops", "crouch": "crouch", "sit": "sit", "jump": "jump", "snap": "snap_walk", "fall": "falls", "reach": "reaches", "look": "looks", "acts": "acts", "pick": "picks"}.get(part, part))
 		print("MOVE done")
 		get_tree().quit()
 		return
@@ -101,6 +101,12 @@ func _run() -> void:
 	await _jump()
 	await _starts_stops()
 	await _crouch()
+	await _falls()
+	_world_mode = false
+	await _reaches()
+	await _looks()
+	await _acts()
+	await _picks()
 	print("MOVE done")
 	get_tree().quit()
 
@@ -241,11 +247,17 @@ var _shown: Array[Quaternion] = []                         # the pose as drawn (
 var _drawn_low := INF                                      # the lowest a leg/hand bone is drawn over his feet (m)
 
 
+var _world_mode := false                                   # (falls: compare bones in the world, not each against
+                                                            #  its parent: turning his body to lie along the ragdoll
+                                                            #  changes every local angle while nothing moves on screen)
+
+
 func _grab() -> void:
 	var sk: Skeleton3D = w.gait._sk
 	_shown.resize(sk.get_bone_count())
 	for i in sk.get_bone_count():
-		_shown[i] = sk.get_bone_pose_rotation(i)
+		_shown[i] = (sk.global_transform.basis * sk.get_bone_global_pose(i).basis).get_rotation_quaternion() if _world_mode \
+			else sk.get_bone_pose_rotation(i)
 	_drawn_low = minf(_drawn_low, _lowest(sk))
 
 
@@ -411,7 +423,7 @@ var low_bone := ""
 
 func _lowest(sk: Skeleton3D) -> float:
 	var lo := INF
-	for b in ["pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r", "hand_l", "hand_r"]:
+	for b in ["pelvis", "spine_02", "head", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r", "ball_l", "ball_r", "hand_l", "hand_r"]:
 		var i := sk.find_bone(b)
 		if i >= 0:
 			var y := (sk.global_transform * sk.get_bone_global_pose(i)).origin.y - w.global_position.y
@@ -468,3 +480,278 @@ func _crouch() -> void:
 	var stood: bool = not w.set_crouch(false)
 	_report("crouch_bar", {"under_at_z": snappedf(z_under, 0.01), "stand_refused_under": refused, "stood_out": stood,
 		"head_y": snappedf(w.global_position.y + w._capsule.height, 0.01), "out_z": snappedf(w.global_position.z, 0.01)})
+
+
+# ---- falls (stage A5): a hard knock, limp under physics, lying still, getting up ----
+func _falls() -> void:
+	_world_mode = true
+	for case in [["back", Vector3(0, 0, 5.0)], ["front", Vector3(0, 0, -5.0)], ["wall", Vector3(4.0, 0, 0)]]:
+		await _place(Vector3(80, 0, -100 - 8 * ["back", "front", "wall"].find(case[0])))
+		if case[0] == "wall":
+			_box(w.global_position + Vector3(0.9, 1.0, 0), Vector3(0.3, 2.0, 3.0))
+		_prev_q = {}
+		_drawn_low = INF
+		var states: Array = []
+		var fastest := 0.0
+		var low := INF
+		var low_b := ""
+		var worst: Array = []
+		var t := 0.0
+		var settled_at := -1.0
+		var body_low := INF
+		var body_low_b := ""
+		var up_at := -1.0
+		var shots := OS.get_environment("LABSHOTS") != ""
+		var shot_at := [0.25, 0.4, 0.45, 0.5, 0.55, 0.6, 1.2, 2.2, 3.4, 3.9, 4.4, 5.2] if OS.get_environment("LABSHOTS") == "early" else [0.25, 0.6, 1.2, 2.2, 3.4, 3.9, 4.4, 5.2]
+		if shots:
+			_shot_setup()
+		w.knock(case[1], true)
+		while t < 9.0:
+			if shots and not shot_at.is_empty() and t >= float(shot_at[0]):
+				shot_at.pop_front()
+				await _shot("fall_%s_%.1f" % [case[0], t])
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			var st := "down%d" % int(w._down)
+			if states.is_empty() or states[-1] != st:
+				states.append(st)
+			if w.ragdoll and w.ragdoll.active:
+				for n in w.ragdoll.bones:
+					var pbn: PhysicalBone3D = w.ragdoll.bones[n]
+					fastest = maxf(fastest, pbn.linear_velocity.length())
+					var r := ((pbn.get_child(0) as CollisionShape3D).shape as CapsuleShape3D).radius
+					if pbn.global_position.y - r < body_low:
+						body_low = pbn.global_position.y - r
+						body_low_b = n + " at %.2f" % t
+			if settled_at < 0.0 and int(w._down) >= 2:
+				settled_at = t
+			if int(w._down) == 3 or (up_at < 0.0 and settled_at > 0.0):
+				var stp := _bone_step()
+				worst.append(stp)
+				if stp > 40.0:
+					print("FALLSNAP %s t %.2f down %d %.1f° ap %s %.2f fades %d" % [case[0], t, int(w._down), stp, w.anim.current_animation,
+						w.anim.current_animation_position if w.anim.is_playing() else -1.0, w.gait.fader.fades if w.gait.fader else -1])
+			else:
+				_bone_step()
+			if _drawn_low < low:                         # (the drawn pose: after the simulation)
+				low = _drawn_low
+				low_b = low_bone + " at %.2f down%d" % [t, int(w._down)]
+			_drawn_low = INF
+			if up_at < 0.0 and settled_at > 0.0 and w._down == 0.0:
+				up_at = t
+				break
+		_report("fall_" + case[0], {"states": states, "fastest_bone_ms": snappedf(fastest, 0.1), "settled_s": snappedf(settled_at, 0.01),
+			"up_s": snappedf(up_at, 0.01), "lowest_bone_cm": snappedf(low * 100.0, 0.1), "lowest_bone": low_b,
+			"body_low_cm": snappedf(body_low * 100.0, 0.1), "body_low": body_low_b,
+			"getup_worst_deg": _worst(worst), "tree_back": w.gait.tree.active, "capsule_on": not w._shape.disabled,
+			"moved_m": snappedf(Vector2(w.global_position.x - 80, w.global_position.z + 100 + 8 * ["back", "front", "wall"].find(case[0])).length(), 0.01)})
+		await _watch(1.0)
+
+
+var _cam: Camera3D
+
+
+func _shot_setup() -> void:
+	if _cam:
+		return
+	_cam = Camera3D.new()
+	_cam.fov = 50.0
+	add_child(_cam)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 30, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color(0.25, 0.27, 0.3)
+	env.environment.ambient_light_color = Color(0.6, 0.6, 0.6)
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	add_child(env)
+	var floor_mesh := MeshInstance3D.new()                     # (the ground, seen: the boxes are collision only)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(400, 400)
+	floor_mesh.mesh = pm
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(0.62, 0.62, 0.6)
+	floor_mesh.material_override = fm
+	add_child(floor_mesh)
+
+
+func _shot(name: String) -> void:
+	var at := w.global_position + Vector3(0, 0.6, 0)
+	if w.ragdoll and w.ragdoll.active:
+		at = w.ragdoll.hips()
+	_cam.global_position = at + Vector3(3.2, 1.4, 0.6)
+	_cam.look_at(at, Vector3.UP)
+	_cam.make_current()
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.resize(img.get_width() / 2, img.get_height() / 2)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../build/lab_shots"))
+	img.save_jpg(ProjectSettings.globalize_path("res://../build/lab_shots/%s.jpg" % name), 0.85)
+
+
+# ---- the hand on a surface, the look (stage A5) ----
+var _tips := {}                                             # bone → world position as drawn
+var _tip_side := "r"
+
+
+func _grab_tips() -> void:
+	var sk: Skeleton3D = w.gait._sk
+	_tips.clear()
+	for b0 in ["hand_", "index_03_", "middle_03_", "ring_03_", "pinky_03_", "thumb_03_"]:
+		for sd2 in ["l", "r"]:
+			var b: String = b0 + sd2
+			var g := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))
+			_tips[b] = g.origin
+			_tips[b + "_tip"] = g * Vector3(0, 0.025, 0)
+
+
+func _reaches() -> void:
+	var sk: Skeleton3D = w.gait._sk
+	if not sk.skeleton_updated.is_connected(_grab_tips):
+		sk.skeleton_updated.connect(_grab_tips)
+	var cases := [["old", false, 1.0], ["contact+", true, 1.0], ["contact-", true, -1.0]]
+	if OS.get_environment("LEFTHAND") != "":
+		cases = [["left+", true, 1.0], ["left-", true, -1.0]]
+	for case in cases:
+		await _place(Vector3(100, 0, -120 - 6 * cases.find(case)))
+		var lh: bool = str(case[0]).begins_with("left")
+		var sd := "l" if lh else "r"
+		var wall_x := w.global_position.x + (-0.55 if lh else 0.55)   # (his right: +X, facing -Z)
+		_box(Vector3(wall_x + (-0.1 if lh else 0.1), 1.2, w.global_position.z), Vector3(0.2, 2.4, 2.0))
+		await get_tree().physics_frame
+		_tip_side = sd
+		if lh:
+			w.hand_reach.palm_sign_l = case[2]
+		else:
+			w.hand_reach.palm_sign_r = case[2]
+		var point := Vector3(wall_x, 1.15, w.global_position.z - 0.15)
+		await get_tree().process_frame
+		w.hand_reach.go(point, "open", 1.2, case[1])
+		var t := 0.0
+		var deepest := -INF
+		var deep_b := ""
+		var tip_gap := INF
+		while t < 1.3:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			if t < 0.5:
+				continue
+			for b in _tips:
+				var inside: float = ((_tips[b] as Vector3).x - wall_x) * (-1.0 if lh else 1.0)   # (+: into the wall)
+				if inside > deepest:
+					deepest = inside
+					deep_b = b
+			tip_gap = minf(tip_gap, ((_tips["middle_03_%s_tip" % sd] as Vector3) - point).length())
+		_report("reach_" + case[0], {"deepest_into_wall_cm": snappedf(deepest * 100.0, 0.1), "bone": deep_b,
+			"middle_tip_to_point_cm": snappedf(tip_gap * 100.0, 0.1), "ik_error_cm": snappedf(w.hand_reach.ik.error * 100.0, 0.1)})
+		await _watch(1.0)
+
+
+func _looks() -> void:
+	await _place(Vector3(120, 0, -120))
+	var sk: Skeleton3D = w.gait._sk
+	var fwd0: Vector3 = (w.model as Node3D).global_basis.z
+	_prev_q = {}
+	w.gait.look_back(2.5)
+	var worst: Array = []
+	var t := 0.0
+	while t < 2.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		worst.append(_bone_step())
+	var hb := sk.find_bone("head")
+	var face: Vector3 = await _face_dir(sk, hb)
+	var yaw := rad_to_deg(atan2(fwd0.cross(face).y, fwd0.dot(face)))
+	_report("look_back", {"face_turned_deg": snappedf(yaw, 1.0), "worst_deg": _worst(worst)})
+	await _watch(1.5)
+	face = await _face_dir(sk, hb)
+	_report("look_ahead_again", {"face_turned_deg": snappedf(rad_to_deg(atan2(fwd0.cross(face).y, fwd0.dot(face))), 1.0)})
+
+
+var _face_basis := Basis()
+
+
+func _face_dir(sk: Skeleton3D, hb: int) -> Vector3:
+	var drawn: Array = []
+	var cb := func(): drawn.append(sk.global_transform.basis * sk.get_bone_global_pose(hb).basis)
+	sk.skeleton_updated.connect(cb)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	sk.skeleton_updated.disconnect(cb)
+	var hb_rest := sk.global_transform.basis * sk.get_bone_global_rest(hb).basis
+	var b: Basis = drawn[-1] if not drawn.is_empty() else hb_rest
+	var model_fwd: Vector3 = (w.model as Node3D).global_basis.z
+	var f := (b * hb_rest.inverse()) * model_fwd                     # (the face's forward: the rest's turned as the head is)
+	return Vector3(f.x, 0.0, f.z).normalized()
+
+
+# ---- gestures, reactions, picking up (stage A6) ----
+func _acts() -> void:
+	await _place(Vector3(140, 0, -120))
+	var only := OS.get_environment("ACTSONLY")
+	for kind in w.ACTS:
+		if only != "" and not (kind in only.split(",")):
+			continue
+		_prev_q = {}
+		_drawn_low = INF
+		var worst: Array = []
+		var low := INF
+		var flag := {"done": false}
+		var go := func():
+			await w.act(kind)
+			flag["done"] = true
+		go.call()
+		var t := 0.0
+		while not flag["done"] and t < 8.0:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			worst.append(_bone_step())
+			low = minf(low, _drawn_low)
+			_drawn_low = INF
+		var after := await _watch(0.6)
+		_report("act_" + kind, {"secs": snappedf(t, 0.01), "worst_deg": _worst(worst), "after_worst_deg": _worst(after),
+			"lowest_cm": snappedf(low * 100.0, 0.1), "tree_back": w.gait.tree.active})
+	# walking off in the middle of one
+	var go2 := func(): await w.act("wave")
+	go2.call()
+	await _watch(0.6)
+	w.auto_pace = "walk"
+	w.auto_input = Vector2(0, -1)
+	var walk := await _watch(1.0)
+	w.auto_input = Vector2.ZERO
+	w.auto_pace = ""
+	_report("act_walk_off", {"tree_back": w.gait.tree.active, "acting": w.gait.acting, "worst_deg": _worst(walk), "speed": snappedf(_hsp(), 0.01)})
+
+
+func _picks() -> void:
+	var sk: Skeleton3D = w.gait._sk
+	if not sk.skeleton_updated.is_connected(_grab_tips):
+		sk.skeleton_updated.connect(_grab_tips)
+	for case in [["ahead", Vector3(0.1, 0.03, -0.45)], ["side", Vector3(0.35, 0.03, -0.25)], ["far", Vector3(0, 0.03, -1.2)]]:
+		await _place(Vector3(160, 0, -120 - 6 * ["ahead", "side", "far"].find(case[0])))
+		var point: Vector3 = w.global_position + case[1]
+		_prev_q = {}
+		var flag := {"done": false, "ok": false}
+		var go := func():
+			flag["ok"] = await w.pick_up(point)
+			flag["done"] = true
+		go.call()
+		var t := 0.0
+		var gap := INF
+		var under := -INF
+		var worst: Array = []
+		while not flag["done"] and t < 6.0:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			worst.append(_bone_step())
+			for b in _tips:
+				under = maxf(under, -((_tips[b] as Vector3).y - w.global_position.y))
+			var hand_mid: Vector3 = ((_tips.get("middle_03_r", point) as Vector3) + (_tips.get("hand_r", point) as Vector3)) * 0.5
+			var hand_mid_l: Vector3 = ((_tips.get("middle_03_l", point) as Vector3) + (_tips.get("hand_l", point) as Vector3)) * 0.5
+			gap = minf(gap, minf(hand_mid.distance_to(point), hand_mid_l.distance_to(point)))
+		_report("pick_" + case[0], {"done": flag["ok"], "secs": snappedf(t, 0.01), "hand_to_object_cm": snappedf(gap * 100.0, 0.1),
+			"finger_under_floor_cm": snappedf(under * 100.0, 0.1), "worst_deg": _worst(worst), "stood": not w.gait.crouched,
+			"tree_back": w.gait.tree.active})

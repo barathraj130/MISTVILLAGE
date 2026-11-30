@@ -140,7 +140,7 @@ static func use_path_clips(anim: AnimationPlayer) -> bool:
 		return false
 	var sap := aps[0] as AnimationPlayer
 	var n := 0
-	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"], ["Crouch"], ["CrouchWalk"]]:
+	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"], ["Crouch"], ["CrouchWalk"], ["PickUp"], ["Surprise"]]:
 		var nm := StringName(pt[0])
 		if sap.has_animation(nm) and not lib.has_animation(nm):       # (the air: new)
 			lib.add_animation(nm, sap.get_animation(nm).duplicate())
@@ -525,6 +525,7 @@ func decel(from: float) -> float:
 ## Handing him over (2026-11-27): the tree stops and `clip` starts (pose_fade.gd blends from the pose he was in, so
 ## it doesn't snap); resume() is the way back: the tree has him again, faded in the same way.
 var fader: Node                       # pose_fade.gd, under his skeleton
+var acting := false                   # a gesture or a reaction has him (player.gd act)
 
 
 func release(clip := "", blend := 0.0) -> void:
@@ -545,6 +546,9 @@ func resume() -> void:
 ## Each physics frame from player.gd after it moved: his breath, the ground, the clips, the head, the camera.
 func update(delta: float, sp: float, turning: float, down: bool) -> void:
 	var _p0 := Time.get_ticks_usec()
+	if acting and sp > 0.3 and not down:                 # (a gesture (player.gd act): walking off ends it)
+		acting = false
+		resume()
 	if ap.is_playing() and sp > 0.3 and p.is_physics_processing() and not p.scripted and not down:
 		ap.stop()                                        # (he's moving: whatever was played on him is over, the tree again)
 	var externally: bool = ap.is_playing() or p.scripted or not p.is_physics_processing() or held
@@ -710,6 +714,13 @@ func _head(delta: float, sp: float, turning: float) -> void:
 	_look_t -= delta
 	var fwd: Vector3 = (p.model as Node3D).global_basis.z
 	var head: Vector3 = p.global_position + Vector3.UP * 1.6
+	if _look_back_t > 0.0:                               # looking behind him, over his right shoulder (look_back)
+		_look_back_t -= delta
+		look.max_yaw = 2.0
+		look.target = head + fwd.rotated(Vector3.UP, -2.6) * 4.0
+		look.weight = 0.95
+		return
+	look.max_yaw = 1.05
 	if absf(turning) > 0.6 and sp > 0.2:               # (into the turn: the way he's going, ahead of the body)
 		var a := clampf(turning * 0.25, -0.6, 0.6)
 		look.target = head + fwd.rotated(Vector3.UP, a) * 4.0
@@ -729,6 +740,14 @@ func _head(delta: float, sp: float, turning: float) -> void:
 			_look_at = head + fwd.rotated(Vector3.UP, randf_range(-0.9, 0.9)) * 5.0 + Vector3.UP * randf_range(-0.4, 0.3)
 	look.target = _look_at
 	look.weight = 0.65 if _look_at != Vector3.INF else 0.0
+
+
+var _look_back_t := 0.0
+
+
+## A look back over his shoulder for `secs` (the chest, neck and head turning together: head_look.gd), then ahead again.
+func look_back(secs := 1.5) -> void:
+	_look_back_t = secs
 
 
 ## Someone within 5 m ahead of him (the citizens' near tier, the story's cast standing about).

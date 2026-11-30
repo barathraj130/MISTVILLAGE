@@ -64,6 +64,8 @@ const Gait := preload("res://scripts/gait.gd")
 const WaterPhysics := preload("res://scripts/physics/water_physics.gd")
 const Splash := preload("res://scripts/physics/splash.gd")
 const Reach := preload("res://scripts/reach.gd")
+const Ragdoll := preload("res://scripts/ragdoll.gd")
+var ragdoll: Node                    # ragdoll.gd: a hard knock lets him fall limp (stage A5)
 var hand_reach: Node                # reach.gd: his hand to a door, a drawer, a switch
 var feet: Node                      # foot_ik.gd, on the model's skeleton
 var gait: Node                      # gait.gd: his speeds, the AnimationTree, breath, ground, head, camera (Karthik)
@@ -135,6 +137,7 @@ func _init() -> void:
 		var sks := model.find_children("*", "Skeleton3D", true, false)
 		if not sks.is_empty():
 			hand_reach = Reach.attach(self, sks[0])
+			ragdoll = Ragdoll.attach(self, sks[0])
 	_set_view(true)
 	if "--movedebug" in OS.get_cmdline_user_args():
 		var layer := CanvasLayer.new()
@@ -221,6 +224,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_process_timed(delta: float) -> void:
+	if ragdoll and _down > 0.0 and (ragdoll.active or _ragdoll_rising):   # (limp, or rising from it: the ragdoll and
+		velocity = Vector3.ZERO                         #  the get-up clip have him; the body waits, its capsule off)
+		_downed(delta)
+		return
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 		_fall_vy = velocity.y
@@ -501,6 +508,10 @@ func knock(push: Vector3, hard := false) -> void:
 		return
 	_down = 1.0
 	_theta = 0.0
+	if ragdoll and not ("--noragdoll" in OS.get_cmdline_user_args()):   # (limp under physics: ragdoll.gd)
+		_stumble = 0.0
+		ragdoll.go(push)
+		return
 	_omega = clampf(s * 0.55, 1.0, 4.0)                 # (the shove tips him; gravity does the rest)
 	_axis = Vector3.UP.cross(push / s).normalized()     # (Basis(axis, +θ) turns up towards the push)
 	velocity.x = push.x * 0.5
@@ -508,12 +519,37 @@ func knock(push: Vector3, hard := false) -> void:
 	_stumble = 0.0
 
 
+func _rise() -> void:
+	CrowdClips.add(model, "m")                           # (GetUp, GetUpF: the crowd's clips, on his rig)
+	await ragdoll.up(gait.fader if gait else null, anim, gait)
+	_ragdoll_rising = false
+	_down = 0.0
+	_last_pos = global_position
+
+
 func is_down() -> bool:
 	return _down > 0.0
 
 
 ## Going over, on the ground, getting up.
+var _ragdoll_rising := false
+
+
 func _downed(delta: float) -> void:
+	if ragdoll and (ragdoll.active or _ragdoll_rising):
+		match int(_down):
+			1:                                           # falling, limp, till he lies still
+				if ragdoll.settled():
+					_down = 2.0
+					_down_t = 1.2
+					fell.emit()
+			2:                                           # a moment on the ground
+				_down_t -= delta
+				if _down_t <= 0.0:
+					_down = 3.0
+					_ragdoll_rising = true
+					_rise.call_deferred()
+		return
 	var f := 1.0 - exp(-delta * (2.0 if _down == 1.0 else 8.0))   # (his feet drag; lying, he stops)
 	velocity.x = lerpf(velocity.x, 0.0, f)
 	velocity.z = lerpf(velocity.z, 0.0, f)
@@ -874,7 +910,89 @@ func reach(point: Vector3, pose := "open", hold := 0.35) -> void:
 		var tw := create_tween()
 		tw.tween_method(func(v: float): _model_yaw = lerp_angle(_model_yaw, want, v), 0.0, 1.0, 0.18)
 		await tw.finished
+	var low := point.y - global_position.y               # (low down: crouched for it; at the ground, the pick-up)
+	if gait and low < 0.35 and pose in ["grip", "take", "open"]:
+		await pick_up(point)
+		return
+	if gait and low < 0.75 and not gait.crouched:
+		set_crouch(true)
+		await get_tree().create_timer(0.35).timeout
+		await hand_reach.go(point, pose, hold)           # (back as the hand gets there, as a reach is: the drawer
+		_stand_after.call_deferred(hold + 0.35)          #  opens then; up again once it has let go)
+		return
 	await hand_reach.go(point, pose, hold)
+
+
+func _stand_after(secs: float) -> void:
+	await get_tree().create_timer(secs).timeout
+	if gait and gait.crouched and _down == 0.0:
+		set_crouch(false)
+
+
+## Picking something up off the ground (stage A6): facing it, then his PickUp clip (story_karthik_loco.glb: feet
+## planted, a deep squat, folding at the hips, the right hand down to the ground, the left on the knee) with the hand
+## laid onto the thing itself at the low point (reach.gd: resting on what's under it, not through it), a grip, up
+## again. Awaitable; false if he couldn't (down, in a scene, or it's more than ~0.75 m off: a step nearer first).
+func pick_up(point: Vector3) -> bool:
+	if hand_reach == null or gait == null or anim == null or _down > 0.0 or scripted:
+		return false
+	var flat := Vector2(point.x - global_position.x, point.z - global_position.z)
+	if flat.length() > 0.75:
+		return false
+	if not anim.has_animation("PickUp"):
+		var was_low: bool = gait.crouched              # (no clip: as low as a crouch goes, the arm the rest)
+		set_crouch(true)
+		await get_tree().create_timer(0.35).timeout
+		await hand_reach.go(point, "grip", 0.35)            # (not reach(): it would come back here)
+		if not was_low:
+			set_crouch(false)
+		return true
+	var want := atan2(flat.x, flat.y) + 0.25             # (turned a little left of it: the right hand comes down on it)
+	var tw := create_tween()
+	tw.tween_method(func(v: float): _model_yaw = lerp_angle(_model_yaw, want, v), 0.0, 1.0, 0.18)
+	await tw.finished
+	var a := anim.get_animation("PickUp")
+	a.loop_mode = Animation.LOOP_NONE
+	gait.release("PickUp")
+	gait.acting = true
+	await get_tree().create_timer(a.length * 0.3).timeout   # (on the way down: the hand to it from here)
+	hand_reach.go(point, "grip", a.length * 0.25)
+	await get_tree().create_timer(a.length * 0.7 - 0.05).timeout
+	if gait.acting and anim.current_animation == "PickUp":
+		gait.acting = false
+		gait.resume()
+	return true
+
+
+## A gesture or a reaction (stage A6), from the crowd's clips on his rig, handed over and back as a seat is (no
+## snap: pose_fade.gd): wave, point, handshake, namaste, nod, wobble (the head's "yes"), shake (the head's "no"),
+## shrug, nervous (fear), hit (pain, a blow), stagger_f/b/l/r, relief, laugh, comfort, give. Awaitable.
+const ACTS := {"wave": "Wave", "point": "Point", "handshake": "Handshake", "namaste": "Namaste", "nod": "Nod",
+	"wobble": "Wobble", "shake": "Shake", "shrug": "Shrug", "nervous": "Nervous", "hit": "HitReact", "stagger_f": "StaggerF",
+	"stagger_b": "StaggerB", "stagger_l": "StaggerL", "stagger_r": "StaggerR", "relief": "Relief", "laugh": "Laugh",
+	"comfort": "Comfort", "give": "Give", "surprise": "Surprise"}
+
+
+const ONCE := ["handshake", "hit", "stagger_f", "stagger_b", "stagger_l", "stagger_r", "relief", "give", "surprise", "namaste", "shrug"]
+
+
+func act(kind: String, secs := -1.0) -> bool:
+	if gait == null or anim == null or _down > 0.0 or scripted or not ACTS.has(kind):
+		return false
+	CrowdClips.add(model, "m")
+	var clip := str(ACTS[kind]) if anim.has_animation(str(ACTS[kind])) else "crowd/" + str(ACTS[kind])   # (his own first)
+	if not anim.has_animation(clip):
+		return false
+	var a := anim.get_animation(clip)
+	var once := kind in ONCE                             # (a reaction happens once: ended after one pass; the crowd's
+	gait.release(clip)                                   #  copies loop, and their library may be every NPC's: untouched)
+	gait.acting = true
+	var t := secs if secs > 0.0 else (a.length - 0.05 if once else 2.5)
+	await get_tree().create_timer(t).timeout
+	if gait.acting and anim.current_animation == clip:    # (unless he walked off, or something else took over)
+		gait.acting = false
+		gait.resume()
+	return true
 
 
 ## Low or up: the capsule shortened to a crouching man's height (1.15 m) or back; standing only where there's room

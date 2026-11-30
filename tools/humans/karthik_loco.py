@@ -141,7 +141,7 @@ def strip(arm, objs, out_dir):
     sc.collection.objects.link(floor)
     os.makedirs(out_dir, exist_ok=True)
     views = {"side": (4.2, 0.0, 0.9), "front": (0.0, -4.6, 1.0), "back": (0.0, 4.6, 1.0)}
-    for name, (fn, nf, loop) in list(AIR.items()) + list(CROUCH.items()):   # the air and the crouch, from the side
+    for name, (fn, nf, loop) in list(AIR.items()) + list(CROUCH.items()) + list(ACTIONS.items()):   # (from the side)
         cam.location = views["side"]
         cam.rotation_euler = (Vector((0, 0, 0.85)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
         for k in range(4):
@@ -288,6 +288,65 @@ def crouch_still(a, k):
 CROUCH = {"Crouch": (crouch_still, 48, True), "CrouchWalk": (crouch_walk, 24, True)}
 
 
+# ---- actions (stage A6) ----
+def _hand_to(a, sd, wrist, pole, fingers=None):
+    """One hand's wrist to `wrist` (two-bone IK, the elbow toward `pole`), the hand on along the forearm (or toward
+    `fingers`)."""
+    sh = SC.head_of(a, "upperarm_" + sd)
+    el0, wr0 = SC.head_of(a, "lowerarm_" + sd), SC.head_of(a, "hand_" + sd)
+    l1, l2 = (el0 - sh).length, (wr0 - el0).length
+    d = wrist - sh
+    if d.length > (l1 + l2) * 0.98:
+        wrist = sh + d.normalized() * (l1 + l2) * 0.98
+    elbow = SC.two_bone(sh, wrist, l1, l2, pole)
+    SC.aim(a, "upperarm_" + sd, lambda: SC.head_of(a, "lowerarm_" + sd), elbow)
+    SC.aim(a, "lowerarm_" + sd, lambda: SC.head_of(a, "hand_" + sd), wrist)
+    if fingers is not None and "middle_01_" + sd in a.pose.bones:
+        SC.aim(a, "hand_" + sd, lambda: SC.head_of(a, "middle_01_" + sd), fingers)
+
+
+def pick_up(a, k):
+    """k 0..1 over 1.6 s: down (to 0.4), the hand at the ground ~40 cm ahead (0.4-0.6: the grip, the game's IK puts it
+    on the thing itself), up again (to 1). The feet stay planted, the right a little back; the hips go down ~42 cm and
+    back, the chest leans over the thing, the eyes on it; the left hand on the left knee."""
+    e = SC._ss(k / 0.4) * (1.0 - SC._ss((k - 0.6) / 0.4))
+    SC.turn(a, "pelvis", 'X', 40.0 * e)                  # (folding at the hips: the whole trunk over)
+    SC.turn(a, "spine_01", 'X', 26.0 * e)
+    SC.turn(a, "spine_02", 'X', 16.0 * e)
+    SC.turn(a, "neck_01", 'X', -16.0 * e)
+    SC.turn(a, "head", 'X', 6.0 * e)
+    m = a.matrix_world @ a.pose.bones["pelvis"].matrix   # (the hips back over the heels as they go down)
+    m.translation.y += 0.16 * e
+    a.pose.bones["pelvis"].matrix = a.matrix_world.inverted() @ m
+    bpy.context.view_layer.update()
+    _legs(a, 0.50 * e, {"l": (0.04, 0.0, 0.0), "r": (-0.06, 0.0, 0.0)})
+    bpy.context.view_layer.update()
+    rest_w = SC.head_of(a, "upperarm_r") + Vector((0.0, -0.05, -0.55))
+    ground = Vector((-0.14, -0.36, 0.07))                 # (his right, ahead, just over the ground)
+    _hand_to(a, "r", rest_w.lerp(ground, e), Vector((-0.6, 0.6, 0.2)), ground + Vector((0.0, -0.12, -0.02)) if e > 0.3 else None)
+    kn = SC.head_of(a, "calf_l") + Vector((0.02, -0.06, 0.08))
+    lw = SC.head_of(a, "upperarm_l") + Vector((0.04, -0.05, -0.55))
+    _hand_to(a, "l", lw.lerp(kn, e), Vector((0.6, 0.6, 0.0)))
+
+
+def surprise(a, k):
+    """k 0..1 over 0.9 s: a start: in the first tenth the shoulders up, the hands up before the chest, the head and
+    chest drawn back; held a moment; then easing down to standing."""
+    e = SC._ss(k / 0.12) * (1.0 - SC._ss((k - 0.35) / 0.65))
+    SC.turn(a, "spine_02", 'X', -7.0 * e)
+    SC.turn(a, "neck_01", 'X', -8.0 * e)
+    SC.turn(a, "head", 'X', -6.0 * e)
+    for sd, sg in (("l", 1.0), ("r", -1.0)):
+        SC.turn(a, "clavicle_" + sd, 'X', -10.0 * e)     # (the shoulders up)
+        chest = SC.head_of(a, "spine_03") + Vector((sg * 0.14, -0.26, 0.02))
+        hang = SC.head_of(a, "upperarm_" + sd) + Vector((sg * 0.06, -0.02, -0.55))
+        _hand_to(a, sd, hang.lerp(chest, e), Vector((sg * 0.7, 0.5, -0.5)))
+    _legs(a, 0.015 * e, {"l": (0.0, 0.0, 0.0), "r": (0.0, 0.0, 0.0)})
+
+
+ACTIONS = {"PickUp": (pick_up, 38, False), "Surprise": (surprise, 22, False)}
+
+
 def clip(arm, name, frames):
     """story_cast.clip, but each pose built with no action on the armature and only then keyed: with the clip's own
     action assigned, every update while posing re-applied the keys already made at the scene's frame, so a pose came
@@ -329,7 +388,7 @@ def export(arm):
         fn = SC.walk_phase if entry[1] == "walk" else SC.run_phase
         clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, fn)) for k in range(25)])
     SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", "relaxed"
-    for name, (fn, frames, loop) in list(AIR.items()) + list(CROUCH.items()):
+    for name, (fn, frames, loop) in list(AIR.items()) + list(CROUCH.items()) + list(ACTIONS.items()):
         clip(arm, name, [(1 + k, (lambda kk, f, nf, lp: (lambda a: f(a, (kk % nf) / float(nf) if lp else kk / float(nf))))(k, fn, frames, loop))
                             for k in range(frames + 1)])
     for tr in arm.animation_data.nla_tracks:

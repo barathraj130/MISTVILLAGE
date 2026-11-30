@@ -321,3 +321,61 @@ him, so none is included.
 - **Crouch interactions** (inspecting evidence low, picking up from a crouch, cover against cars and walls) are
   stage A6.
 - **The cast and crowd clips** need a rebuild to pick up the `rest()` fix and the held-frame fix (stage A7).
+
+---
+
+# Stages A5–A6: results (30 November 2026)
+
+Measured in the movement lab (`tests/movement_lab.gd`, headless at 60 fps; `LABONLY=fall,reach,look,acts,pick`) and in
+the game (`--falltest`, `--story --storyfrom=9 --interacttest`, `--story --storyfrom=582 --fighttest --fight1v1`,
+`--sittest`, the Day 4 story stretch).
+
+## A5: IK and physics
+
+| | before | after |
+|---|---|---|
+| **A hard knock** (a car, a shove, a fall of 2.5 m or more) | the whole model tipped over stiff, as one plank | **a ragdoll** (`scripts/ragdoll.gd`, Jolt): 11 physics bones, about 65 kg in all, cone joints at the hips, shoulders, waist and neck, one-way hinges at the knees and elbows. He goes limp and lies still within 1.4–3.4 s (no bone faster than 6 m/s, no body more than 1.8 cm into the floor), then gets up from the pose he lies in with GetUp or GetUpF (on his back or front), the pose faded into the clip, his capsule back on |
+| **A hand on a door, wall or switch** | the wrist went to the point, so the fingers went 10.6 cm into the wall | the hand rests on the surface (`reach.gd` + `arm_ik.gd`): the wrist stops a hand short, the fingers lie along the surface, the palm faces it. Deepest finger 0.3 cm (right hand) and 0.0 cm (left). People aren't surfaces: a hand held out to a seller stays held out |
+| **Looking** | the head alone, 60° each way | shared down the spine (chest 15%, neck 30%, head 55%); `gait.look_back()` turns his face 107° over his shoulder, smoothly (at most 2.5° a frame), and back to 2° from straight ahead |
+
+Bugs found while making the ragdoll:
+- Godot's `body_offset` takes the body in the bone's frame. With it inverted, the capsules sat off the limbs and his shins
+  sank 40–50 cm into the floor.
+- Bone poses read outside the modifier pass are the animation's, not the simulation's. So the get-up first started from
+  his standing pose; it now uses the drawn pose, captured on `skeleton_updated`.
+- Re-rooting the lying pose under his new position puts a turn into the Root bone, which moves no mesh. The lab measures
+  falls in world space so that doesn't read as a jump.
+
+## A6: actions
+
+- **`player.pick_up(point)`:** a new PickUp clip (`karthik_loco.py`). Feet planted, a deep squat folding at the hips, the
+  right hand down to the ground and the left on the knee. The hand IK lays the hand on the object at the low point. In
+  the lab the palm ends 12 cm from the object (the clip alone stopped 56 cm short), no finger goes into the floor, and he
+  stands again. Objects more than 0.75 m away are refused.
+- **`player.reach()` low down:** under 0.75 m he crouches first; under 0.35 m he uses the pick-up. Low desk drawers now
+  get a real reach (in the office the hand gets within 3 cm of the pull); before, they opened with no reach at all.
+- **`player.act(kind)`:** wave, point, handshake, namaste, nod, wobble, shake, shrug, nervous (fear), hit (pain), stagger
+  (four ways), relief, laugh, comfort, give, and a new Surprise clip (a start: shoulders up, hands to the chest, leaning
+  back). Each is handed over and back without a snap. One-time reactions end after one pass, and walking off ends any of
+  them. The most any bone turns in a frame is at most 11° in every one (after the crowd rebuild below).
+
+## The crowd's clips rebuilt
+The same two `story_cast` bugs (poses built with the clip's action assigned; `rest()` not clearing scale) had corrupted
+the men's crowd clips (`crowd_clips_m.glb`, used by every crowd man and by fights). In 31 of 76 clips a bone turned up to
+72° from one key to the next, among them GetUp, GetUpF, KnockDown, HitReact, the staggers and the dodges. Rebuilt with
+the fixed tools (`crowd_clips.py --manonly`; the women's file, which another session is changing, was not touched):
+**7 of 76** left, all fast strikes (uppercut, haymaker, kicks, hooks) plus one foot in GetUp. In the reactions: hit 135°
+→ 11°, stagger-left 175° → 10°, stagger-right 139° → 10°, relief 116° → 5°. The godown fight (one man) plays through:
+hits, staggers, a knock-down, the ledger kept.
+
+## Regression checks
+Lab: walk, jog, sprint, stairs, slopes, kerb, corridor, sitting (7.7°), jump, ledge, crouch walk and the low bar, all
+unchanged. Game: the office interaction test (all 11 things), the street fall test (light push → stumble; hard push →
+ragdoll → up; a 4 m drop → limp), the fight, sitting, and the story stretch (bail signed, step 99). No script errors.
+
+## Still to do
+- **GetUp clip:** its right foot turns 58–70° in a frame at about 0.5 s and dips 13–18 cm into the floor partway through.
+  That's in its hand-made keyframes (`crowd_clips.py` floor_move).
+- **Pick-up:** a 25° one-frame jump in the forearm as he rises, while the hand IK lets go.
+- **Not started:** getting into and out of a car (the scooter exists), sleeping, desk work for Karthik, an injured walk,
+  climbing.

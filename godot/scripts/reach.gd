@@ -39,11 +39,19 @@ func _build() -> void:
 func _set_side(s: String) -> void:
 	_side = s
 	ik.side = s
+	ik.palm_sign = palm_sign_l if s == "l" else palm_sign_r
+
+
+var palm_sign_l := -1.0               # which way the palm faces on each hand bone (measured: tests/movement_lab.gd _reaches,
+var palm_sign_r := -1.0               #  the sign that left no finger in the wall: 0.0 / 0.3 cm, against 5.3 the other way)
 
 
 ## The hand to `point` (the world): the arm on its side, the hand in `pose`; returns once it's there; `hold` seconds
 ## later it lets go.
-func go(point: Vector3, pose := "open", hold := 0.35) -> void:
+const HAND_LEN := 0.09                # wrist to the middle of the fingers (m): the MPFB hand
+
+
+func go(point: Vector3, pose := "open", hold := 0.35, contact := true) -> void:
 	var model: Node3D = p.get("model")
 	if model == null:
 		return
@@ -57,6 +65,23 @@ func go(point: Vector3, pose := "open", hold := 0.35) -> void:
 	var wrist: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_" + side)).origin
 	var arm_len := shoulder.distance_to(elbow) + elbow.distance_to(wrist)
 	var to := point - shoulder
+	ik.surface_normal = Vector3.ZERO
+	if contact:                                          # (a surface there: the hand comes to rest on it)
+		var q := PhysicsRayQueryParameters3D.create(shoulder, point + to.normalized() * 0.15)
+		q.exclude = [p.get_rid()]
+		var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and (hit["collider"] is CharacterBody3D or hit["collider"] is PhysicalBone3D
+				or (hit["collider"] as Node).is_in_group("people")):
+			hit = {}                                     # (a person isn't a surface: a hand held out to a seller stays held out)
+		if not hit.is_empty():
+			var n: Vector3 = hit["normal"]
+			var along := to - n * to.dot(n)
+			along = along.normalized() if along.length() > 1e-3 else Vector3.ZERO
+			# the wrist a hand short of the contact along the surface, the palm 3 cm off it: the fingers reach the
+			# point lying on the surface (the wrist went to the point before, the fingers 15-18 cm into the door)
+			point = (hit["position"] as Vector3) + n * 0.03 - along * HAND_LEN
+			ik.surface_normal = n
+			to = point - shoulder
 	if to.length() > arm_len * 0.96:                     # (out of reach: as far as the arm goes, toward it)
 		point = shoulder + to.normalized() * arm_len * 0.96
 	ik.target = point
