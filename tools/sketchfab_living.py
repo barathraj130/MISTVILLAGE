@@ -885,13 +885,8 @@ def face_bones(arm, meshes):
 
 # ---- colours, the still one, out --------------------------------------------------------------------------------
 
-def tints(name, meshes, spec):
-    tex = None
-    for m in meshes:
-        tex = tex or _texture(m)
-    if tex is None:
-        return
-    w, h = tex.size
+def _cloth(tex, spec):
+    """A texture's pixels, their value, hue and saturation, and which are the saree's cloth (its hues, coloured)."""
     px = np.array(tex.pixels[:]).reshape(-1, 4)
     rgb = px[:, :3]
     mx, mn = rgb.max(1), rgb.min(1)
@@ -903,6 +898,25 @@ def tints(name, meshes, spec):
     for a, b in spec["hues"]:
         cloth |= (hue >= a) & (hue <= b)
     cloth &= (sat > 0.32) & (mx > 0.18)
+    return px, rgb, mx, hue, sat, cloth
+
+
+def tints(name, meshes, spec):
+    # the saree's own texture: of all the model's (one may have fourteen), the one with the most of her cloth in it
+    texs = []
+    for m in meshes:
+        for mat in m.data.materials:
+            if mat and mat.use_nodes:
+                for n in mat.node_tree.nodes:
+                    if n.type == 'TEX_IMAGE' and n.image is not None and n.image not in texs:
+                        texs.append(n.image)
+    if not texs:
+        return
+    best = max(texs, key=lambda t: int(_cloth(t, spec)[5].sum()) if t.size[0] * t.size[1] > 0 else 0)
+    tex = best
+    print("TINT source", tex.name, tex.size[0], tex.size[1], flush=True)
+    w, h = tex.size
+    px, rgb, mx, hue, sat, cloth = _cloth(tex, spec)
     soft = np.clip((sat - 0.32) / 0.1, 0, 1) * cloth
     for i, turn in enumerate(spec["turns"]):
         h2 = (hue + turn) % 360

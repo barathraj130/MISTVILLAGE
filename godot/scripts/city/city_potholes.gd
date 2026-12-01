@@ -42,6 +42,23 @@ func _physics_process_timed(_delta: float) -> void:
 		_inside[i] = hole
 		if spd > 1.0:
 			_hit(car, w, float(hole[1]), spd)
+			_puddle(car, w, p, float(hole[1]), spd)
+
+
+## After rain a pothole is a puddle (world physics stage 2): the wheel throws it up, and at speed the tyre rides on
+## the water an instant (jeep.gd aquaplane). Dry, nothing.
+const Splash := preload("res://scripts/physics/splash.gd")
+
+
+func _puddle(car, w: VehicleWheel3D, p: Vector3, r: float, spd: float) -> void:
+	var wet: float = float(city.fines.sim.wet) if city and city.fines else 0.0
+	if wet < 0.3:
+		return
+	Splash.burst(car.get_parent(), p + Vector3.UP * 0.03, clampf(spd / 14.0, 0.2, 1.0) * wet)
+	if spd > 11.0 and car.has_method("aquaplane"):
+		car.aquaplane(clampf((spd - 11.0) / 10.0, 0.0, 0.7) * clampf(r / 0.4, 0.5, 1.0) * wet)
+	if "--puddletest" in OS.get_cmdline_user_args():
+		print("PUDDLE wheel through a pothole's water at %.0f km/h: aquaplane %.2f" % [spd * 3.6, float(car.get("aqua"))])
 
 
 func _hit(car, w: VehicleWheel3D, r: float, spd: float) -> void:

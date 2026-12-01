@@ -4000,9 +4000,10 @@ func _deal_start() -> void:
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--storychoose="):
 				pick = int(arg.get_slice("=", 1))
+		var price := int(cur.get("price", 0))          # (read now: by the time the wait's over, cur may be the next step)
 		await get_tree().create_timer(1.0).timeout
-		if pick == 1 and city.money and city.money.frozen and fines.sim.money >= int(cur["price"]):
-			_deal_note(int(cur["price"]))                # (frozen: the cash, at once)
+		if pick == 1 and city.money and city.money.frozen and fines.sim.money >= price:
+			_deal_note(price)                            # (frozen: the cash, at once)
 		elif pick == 1:
 			_deal_pay()
 		if str(cur.get("do", "")) == "deal":

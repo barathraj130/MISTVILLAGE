@@ -7,7 +7,11 @@ extends Node
 ##   vanish   someone in view is gone the next frame (hidden or freed)
 ##   jump     someone moves more than 4 m in one frame (set down elsewhere)
 ## drive: the car on autopilot through the streets for 120 s. still: the car stopped, turned round every 15 s (the
-## camera looking behind and back), 120 s. One line every 10 s ("POPS ..."), a summary at the end, then quit.
+## camera looking behind and back), 120 s. walk: Karthik on foot along the footpaths (the walkers' own), through
+## whoever is there. door: on foot, into the nearest building every 25 s, 8 s inside, out again (the frames inside,
+## and the first second out, aren't counted: the view itself changed). return: driven away for 50 s, then set back
+## where he started (as after a cut) and driven again: the street he left, filled again (the first 2 s after the
+## cut not counted). One line every 10 s ("POPS ..."), a summary at the end, then quit.
 
 const SEE := 120.0
 const SECS := 120.0
@@ -20,6 +24,14 @@ var _t := 0.0
 var _log := 0.0
 var _turn := 0.0
 var _go := false
+var _grace := 0.0                # (seconds not counted: after a cut, a door)
+var _start_xf: Transform3D
+var _strip := -1
+var _s := 0.0
+var _dir := 1.0
+var _door_t := 0.0
+var _inside_t := -1.0
+var _back := false
 
 
 func _ready() -> void:
@@ -31,8 +43,14 @@ func _ready() -> void:
 
 func _start() -> void:
 	await get_tree().create_timer(14.0).timeout
-	if mode == "drive":
+	_start_xf = city.car.global_transform
+	if mode in ["drive", "return"]:
 		city.car.autopilot = true
+	if mode in ["walk", "door"]:
+		city.car.linear_velocity = Vector3.ZERO
+		await get_tree().create_timer(1.0).timeout
+		city.toggle_on_foot()
+		await get_tree().create_timer(2.0).timeout
 	_go = true
 
 
@@ -47,13 +65,82 @@ func _physics_process(dt: float) -> void:
 		if _turn > 15.0:
 			_turn = 0.0
 			city.car.rotate_y(PI)
-	_watch()
+	if mode == "walk" or mode == "door":
+		_walk(dt)
+	if mode == "door":
+		_doors(dt)
+	if mode == "return" and not _back and _t > 50.0:
+		_back = true
+		city.car.global_transform = _start_xf
+		city.car.linear_velocity = Vector3.ZERO
+		_grace = 2.0
+		_last = {}
+	_grace -= dt
+	if city.indoors or _grace > 0.0:
+		_last = {}
+	else:
+		_watch()
 	if _log >= 10.0:
 		_log = 0.0
 		print("POPS t=%.0f %s" % [_t, str(counts)])
 	if _t >= SECS:
 		print("POPS done (%s): %s" % [mode, str(counts)])
 		get_tree().quit()
+
+
+## On foot along a footpath (the walkers' strips): faced at a point 5 m on along it, walking; at its end, back.
+func _walk(_dt: float) -> void:
+	var w = city.get_node_or_null("Walkers")
+	var me: Node3D = city.walker
+	if w == null or me == null or city.indoors or w._strips.is_empty():
+		return
+	if _strip < 0 or _strip >= w._strips.size():
+		var bd := INF
+		for j in w._strips.size():                         # (the nearest footpath to him)
+			var st: Dictionary = w._strips[j]
+			var c: PackedFloat32Array = st["c"]
+			var k := 0.0
+			while k < c[c.size() - 1]:
+				var d: float = (w._at(st, k) as Vector3).distance_to(me.global_position)
+				if d < bd:
+					bd = d
+					_strip = j
+					_s = k
+				k += 4.0
+	var st: Dictionary = w._strips[_strip]
+	var total: float = st["c"][st["c"].size() - 1]
+	var here: Vector3 = w._at(st, _s)
+	if here.distance_to(me.global_position) < 2.5:
+		_s += 2.0 * _dir
+		if _s > total or _s < 0.0:
+			_dir = -_dir
+			_s = clampf(_s, 0.0, total)
+	var to := w._at(st, _s + 3.0 * _dir) - me.global_position
+	me.rotation.y = atan2(-to.x, -to.z)
+	me.auto_input = Vector2(0, -1)
+
+
+## In at the nearest building every 25 s, out again after 8 s.
+func _doors(dt: float) -> void:
+	if city.doors == null or city.walker == null:
+		return
+	if _inside_t >= 0.0:
+		_inside_t += dt
+		if _inside_t > 8.0:
+			_inside_t = -1.0
+			city.doors.leave(city.walker)
+			_grace = 1.0
+			counts["doors"] = int(counts.get("doors", 0)) + 1
+		return
+	_door_t += dt
+	if _door_t > 25.0:
+		_door_t = 0.0
+		var d: Dictionary = city.doors._a_door(city.walker.global_position, {})
+		if not d.is_empty():
+			city.walker.auto_input = Vector2.ZERO
+			city.doors.enter(d, city.walker)
+			_inside_t = 0.0
+			_grace = 1.0
 
 
 func _people() -> Array:

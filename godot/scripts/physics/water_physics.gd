@@ -25,7 +25,7 @@ static var _t0 := Time.get_ticks_msec()
 
 
 static func register(bodies: Array, ground: Callable = Callable()) -> void:
-	_bodies = bodies
+	_bodies = bodies.duplicate()                 # (our own list: floods.gd adds to it, city_water.gd's own stays its own)
 	_ground = ground
 
 

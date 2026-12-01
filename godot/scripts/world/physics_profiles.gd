@@ -4,14 +4,23 @@ extends RefCounted
 ## its mass, how it slides on a floor, how quickly it settles; static things (walls, counters, almirahs, desks) are
 ## never here. New kinds of object get a line here, not new physics code.
 ##   kind      mass kg   friction (on tile)   damping (linear, angular)   what he can do
+## (stage 4: linear damping is the air's, nearly nothing: a dropped thing falls at g, a shoved one slides till the
+##  floor's friction stops it. It was 1.2–2.5, which made falls slow-motion: a crate from 1.2 m landed at 1.5 m/s,
+##  not 4.8. Angular damping stays: things on a floor don't spin on.)
 const PROFILES := {
-	"chair":       {"mass": 7.0,  "friction": 0.3,  "damp": 1.2, "adamp": 4.0, "push": true},   # office chair on castors, plastic chair
-	"stool":       {"mass": 3.0,  "friction": 0.45, "damp": 1.5, "adamp": 4.0, "push": true},
-	"bin":         {"mass": 2.0,  "friction": 0.5,  "damp": 1.5, "adamp": 3.0, "push": true},   # a plastic dustbin
-	"box":         {"mass": 4.0,  "friction": 0.55, "damp": 1.8, "adamp": 4.0, "push": true},   # a carton
-	"crate":       {"mass": 18.0, "friction": 0.6,  "damp": 2.0, "adamp": 5.0, "push": true},   # a wooden crate
-	"table_small": {"mass": 12.0, "friction": 0.5,  "damp": 2.0, "adamp": 5.0, "push": true},
-	"drum":        {"mass": 25.0, "friction": 0.6,  "damp": 2.5, "adamp": 5.0, "push": true},   # a plastic drum, part full
+	"chair":       {"mass": 7.0,  "friction": 0.3,  "damp": 0.1, "adamp": 4.0, "push": true, "material": "plastic"},   # office chair on castors, plastic chair
+	"stool":       {"mass": 3.0,  "friction": 0.45, "damp": 0.1, "adamp": 4.0, "push": true, "material": "wood"},
+	"bin":         {"mass": 2.0,  "friction": 0.5,  "damp": 0.1, "adamp": 3.0, "push": true, "material": "plastic"},   # a plastic dustbin
+	"box":         {"mass": 4.0,  "friction": 0.55, "damp": 0.1, "adamp": 4.0, "push": true, "material": "card"},      # a carton
+	"crate":       {"mass": 18.0, "friction": 0.6,  "damp": 0.1, "adamp": 5.0, "push": true, "material": "wood"},      # a wooden crate
+	"table_small": {"mass": 12.0, "friction": 0.5,  "damp": 0.1, "adamp": 5.0, "push": true, "material": "wood"},
+	"drum":        {"mass": 25.0, "friction": 0.6,  "damp": 0.1, "adamp": 5.0, "push": true, "material": "plastic"},   # a plastic drum, part full
+	# (stage 4: more of what's about a house, a shop, a godown)
+	"bucket":      {"mass": 1.2,  "friction": 0.5,  "damp": 0.1, "adamp": 2.0, "push": true, "material": "plastic"},
+	"pot":         {"mass": 1.8,  "friction": 0.35, "damp": 0.1, "adamp": 1.5, "push": true, "material": "metal"},     # a steel vessel
+	"bottle":      {"mass": 0.5,  "friction": 0.4,  "damp": 0.1, "adamp": 1.0, "push": true, "material": "plastic"},
+	"plank":       {"mass": 6.0,  "friction": 0.55, "damp": 0.1, "adamp": 3.0, "push": true, "material": "wood"},
+	"brick":       {"mass": 3.2,  "friction": 0.7,  "damp": 0.1, "adamp": 3.0, "push": true, "material": "stone"},
 }
 const DEFAULT := "box"
 
@@ -37,3 +46,10 @@ static func apply(rb: RigidBody3D, kind: String) -> void:
 	rb.angular_damp = float(p["adamp"])
 	rb.can_sleep = true
 	rb.set_meta("movable", kind)
+	if rb.mass < 4.0:                                  # (stage 6: light enough for the wind to move, wind.gd)
+		rb.add_to_group("light_movable")
+	if not rb.has_node("Impacts"):                     # (stage 4: what it sounds like when it hits something)
+		var im = load("res://scripts/physics/impacts.gd").new()
+		im.name = "Impacts"
+		im.material = str(p.get("material", "wood"))
+		rb.add_child(im)

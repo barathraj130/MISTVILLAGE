@@ -18,6 +18,8 @@ const MB := preload("res://scripts/drive/mesh_builder.gd")
 const Jeep := preload("res://scripts/drive/jeep.gd")
 const CityMap := preload("res://scripts/city/city_map.gd")
 const CityTraffic := preload("res://scripts/city/city_traffic.gd")
+const RoadGraph := preload("res://scripts/drive/road_graph.gd")
+const Nav := preload("res://scripts/drive/nav.gd")
 const CityWater := preload("res://scripts/city/city_water.gd")
 const DriveHud := preload("res://scripts/city/drive_hud.gd")
 const Fines := preload("res://scripts/city/fines.gd")
@@ -49,6 +51,8 @@ const Walker := preload("res://scripts/player.gd")
 var streamer
 var water                                   # tanks, ponds and lakes (city_water.gd)
 var cam: Camera3D
+var road_graph
+var nav
 var t := 0.0
 var auto := false
 var shots_dir := ""
@@ -456,9 +460,32 @@ func _ready() -> void:
 		fines = Fines.new()
 		fines.load_wallet()
 		var self_test := false                      # (a self-test never writes your saved game: wallet, challans, weather)
+
+        # Build road graph for city-wide traffic routing (uses towns.json OSM data)
+        road_graph = RoadGraph.new()
+        var towns_path = "res://assets/drive/towns.json"
+        if FileAccess.file_exists(towns_path):
+            var towns_data = JSON.parse_string(FileAccess.get_file_as_string(towns_path))
+            # Create minimal route for road_graph (highway nodes need route_i; town streets work without)
+            var dummy_route = {"pts": PackedVector3Array([Vector3(0, 0, 0)])}
+            road_graph.build(dummy_route, towns_data)
+            
+            # Build nav for A* pathfinding (uses road_graph junctions when available)
+            nav = Nav.new()
+            nav.build(dummy_route, towns_data, road_graph)
+        else:
+            push_error("towns.json not found at " + towns_path)
+
+        # Pass nav and road_graph to traffic for route assignment
+        traffic.nav = nav
+        traffic.road_graph = road_graph
+
+        # Enable route profiling
+        traffic._profile_routes = true
+
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -1504,6 +1531,7 @@ func _swap_into(key: String, xf: Transform3D) -> void:
 
 var _mt_started := false
 var _sfv_started := false
+var _cam_flag_done := false                  # (--cam=N: start in that camera, for trailer recordings)
 
 
 ## (testing) --sfvehicletest=sf_hatchback_01,sf_bus_01,...: each made the car in turn where it stands, a picture from
@@ -1567,7 +1595,6 @@ func _sfv_test(keys: PackedStringArray) -> void:
 						await RenderingServer.frame_post_draw
 					get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://sfv_%s_%s.jpg" % [key, turn[0]]), 0.85)
 				car.steering = 0.0
-
 		for end in [["front", 1.0], ["back", -1.0]]:      # (close, nose and tail: its badges, plates)
 			c.global_position = car.global_position + car.global_basis.z * float(end[1]) * (L * 0.5 + 2.6) + Vector3.UP * 1.1
 			c.look_at(car.global_position + car.global_basis.z * float(end[1]) * L * 0.5 + Vector3.UP * 0.7, Vector3.UP)
@@ -2434,6 +2461,12 @@ func _process(dt: float) -> void:
 		car._rider.visible = walker == null and (own or not car.cockpit)   # (on foot, he isn't also sitting in it)
 		if own and car.get("_rik") != null and is_instance_valid(car._rik):
 			car._rik.hide_head = car.cockpit                 # (from his eyes: his arms and hands, not inside his head)
+	if not _cam_flag_done and car:
+		_cam_flag_done = true
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--cam="):
+				cam_mode = clampi(int(a.get_slice("=", 1)), 0, CAM_MODES.size() - 1)
+				car.set_cockpit(cam_mode == 1 or cam_mode == 2)
 	if not _sfv_started and car:
 		for a in OS.get_cmdline_user_args():
 			if a == "--pedcheck" and not _sfv_started:

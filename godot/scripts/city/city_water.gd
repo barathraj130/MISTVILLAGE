@@ -71,6 +71,27 @@ func _ready() -> void:
 	# the water as physics too (scripts/physics/water_physics.gd): wading, floating things, vehicles; the bed's
 	# height from the streamed tiles
 	WaterPhysics.register(bodies, func(x: float, z: float): return streamer.height_at(x, z) if streamer else NAN)
+	if "--nophysx" in OS.get_cmdline_user_args():        # (measuring: the city without the stage 2–7 additions)
+		return
+	var dbg = load("res://scripts/physics/phys_debug.gd").new()   # (stage 7: F7, or --physdebug)
+	dbg.name = "PhysDebug"
+	dbg.city = get_parent()
+	get_parent().add_child.call_deferred(dbg)
+	var fl = load("res://scripts/physics/floods.gd").new()   # (the rain's standing water: dips, puddles; stage 2)
+	fl.name = "Floods"
+	fl.city = get_parent()
+	get_parent().add_child.call_deferred(fl)
+	var wd = load("res://scripts/physics/wind.gd").new()       # (stage 6: the wind, from the weather)
+	wd.name = "Wind"
+	wd.city = get_parent()
+	get_parent().add_child.call_deferred(wd)
+	if "--floodtest" in OS.get_cmdline_user_args():
+		fl.run_test.call_deferred()
+	if "--groundtest" in OS.get_cmdline_user_args():      # (stage 3: the ground, physics/ground_test.gd)
+		var gt = load("res://scripts/physics/ground_test.gd").new()
+		gt.city = get_parent()
+		add_child(gt)
+		gt.run_test.call_deferred()
 	if "--wadetest" in OS.get_cmdline_user_args():
 		_wade_test.call_deferred()
 	if "--drivewadetest" in OS.get_cmdline_user_args():

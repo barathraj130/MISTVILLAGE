@@ -38,6 +38,25 @@ const BY_HOUR := [0.22, 0.15, 0.12, 0.12, 0.18, 0.35, 0.6, 0.9, 1.1, 1.05, 0.85,
 	1.1, 1.15, 1.05, 0.8, 0.6, 0.45, 0.3]
 var _lamp_on: StandardMaterial3D           # an indicator lit (amber), a brake lamp lit (red)
 var _brake_on: StandardMaterial3D
+
+        # Route following constants
+        const ROUTE_REASSIGN_DIST := 80.0          # re-route when this far from planned route polyline
+        const ROUTE_WAYPOINT_BASE_RADIUS := 15.0   # base waypoint radius, scaled by speed
+        const RECALC_COOLDOWN := 10.0              # seconds between A* recalculations
+
+        # U-turn constants
+        const UTURN_COOLDOWN := 30.0                 # minimum seconds between U-turns
+        const UTURN_APPROACH_SPEED := 3.0            # m/s when approaching turn point
+        const UTURN_GAP_TIME := 8.0                  # minimum gap in oncoming traffic (seconds)
+        const UTURN_MAX_WAIT := 30.0                 # max wait time before aborting
+        const UTURN_MIN_ROAD_WIDTH := 6.0            # minimum road width for single-sweep U-turn
+        const UTURN_TURNING_RADIUS := {"hatchback": 5.5, "sedan": 5.5, "taxi": 5.5, "auto": 4.0, "bus": 11.0, "lorry": 10.0}
+
+       # Route assignment constants
+       const ROUTE_MIN_LENGTH := 100.0            # minimum route length to accept (metres)
+       const ROUTE_MAX_ATTEMPTS := 3              # max A* attempts per spawn
+       const DESTINATION_REACHED_RADIUS := 20.0   # distance to consider destination reached
+
 var crashes: Array = []                    # (testing) [time, kinds, severity, closing m/s]
 var _touching := {}                        # "a,b" (instance ids) → the time they last touched: a crash counted once
 var _ped_t := 0.0
@@ -52,6 +71,10 @@ var vehicles: Array = []
 var wet := 0.0                             # how soaked the roads are (city_weather.gd): everyone a little slower
 var ends := {}                             # Vector2i (1 m grid) → [[road, at_end(bool)], ...]
 var signals: Array = []
+
+        var nav
+        var road_graph
+
 ## Speed (the CPU's): signals and vehicles kept in a grid of GRID-metre cells, so each one looks only at what's
 ## near it; and each vehicle thinks (the road's end, the gap ahead, the signals: its target speed) THINK_EVERY
 ## physics steps, in turn, while its speed and place move on every step.
@@ -87,6 +110,16 @@ var _ab := {}                              # (testing --trafficab: the cost per 
 
 
 func _physics_process(delta: float) -> void:
+
+# Route profiling
+var _route_assign_time := 0.0
+var _route_assign_count := 0
+var _recalc_count := 0
+var _route_match_count := 0
+var _route_mismatch_count := 0
+var _stats_timer := 0.0
+var _profile_routes := false
+
 	var _p0 := Time.get_ticks_usec()
 	_physics_process_timed(delta)
 	Prof.add("traffic_phys", _p0)
@@ -317,9 +350,13 @@ func _spawn(me: Vector3) -> void:
 	var v := {"body": body, "kind": kind, "road": r, "road_node": r["node"], "dir": dir, "i": i0, "t": 0.0,
 		"speed": float(CRUISE.get(r["c"], 8.0)) * 0.6, "half": dims.z * 0.5, "w": dims.x * 0.5, "pos": at, "fwd": Vector3.FORWARD,
 		"wait": 0.0, "off": Vector3.ZERO, "yaw": 0.0, "push": Vector3.ZERO, "spin": 0.0, "stunned": 0.0, "dents": {},
-		"driver": driver, "d": DRIVERS[driver], "pass": 0.0, "held": 0.0, "lamps": lamps, "blink": 0.0}
+		"driver": driver, "d": DRIVERS[driver], "pass": 0.0, "held": 0.0, "lamps": lamps, "blink": 0.0,
+		"uturn_state": "NONE", "uturn_progress": 0.0, "uturn_target_dir": Vector3.ZERO,
+		"uturn_centre": Vector3.ZERO, "uturn_radius": 0.0, "uturn_wait_time": 0.0,
+		"last_uturn_time": -UTURN_COOLDOWN}
 	vehicles.append(v)
 	_place(v)
+	_assign_destination(v)
 
 
 ## A vehicle's lamps, by its parts' names: indicators left and right ("turn_l", "indicator_l"...), brake lamps.
@@ -380,6 +417,371 @@ func _pick_driver() -> String:
 			return str(dm[0])
 	return "normal"
 
+## Route assignment and following
+## Pick a destination from valid road-network locations (shelters, building fronts, road graph nodes)
+func _assign_destination(v: Dictionary) -> void:
+	if nav == null or not nav.astar or nav.astar.get_point_count() == 0:
+		return
+	if streamer == null:
+		return
+	
+	var me: Vector3 = v["pos"]
+	var candidates: Array = []
+	
+	# Collect destination candidates from streamer metadata
+	for k in streamer.loaded:
+		var node: Node3D = streamer.loaded[k]
+		if not is_instance_valid(node):
+			continue
+		# Bus stops / shelters
+		for sh in node.get_meta("shelters", []):
+			if sh.size() >= 1:
+				candidates.append(Vector3(sh[0].x, sh[0].y, sh[0].z))
+		# Shop fronts / building entrances
+		for bi in node.get_meta("bldinfo", []):
+			if bi.size() >= 3:
+				candidates.append(Vector3(bi[0], bi[1], bi[2]))
+		# Activity spots (stalls, shades)
+		for sp in node.get_meta("spots", []):
+			if sp.size() >= 2:
+				candidates.append(Vector3(sp[1].x, sp[1].y, sp[1].z))
+	
+	# Fallback: road graph nodes (junctions and ends)
+	if road_graph and road_graph.has_graph():
+		for id in road_graph.nodes:
+			var nd: Dictionary = road_graph.nodes[id]
+			if nd["kind"] in ["junction", "end", "highway"]:
+				candidates.append(nd["pos"])
+	
+	if candidates.is_empty():
+		return
+	
+	# Try multiple candidates to find a valid route
+	var attempts := 0
+	var route: PackedVector3Array
+	while attempts < ROUTE_MAX_ATTEMPTS and candidates.size() > 0:
+		var idx := _rng.randi() % candidates.size()
+		var dest: Vector3 = candidates[idx]
+		candidates.remove_at(idx)
+		
+		var dist_to_dest := me.distance_to(dest)
+		if dist_to_dest < 50.0:  # Too close, skip
+			continue
+		
+		route = nav.path(me, dest)
+		if not route.is_empty():
+			var route_len := nav.length(route)
+			if route_len >= ROUTE_MIN_LENGTH:
+				v["route"] = route
+				v["route_idx"] = 1  # Start from second waypoint (first is current position)
+				v["last_recalc_time"] = 0.0
+				if _profile_routes:
+					_route_assign_count += 1
+				return
+		attempts += 1
+	
+	# No valid route found - vehicle will use local junction logic
+
+## Advance route waypoint index based on vehicle progress
+func _advance_route_waypoint(v: Dictionary) -> void:
+	if not v.has("route") or v["route"].is_empty():
+		return
+	var route: PackedVector3Array = v["route"]
+	var idx: int = v["route_idx"]
+	if idx >= route.size():
+		# Reached end of route
+		_on_destination_reached(v)
+		return
+	
+	var target_wp: Vector3 = route[idx]
+	var pos: Vector3 = v["pos"]
+	var dist_to_wp: float = Vector2(pos.x - target_wp.x, pos.z - target_wp.z).length()
+	
+	# Speed-dependent waypoint radius
+	var speed: float = v["speed"]
+	var radius: float = ROUTE_WAYPOINT_BASE_RADIUS + speed * 1.5
+	
+	# Prevent skipping junctions: if next waypoint is very close to current, also check the one after
+	if idx + 1 < route.size():
+		var next_wp: Vector3 = route[idx + 1]
+		var dist_to_next: float = Vector2(pos.x - next_wp.x, pos.z - next_wp.z).length()
+		var wp_separation: float = target_wp.distance_to(next_wp)
+		# If waypoints are very close (junction), use larger radius to not skip
+		if wp_separation < 15.0:
+			radius = maxf(radius, 20.0)
+	
+	if dist_to_wp <= radius:
+		v["route_idx"] = idx + 1
+		# Check if we've reached the destination
+		if v["route_idx"] >= route.size():
+			_on_destination_reached(v)
+
+## Check if vehicle has deviated significantly from planned route
+func _check_route_deviation(v: Dictionary) -> bool:
+	if not v.has("route") or v["route"].is_empty():
+		return false
+	if not v.has("last_recalc_time"):
+		v["last_recalc_time"] = 0.0
+	
+	# Cooldown check
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - float(v["last_recalc_time"]) < RECALC_COOLDOWN:
+		return false
+	
+	var pos: Vector3 = v["pos"]
+	var route: PackedVector3Array = v["route"]
+	var idx: int = v["route_idx"]
+	
+	# Check distance from current route segment (not just current waypoint)
+	var min_dist := INF
+	var check_start := maxi(0, idx - 2)
+	var check_end := mini(route.size() - 1, idx + 10)  # Limit segments checked for performance
+	
+	for i in range(check_start, check_end):
+		var a: Vector3 = route[i]
+		var b: Vector3 = route[i + 1]
+		var dist := Geometry2D.get_closest_point_to_segment(Vector2(pos.x, pos.z), Vector2(a.x, a.z), Vector2(b.x, b.z))
+		var d: float = Vector2(pos.x, pos.z).distance_to(dist)
+		if d < min_dist:
+			min_dist = d
+	
+	return min_dist > ROUTE_REASSIGN_DIST
+
+## Recalculate route to current destination
+func _reassign_route(v: Dictionary) -> void:
+	if nav == null or not nav.astar or nav.astar.get_point_count() == 0:
+		return
+	if not v.has("route") or v["route"].is_empty():
+		return
+	
+	var dest: Vector3 = v["route"][v["route"].size() - 1]
+	var me: Vector3 = v["pos"]
+	var new_route: PackedVector3Array = nav.path(me, dest)
+	
+	if not new_route.is_empty():
+		var new_len := nav.length(new_route)
+		if new_len >= ROUTE_MIN_LENGTH:
+			v["route"] = new_route
+			v["route_idx"] = 1
+			v["last_recalc_time"] = Time.get_ticks_msec() / 1000.0
+			if _profile_routes:
+				_recalc_count += 1
+		else:
+			# Route too short - pick new destination
+			_assign_destination(v)
+	else:
+		# No path - pick new destination
+		_assign_destination(v)
+
+## Called when vehicle reaches its destination
+func _on_destination_reached(v: Dictionary) -> void:
+	v.erase("route")
+	v.erase("route_idx")
+	v.erase("last_recalc_time")
+	# Assign new destination after a brief pause
+	v["wait"] = 2.0  # Pause before new destination
+	_assign_destination(v)
+
+## U-turn state machine
+## Check if vehicle needs to U-turn at dead end or route requires it
+func _check_uturn_needed(v: Dictionary) -> bool:
+	if v["uturn_state"] != "NONE":
+		return true  # Already in U-turn
+	
+	# Cooldown check
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - float(v["last_uturn_time"]) < UTURN_COOLDOWN:
+		return false
+	
+	var r: Dictionary = v["road"]
+	var p: PackedFloat32Array = r["p"]
+	var n := p.size() / 3
+	var idx := n - 1 if int(v["dir"]) > 0 else 0
+	var i: int = v["i"]
+	
+	# Only at end of road piece
+	if i != idx:
+		return false
+	
+	# Check if there are connected roads (not dead end)
+	var o: Array = _choose(v)
+	if not o.is_empty():
+		return false  # Normal junction, not a dead end
+	
+	# One-way road - cannot U-turn legally
+	if int(r["o"]) == 1:
+		return false
+	
+	# Check road width for vehicle type
+	var min_width: float = UTURN_TURNING_RADIUS.get(v["kind"], 5.5) * 2.0
+	if float(r["w"]) < min_width:
+		return false  # Road too narrow for this vehicle
+	
+	return true
+
+## Start U-turn manoeuvre
+func _start_uturn(v: Dictionary) -> void:
+	var r: Dictionary = v["road"]
+	var p: PackedFloat32Array = r["p"]
+	var n := p.size() / 3
+	var idx := n - 1 if int(v["dir"]) > 0 else 0
+	var here: Vector3 = _pt(p, idx)
+	var last_dir: Vector3 = here - _pt(p, idx - int(v["dir"]))
+	last_dir = Vector3(last_dir.x, 0, last_dir.z).normalized()
+	
+	# U-turn centre is to the left of the road (for left-side driving)
+	# The vehicle will sweep around this centre point
+	var lane_offset: float = _lane(r)
+	var left: Vector3 = Vector3(last_dir.z, 0, -last_dir.x)
+	var centre: Vector3 = here + left * (float(r["w"]) * 0.5 - lane_offset)
+	
+	v["uturn_state"] = "APPROACHING"
+	v["uturn_progress"] = 0.0
+	v["uturn_centre"] = centre
+	v["uturn_radius"] = UTURN_TURNING_RADIUS.get(v["kind"], 5.5)
+	v["uturn_target_dir"] = -last_dir  # Opposite direction
+	v["uturn_wait_time"] = 0.0
+	v["last_uturn_time"] = Time.get_ticks_msec() / 1000.0
+	v["turn"] = 1.0  # Signal left (U-turn is a left turn in India)
+	print("UTURN start %s at %s" % [v["kind"], str(here)])
+
+## Update U-turn state machine - called each think tick
+func _update_uturn(v: Dictionary, delta: float) -> bool:
+	var state: String = v["uturn_state"]
+	if state == "NONE":
+		return false
+	
+	var r: Dictionary = v["road"]
+	var p: PackedFloat32Array = r["p"]
+	var n := p.size() / 3
+	var idx := n - 1 if int(v["dir"]) > 0 else 0
+	var here: Vector3 = _pt(p, idx)
+	
+	match state:
+		"APPROACHING":
+			# Slow down to approach speed
+			var target_speed: float = UTURN_APPROACH_SPEED
+			v["speed"] = move_toward(v["speed"], target_speed, delta * 2.0)
+			if v["speed"] <= target_speed + 0.5:
+				v["uturn_state"] = "WAITING_GAP"
+				v["uturn_wait_time"] = 0.0
+		
+		"WAITING_GAP":
+			v["speed"] = 0.0
+			v["uturn_wait_time"] += delta
+			
+			# Check for safe gap in oncoming traffic
+			if _check_uturn_gap(v):
+				v["uturn_state"] = "TURNING"
+				v["uturn_progress"] = 0.0
+			elif v["uturn_wait_time"] > UTURN_MAX_WAIT:
+				# Timeout - abort U-turn, try to find alternate or recycle
+				print("UTURN timeout %s, aborting" % v["kind"])
+				_abort_uturn(v)
+				return true
+		
+		"TURNING":
+			# Execute the turn along circular arc
+			var radius: float = v["uturn_radius"]
+			var centre: Vector3 = v["uturn_centre"]
+			var start_dir: Vector3 = (here - centre).normalized()
+			var target_dir: Vector3 = v["uturn_target_dir"]
+			
+			# Progress 0 to 1 over ~pi radians (180 degrees)
+			var angular_speed: float = v["speed"] / radius
+			var max_angular_speed: float = 0.8  # rad/s limit
+			angular_speed = minf(angular_speed, max_angular_speed)
+			
+			v["uturn_progress"] += angular_speed * delta / PI
+			v["uturn_progress"] = clampf(v["uturn_progress"], 0.0, 1.0)
+			
+			# Interpolate direction
+			var angle: float = v["uturn_progress"] * PI
+			var sin_a: float = sin(angle)
+			var cos_a: float = cos(angle)
+			var new_dir: Vector3 = Vector3(
+				start_dir.x * cos_a - start_dir.z * sin_a,
+				0,
+				start_dir.x * sin_a + start_dir.z * cos_a
+			)
+			v["fwd"] = new_dir.normalized()
+			
+			# Update yaw for visual rotation
+			var target_yaw: float = atan2(new_dir.x, new_dir.z) - atan2(start_dir.x, start_dir.z)
+			v["yaw"] = target_yaw
+			
+			# Move along arc
+			var arc_speed: float = v["speed"]
+			v["speed"] = move_toward(v["speed"], 2.0, delta * 1.0)  # Slow through turn
+			var step: float = v["speed"] * delta
+			
+			# Position on arc
+			var new_pos: Vector3 = centre + new_dir * radius
+			v["pos"] = new_pos
+			
+			if v["uturn_progress"] >= 1.0:
+				v["uturn_state"] = "EXITING"
+		
+		"EXITING":
+			# Align with new lane and resume normal driving
+			v["yaw"] = lerpf(v["yaw"], 0.0, delta * 2.0)
+			v["dir"] = -int(v["dir"])
+			v["i"] = idx
+			v["t"] = 0.0
+			v["uturn_state"] = "NONE"
+			v["turn"] = 0.0
+			print("UTURN complete %s" % v["kind"])
+			return true  # U-turn finished
+	
+	return false  # U-turn in progress
+
+## Check for safe gap in oncoming traffic
+func _check_uturn_gap(v: Dictionary) -> bool:
+	var pos: Vector3 = v["pos"]
+	var fwd: Vector3 = v["fwd"]
+	var road_width: float = float(v["road"]["w"])
+	
+	# Check both directions on the road for oncoming vehicles
+	for o in _near(_veh_grid, pos):
+		if o == v:
+			continue
+		var rel: Vector3 = o["pos"] - pos
+		var along: float = rel.dot(fwd)
+		var lateral: float = absf(rel.dot(Vector3(fwd.z, 0, -fwd.x)))
+		
+		# Vehicle in opposite lane (coming towards us or same direction but other side)
+		if lateral > road_width * 0.3 and lateral < road_width * 1.5:
+			var o_speed: float = float(o["speed"])
+			var o_fwd: Vector3 = o["fwd"]
+			
+			# Time for oncoming vehicle to reach our turning area
+			var dist: float = absf(along)
+			var time_to_cross: float = dist / maxf(o_speed, 1.0) if o_speed > 0.5 else INF
+			
+			# Also check vehicles going our way in the other lane
+			if o_fwd.dot(fwd) > 0.5:
+				continue  # Same direction, not a conflict
+			
+			if time_to_cross < UTURN_GAP_TIME:
+				return false  # Not enough gap
+	
+	# Check pedestrians in turning area
+	for pp in _peds:
+		var rel: Vector3 = (pp as Vector3) - pos
+		var dist: float = Vector2(rel.x, rel.z).length()
+		if dist < 10.0:
+			return false
+	
+	return true
+
+## Abort U-turn and handle gracefully
+func _abort_uturn(v: Dictionary) -> void:
+	v["uturn_state"] = "NONE"
+	v["yaw"] = 0.0
+	v["turn"] = 0.0
+	v["speed"] = 0.0
+	v["wait"] = 5.0  # Wait before trying again or being recycled
+	# Vehicle will be recycled by normal distance logic if stuck
 
 # ---- the petrol bunks: the city's own cars, autos and taxis fill up (fuel_bunks.gd) ----
 ## Passing a bunk on the forecourt's side of the road, going the way its entry faces, one now and then turns in:
@@ -673,6 +1075,13 @@ static func _lane(r: Dictionary) -> float:
 
 ## Position on the current road piece: segment i → i+dir, fraction t; lane to the left of travel.
 func _place(v: Dictionary) -> void:
+	# Skip normal placement during U-turn (position handled by _update_uturn)
+	if v.get("uturn_state", "NONE") != "NONE":
+		var body: AnimatableBody3D = v["body"]
+		var basis := Basis.looking_at(-v["fwd"], Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)))
+		var c := v["pos"] + v.get("off", Vector3.ZERO)
+		body.global_transform = Transform3D(basis, c)
+		return
 	var r: Dictionary = v["road"]
 	var p: PackedFloat32Array = r["p"]
 	var i: int = v["i"]
@@ -756,18 +1165,73 @@ func _choose(v: Dictionary) -> Array:
 				continue
 			var w := (1.0 + 3.0 * maxf(straight, 0.0)) * float(BIG.get(r2["c"], 1.0))
 			opts.append([w, r2, dir2, i2, last_dir.cross(out).y])
+	
+	# Route-aware junction selection
 	var pick: Array = []
-	if not opts.is_empty():
-		var total := 0.0
-		for o in opts:
-			total += o[0]
-		var roll := _rng.randf() * total
-		pick = opts[opts.size() - 1]
-		for o in opts:
-			roll -= o[0]
-			if roll <= 0.0:
-				pick = o
+	var route_matched := false  # Reset for each junction decision
+	
+	if v.has("route") and not v["route"].is_empty() and v.has("route_idx"):
+		var route_idx := v["route_idx"]
+		var route: PackedVector3Array = v["route"]
+		
+		# Look ahead at next few waypoints to find the intended road segment
+		for look_ahead in range(route_idx, min(route_idx + 5, route.size() - 1)):
+			var target_wp: Vector3 = route[look_ahead]
+			var to_target: Vector3 = target_wp - here
+			to_target = Vector3(to_target.x, 0, to_target.z)
+			var dist_to_wp: float = to_target.length()
+			
+			if dist_to_wp < 5.0:
+				continue  # Too close, look further
+			
+			var target_dir: Vector3 = to_target.normalized()
+			
+			# Try to match this route segment to a connected road
+			var best_match_idx := -1
+			var best_dot := 0.7  # Minimum directional alignment threshold
+			
+			for opt_idx in range(opts.size()):
+				var opt: Array = opts[opt_idx]
+				var opt_road: Dictionary = opt[1]
+				var opt_dir2: int = opt[2]
+				var p2: PackedFloat32Array = opt_road["p"]
+				var i2: int = opt[3]
+				var road_out: Vector3 = _pt(p2, i2 + opt_dir2) - _pt(p2, i2)
+				road_out = Vector3(road_out.x, 0, road_out.z).normalized()
+				
+				var dot: float = road_out.dot(target_dir)
+				if dot > best_dot:
+					best_dot = dot
+					best_match_idx = opt_idx
+			
+			if best_match_idx >= 0:
+				# Confident match found - select this road explicitly
+				pick = opts[best_match_idx]
+				route_matched = true
 				break
+	
+	if not route_matched:
+		# Fallback to original weighted random selection
+		if not opts.is_empty():
+			var total := 0.0
+			for o in opts:
+				total += o[0]
+			var roll := _rng.randf() * total
+			pick = opts[opts.size() - 1]
+			for o in opts:
+				roll -= o[0]
+				if roll <= 0.0:
+					pick = o
+					break
+	
+	# Record match statistics once per junction decision
+	if _profile_routes:
+		if route_matched:
+			_route_match_count += 1
+		elif v.has("route") and not v["route"].is_empty():
+			# Only count as mismatch if vehicle actually has a route assigned
+			_route_mismatch_count += 1
+	
 	v["pick"] = pick
 	v["pick_road"] = r
 	v["turn"] = (-1.0 if float(pick[4]) < 0.0 else 1.0) if not pick.is_empty() and absf(float(pick[4])) > 0.35 else 0.0
@@ -857,6 +1321,19 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 		return
 	if think:
 		_maybe_bunk(v)
+		# Route following: advance waypoint and check for deviation
+		_advance_route_waypoint(v)
+		if _check_route_deviation(v):
+			_reassign_route(v)
+		# U-turn handling
+		if _check_uturn_needed(v):
+			_start_uturn(v)
+		if v["uturn_state"] != "NONE":
+			if _update_uturn(v, delta):
+				# U-turn completed, recalculate route
+				if v.has("route") and not v["route"].is_empty():
+					_reassign_route(v)
+			return  # Skip normal driving while U-turning
 	if not think:
 		var i0: int = v["i"]
 		if i0 != (int((v["road"]["p"] as PackedFloat32Array).size() / 3) - 1 if int(v["dir"]) > 0 else 0):

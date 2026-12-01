@@ -26,6 +26,7 @@ const STRIDE := 1.25
 const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
 const Living := preload("res://scripts/city/sf_living.gd")
 const NpcLoco := preload("res://scripts/people/npc_loco.gd")
+const AnimLod := preload("res://scripts/people/anim_lod.gd")
 const SHORT_STEPS := ["m3", "w1", "w2", "w3", "w6"]     # (a veshti, a saree: short steps; crowd.gd's STRIDE)
 const PedSteer := preload("res://scripts/city/ped_steer.gd")
 const Prof := preload("res://scripts/drive/prof.gd")
@@ -40,6 +41,7 @@ const VIEW_FAR := 170.0
 
 var city
 var count := 24
+const CrowdClipsW := preload("res://scripts/city/crowd_clips.gd")
 var people: Array = []
 var _rng := RandomNumberGenerator.new()
 var _strips: Array = []                        # [{"p": PackedVector3Array, "c": PackedFloat32Array (cumulative m), "hw": half width}]
@@ -54,6 +56,8 @@ var _avoid := not "--noavoid" in OS.get_cmdline_user_args()   # (testing: the ol
 
 
 func _ready() -> void:
+	if "--strucktest" in OS.get_cmdline_user_args():
+		_struck_test.call_deferred()
 	_rng.randomize()
 	var scenes := {}
 	for kk in KINDS:
@@ -84,10 +88,13 @@ func _ready() -> void:
 		if CrowdClips.add(node, kk.left(1)):
 			habit = ["phone", "bag", "", "", "", "", "", ""][i % 8]
 			CrowdClips.hold(node, habit)
+		NpcLoco.add(node, kk.left(1), kk in SHORT_STEPS)
+		if not AnimLod.ground_fn.is_valid() and city and city.streamer:   # (close up, their feet on the street as
+			AnimLod.ground_fn = func(x: float, y: float, z: float) -> float:   #  built: npc_feet.gd)
+				return city.streamer.ground_near(x, y, z, 0.6, 1.0)
 		node.set_meta("habit", habit)
 		for m in node.find_children("*", "MeshInstance3D", true, false):
 			(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		NpcLoco.add(node, kk.left(1), kk in SHORT_STEPS)
 		node.scale = Vector3.ONE * _rng.randf_range(0.95, 1.04)
 		people.append({"node": node, "ap": ap, "strip": -1, "s": 0.0, "dir": 1.0, "side": 0.0,
 			"speed": _rng.randf_range(1.05, 1.5), "state": "off", "timer": 0.0, "yaw": 0.0, "want": 0.0, "acc": 0.0,
@@ -241,6 +248,11 @@ func _process_timed(dt: float) -> void:
 			continue
 		var step: float = q["acc"]
 		q["acc"] = 0.0
+		if not on_foot and city.car and d < 6.0 and _struck(q, node):   # (stage 5: met by his vehicle)
+			continue
+		if str(q["state"]) in ["down", "getup"]:
+			_down_step(q, step)
+			continue
 		_think(q, i, step, me, on_foot, vel, d)
 		_move(q, step)
 
@@ -376,6 +388,10 @@ func _think(q: Dictionary, i: int, dt: float, me: Node3D, on_foot: bool, vel: Ve
 				_anim(q, "Walk", float(q["speed"]) / STRIDE)
 		"walk":
 			q["next_pause"] = float(q["next_pause"]) - dt
+			if q.has("side_home"):                      # (back from where they fell to their side of the path, walking)
+				q["side"] = move_toward(float(q["side"]), float(q["side_home"]), dt * 0.5)
+				if absf(float(q["side"]) - float(q["side_home"])) < 0.01:
+					q.erase("side_home")
 			if _avoid and (d >= NEAR or (_frame + i) % 3 == 0) and _make_way(q, i, node):   # (far ones: each time they're moved)
 				return
 			if on_foot and d < 3.0:                     # Karthik in the way: a step to the other side
@@ -495,7 +511,13 @@ func _pace(q: Dictionary, dt: float, want: float) -> float:
 		(q["ap"] as AnimationPlayer).speed_scale = maxf(v, 0.2) / STRIDE
 	elif g == "Run":
 		(q["ap"] as AnimationPlayer).speed_scale = 1.2 * maxf(v, 0.5) / maxf(float(q["speed"]) * 2.6, 0.5)
-	if q.has("pending") and v <= 0.25:                   # (stopped: now the standing clip)
+	var sd := NpcLoco.stride(q["node"], str(q.get("anim", "")))   # (the foot-path clips: a cycle covers exactly
+	if sd > 0.0 and g != "":                                     #  this much of the ground on their legs)
+		(q["ap"] as AnimationPlayer).speed_scale = maxf(v, 0.2) / sd
+	if q.has("pending") and v <= 0.25 and not NpcLoco.stop_ok(q["node"], q["ap"]) and float(q.get("stop_wait", 0.0)) < 0.6:
+		q["stop_wait"] = float(q.get("stop_wait", 0.0)) + dt   # (a step more, to stop with the feet together)
+	elif q.has("pending") and v <= 0.25:                 # (stopped: now the standing clip)
+		q.erase("stop_wait")
 		var pd: Array = q["pending"]
 		q.erase("pending")
 		q["gait"] = ""
@@ -507,9 +529,6 @@ func _move(q: Dictionary, dt: float) -> void:
 	var node: Node3D = q["node"]
 	if q["strip"] < 0 or q["strip"] >= _strips.size():
 		return
-	var sd := NpcLoco.stride(q["node"], str(q.get("anim", "")))   # (the foot-path clips: a cycle covers exactly
-	if sd > 0.0 and g != "":                                     #  this much of the ground on their legs)
-		(q["ap"] as AnimationPlayer).speed_scale = maxf(v, 0.2) / sd
 	if q["state"] == "cross":                            # straight over the road
 		var cr: Dictionary = q["cross"]
 		var to: Vector3 = cr["to"]
@@ -528,8 +547,7 @@ func _move(q: Dictionary, dt: float) -> void:
 		var y: float = city.streamer.ground_near(node.global_position.x, node.global_position.y, node.global_position.z, 1.0, 1.2)
 		if not is_nan(y):
 			node.global_position.y = y
-		q["yaw"] = rotate_toward(float(q["yaw"]), float(q["want"]), dt * 3.2)
-		node.rotation.y = q["yaw"]
+		_turn(q, dt, true)
 		return
 	var st: Dictionary = _strips[q["strip"]]
 	var total: float = st["c"][st["c"].size() - 1]
@@ -552,11 +570,155 @@ func _move(q: Dictionary, dt: float) -> void:
 		target.y = g                                     #  line can lie a little under it or over it)
 	if moving:
 		var cur := node.global_position
-		node.global_position = cur.move_toward(target, maxf(float(q["speed"]) * 3.0, 3.0) * dt)   # (the side step eased)
+		var nxt := cur.move_toward(target, maxf(float(q["speed"]) * 3.0, 3.0) * dt)   # (the side step eased)
+		var step := Vector3(nxt.x - cur.x, 0.0, nxt.z - cur.z)
+		if _avoid and step.length() > 0.001 and PedSteer.blocked(get_world_3d().direct_space_state, cur, step.normalized(),
+				step.length() + 0.25, city.streamer.parked_body) != Vector3.INF:
+			# (the step itself would go into something: a parked car, a wall's corner, a bench. The look ahead only
+			#  sees along their way; easing to their side of the path, stepping back from the traffic or back after
+			#  going round crossed into things unseen: the pedestrian check found people walking through them.
+			#  The side they were last clear at again, and stand this step; _make_way finds the way round or back.)
+			q["side"] = float(q.get("side_ok", q["side"]))
+			nxt = cur
+			q["s"] = float(q["s"]) - spd * dt * float(q["dir"])
+		else:
+			q["side_ok"] = q["side"]
+		node.global_position = nxt
 	elif absf(node.global_position.y - target.y) > 0.02:
 		node.global_position.y = target.y
-	q["yaw"] = rotate_toward(float(q["yaw"]), float(q["want"]), dt * 3.2)   # (turning, never a snap)
+	_turn(q, dt, moving)
+
+
+## Turning to face where they mean to: walking, as they go (3.2 rad/s, never a snap); standing, a big turn (more than
+## ~30°) is stepped round (StepTurn: the feet step to the new way instead of the body spinning over still feet), and the
+## clip they had comes back when they face it.
+func _turn(q: Dictionary, dt: float, moving: bool) -> void:
+	var node: Node3D = q["node"]
+	var ap: AnimationPlayer = q["ap"]
+	var off := absf(angle_difference(float(q["yaw"]), float(q["want"])))
+	var step := NpcLoco.clip(node, "StepTurn")
+	if not moving and off > 0.5 and step.begins_with("npc/") and ap.has_animation(step):
+		if str(q["anim"]) != step:
+			q["turn_from"] = q["anim"]
+			ap.play(step, 0.2)
+			q["anim"] = step
+		ap.speed_scale = 1.1
+		q["yaw"] = rotate_toward(float(q["yaw"]), float(q["want"]), dt * 2.4)
+	else:
+		if str(q["anim"]) == step and q.has("turn_from"):  # (round: what they were doing, again)
+			var back := str(q["turn_from"])
+			q.erase("turn_from")
+			if back != "" and ap.has_animation(back):
+				ap.play(back, 0.25)
+				ap.speed_scale = 1.0
+			q["anim"] = back
+		q["yaw"] = rotate_toward(float(q["yaw"]), float(q["want"]), dt * 3.2)   # (turning, never a snap)
 	node.rotation.y = q["yaw"]
+
+
+## (world physics stage 5) A person his vehicle runs into. Slower than a walk: pushed out of its way, and cross with
+## him (crowd/Argue). Faster: knocked down along its way (as far as the speed carries them, a quarter of a metre a
+## m/s up to 4 m), on the ground a few seconds (longer the harder), then up (crowd/GetUp) and on, limping no worse;
+## nobody is killed in this game. The vehicle gives up the momentum it gave them (a person ~70 kg), jolts, and a
+## hard hit dents its front. People round come to look (citizens.gd gather); it's rash driving (fines.gd RASH, a
+## collision reported), and it shakes him (stress). Someone already down is moved clear of the wheels, not hit again.
+## Approximation: the vehicle's footprint is a box by its kind; the person a point at their feet.
+const STRUCK_MASS := 70.0
+
+
+func _struck(q: Dictionary, node: Node3D) -> bool:
+	var car = city.car
+	if car == null or not car.has_method("forward"):
+		return false
+	var f: Vector3 = car.forward()
+	f = Vector3(f.x, 0, f.z).normalized()
+	var r := f.cross(Vector3.UP)
+	var rel: Vector3 = node.global_position - car.global_position
+	var along: float = rel.dot(f)
+	var side: float = rel.dot(r)
+	var hw: float = 0.42 if car.two_wheeler else (1.3 if car.mass > 4000.0 else 0.95)
+	var hl: float = 1.05 if car.two_wheeler else (5.2 if car.mass > 4000.0 else 2.25)
+	if absf(along) > hl + 0.3 or absf(side) > hw + 0.3 or absf(rel.y) > 2.0:
+		return false
+	var away: Vector3 = r * (1.0 if side >= 0.0 else -1.0)
+	if str(q["state"]) in ["down", "getup"]:              # (lying there: drawn clear of the wheels)
+		node.global_position += away * (hw + 0.35 - absf(side))
+		return true
+	var hv: Vector3 = Vector3(car.linear_velocity.x, 0, car.linear_velocity.z)
+	var v: float = hv.length()
+	q["side_home"] = q.get("side_home", q["side"])
+	if v < 1.6:                                           # (a nudge: out of the way, cross)
+		node.global_position += away * (hw + 0.35 - absf(side))
+		q["state"] = "pause"
+		q["timer"] = 2.5
+		q["v"] = 0.0
+		q["yaw"] = atan2(-away.x, -away.z)
+		node.rotation.y = q["yaw"]
+		q["want"] = q["yaw"]
+		_play(q, "crowd/Argue", 1.0)
+		return true
+	var dir := hv / v
+	var fly := clampf(v * 0.25, 0.6, 4.0)
+	var to: Vector3 = node.global_position + dir * fly + away * maxf(hw + 0.4 - absf(side), 0.0)
+	var y: float = city.streamer.ground_near(to.x, node.global_position.y, to.z, 1.0, 1.5)
+	node.global_position = Vector3(to.x, y if not is_nan(y) else node.global_position.y, to.z)
+	q["yaw"] = atan2(-dir.x, -dir.z)                       # (facing back at it: they go over backwards)
+	node.rotation.y = q["yaw"]
+	q["want"] = q["yaw"]
+	q["state"] = "down"
+	q["timer"] = clampf(3.5 + v * 0.35, 4.0, 10.0)
+	q["v"] = 0.0
+	q["gait"] = ""
+	_once(q, "crowd/KnockDown" if absf(side) < hw * 0.6 else "crowd/FallSide")
+	car.linear_velocity -= dir * v * STRUCK_MASS / (float(car.mass) + STRUCK_MASS)
+	car.jolt = maxf(float(car.jolt), 25.0 + v * 3.0)
+	if v > 8.0 and car.get("damage") is Dictionary:
+		car.damage["front"] = minf(1.0, float(car.damage["front"]) + 0.04)
+		if car.has_method("_apply_damage"):
+			car._apply_damage()
+	if city.get("citizens") and city.citizens.has_method("gather"):
+		city.citizens.gather(node.global_position)
+	if city.fines:
+		city.fines.challan("Rash driving: a pedestrian knocked down", city.fines.RASH)
+	if city.life:
+		city.life.add_stress(18.0)
+	if city.get("hud"):
+		city.hud.warn("You hit someone! They're getting up. People are shouting.", 4.0)
+	print("WALKER struck at %.0f km/h: knocked %.1f m, down %.0f s; the vehicle %.0f → %.0f km/h" % [v * 3.6, fly, float(q["timer"]), v * 3.6, Vector3(car.linear_velocity.x, 0, car.linear_velocity.z).length() * 3.6])
+	return true
+
+
+## Down, then up again (the fall's clip, the floor, the getting up), then on their way.
+func _down_step(q: Dictionary, dt: float) -> void:
+	q["timer"] = float(q["timer"]) - dt
+	if float(q["timer"]) > 0.0:
+		if str(q["state"]) == "down" and not (q["ap"] as AnimationPlayer).is_playing():
+			_once(q, "crowd/DownIdle")
+		return
+	if str(q["state"]) == "down":
+		q["state"] = "getup"
+		var ap: AnimationPlayer = q["ap"]
+		_once(q, "crowd/GetUp")
+		q["timer"] = ap.get_animation("crowd/GetUp").length if ap.has_animation("crowd/GetUp") else 1.5
+		return
+	q["state"] = "pause"                                  # (up: a moment, then on)
+	q["timer"] = 2.0
+	_play(q, "Idle", 1.0)
+	print("WALKER up again")
+
+
+func _once(q: Dictionary, name: String) -> void:
+	var ap: AnimationPlayer = q["ap"]
+	if not ap.has_animation(name):
+		CrowdClipsW.add(q["node"], str((q["node"] as Node).get_meta("sex", "m")))
+	if not ap.has_animation(name):
+		return
+	var a := ap.get_animation(name)
+	a.loop_mode = Animation.LOOP_LINEAR if name == "crowd/DownIdle" else Animation.LOOP_NONE
+	ap.speed_scale = 1.0
+	ap.play(name, 0.15)
+	ap.seek(0.0, true)
+	q["anim"] = name
 
 
 ## A crash in the street (city_traffic.gd): those near stop and look (a bad one, those nearest step back from it).
@@ -755,6 +917,8 @@ func _play(q: Dictionary, name: String, speed: float) -> void:
 		name = "crowd/WalkPhone" if name == "Walk" else "crowd/Phone"
 	elif habit == "bag" and name == "Walk":
 		name = "crowd/WalkCarry"
+	name = NpcLoco.clip(q["node"], name)                # (the foot-path walk on their own legs, phone and bag too:
+	                                                    #  npc_loco.gd)
 	if not ap.has_animation(name):
 		name = "Idle" if ap.has_animation("Idle") else ap.get_animation_list()[0]
 	if q["anim"] != name:
@@ -803,5 +967,57 @@ func _heading(st: Dictionary, s: float, dir: float) -> float:
 func _left(st: Dictionary, s: float, dir: float) -> Vector3:
 	var d := _dir_at(st, s) * dir
 	return Vector3(d.z, 0, -d.x)
-	elif name == "Walk" or name == "Run":                # (the foot-path walk, on their own legs: npc_loco.gd)
-		name = NpcLoco.clip(q["node"], name)
+
+
+## (testing) --strucktest: his car driven at someone walking (25 km/h: knocked down, up again), then crept into
+## another (4 km/h: pushed aside). WALKER lines; pictures in user://struck/.
+func _struck_test() -> void:
+	var tree := get_tree()
+	await tree.create_timer(14.0).timeout
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://struck"))
+	var cam := Camera3D.new()
+	add_child(cam)
+	for run in [[7.0, "fast"], [1.1, "slow"]]:
+		var pick := {}
+		var best := INF
+		for q in people:
+			if str(q["state"]) == "walk" and (q["node"] as Node3D).visible:
+				var dd := (q["node"] as Node3D).global_position.distance_to(city.car.global_position)
+				if dd < best:
+					best = dd
+					pick = q
+		if pick.is_empty():
+			print("WALKER test: nobody walking")
+			break
+		var node: Node3D = pick["node"]
+		var car = city.car
+		var p: Vector3 = node.global_position
+		var hd := Vector3(sin(float(pick["yaw"])), 0, cos(float(pick["yaw"])))
+		var from := p - hd.cross(Vector3.UP) * (9.0 if run[1] == "fast" else 3.0)   # (from their side)
+		var to_p := Vector3(p.x - from.x, 0, p.z - from.z).normalized()
+		car.global_transform = Transform3D(Basis.looking_at(to_p, Vector3.UP), from + Vector3.UP * 0.9)
+		if (car.forward() as Vector3).dot(to_p) < 0.0:
+			car.global_transform = Transform3D(Basis.looking_at(-to_p, Vector3.UP), from + Vector3.UP * 0.9)
+		pick["state"] = "pause"                            # (held where they are for the test)
+		pick["timer"] = 6.0
+		car.linear_velocity = to_p * float(run[0])
+		car.autopilot = true
+		car.in_throttle = 0.25 if run[1] == "fast" else 0.05
+		car.in_brake = 0.0
+		car.in_steer = 0.0
+		cam.global_position = p + hd * 7.0 + Vector3.UP * 2.5
+		cam.look_at(p + Vector3.UP * 0.8)
+		cam.make_current()
+		print("WALKER test %s: the car %.0f m off at %.0f km/h" % [run[1], from.distance_to(p), float(run[0]) * 3.6])
+		for k in 24:
+			await tree.create_timer(0.5).timeout
+			if k == 3 or k == 8 or k == 20:
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://struck/%s_%02d.jpg" % [run[1], k]), 0.85)
+			if k == 6:
+				car.in_throttle = 0.0
+				car.in_brake = 1.0
+		print("WALKER test %s: their state now %s, %.1f m from where they were" % [run[1], str(pick["state"]), node.global_position.distance_to(p)])
+		car.autopilot = false
+	print("WALKER test done")
+	tree.quit()

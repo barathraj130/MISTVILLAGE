@@ -1,0 +1,220 @@
+/Users/barathraj/Downloads/mist-village/tools/roadland.py:889: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  sc.world.use_nodes = True
+STREET TYPES {'arterial': 30, 'colony': 128, 'bazaar': 14, 'model': 8, 'median': 18}
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Cube
+14:09:06 | INFO: Blender create Mesh node Cube.002
+14:09:06 | INFO: Blender create Mesh node Cube.017
+14:09:06 | INFO: Blender create Mesh node Cube.018
+14:09:06 | INFO: Blender create Mesh node Cylinder.001
+14:09:06 | INFO: Blender create Mesh node Cylinder.004
+14:09:06 | INFO: Blender create Mesh node Cylinder.007
+14:09:06 | INFO: glTF import finished in 0.04s
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Body
+14:09:06 | INFO: Blender create Mesh node Glass
+14:09:06 | INFO: Blender create Mesh node Cube.020
+14:09:06 | INFO: Blender create Mesh node Cube.026
+14:09:06 | INFO: Blender create Mesh node Cylinder.005
+14:09:06 | INFO: Blender create Mesh node Cylinder.011
+14:09:06 | INFO: Blender create Mesh node Cylinder.008
+14:09:06 | INFO: Blender create Mesh node Cylinder.014
+14:09:06 | INFO: glTF import finished in 0.06s
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Body
+14:09:06 | INFO: Blender create Mesh node Glass
+14:09:06 | INFO: Blender create Mesh node Cube.020
+14:09:06 | INFO: Blender create Mesh node Cube.026
+14:09:06 | INFO: Blender create Mesh node Cylinder.005
+14:09:06 | INFO: Blender create Mesh node Cylinder.009
+14:09:06 | INFO: Blender create Mesh node Cylinder.007
+14:09:06 | INFO: Blender create Mesh node Cylinder.011
+14:09:06 | INFO: glTF import finished in 0.06s
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Body
+14:09:06 | INFO: Blender create Mesh node Cube
+14:09:06 | INFO: Blender create Mesh node Cube.027
+14:09:06 | INFO: Blender create Mesh node Cube.029
+14:09:06 | INFO: Blender create Mesh node Cylinder.013
+14:09:06 | INFO: Blender create Mesh node Cylinder.016
+14:09:06 | INFO: Blender create Mesh node Cylinder.001
+14:09:06 | INFO: Blender create Mesh node Cylinder.004
+14:09:06 | INFO: Blender create Mesh node Cylinder.007
+14:09:06 | INFO: Blender create Mesh node Cylinder.010
+14:09:06 | INFO: glTF import finished in 0.04s
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Apron
+14:09:06 | INFO: glTF import finished in 0.03s
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Cylinder.003
+14:09:06 | INFO: glTF import finished in 0.03s
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Apron
+14:09:06 | INFO: glTF import finished in 0.03s
+14:09:06 | INFO: Data are loaded, start creating Blender stuff
+14:09:06 | INFO: Blender create Mesh node Cylinder.003
+14:09:06 | INFO: glTF import finished in 0.03s
+STREETLIFE {'drain': 12265, 'autos': 11, 'bikes': 143, 'flex': 12, 'bin': 22, 'sign': 5, 'car': 127, 'stall': 17, 'kolam': 739, 'pole': 139, 'drums': 55, 'cart': 40, 'transformer': 8, 'goods': 13, 'shade': 16, 'flowers': 9, 'bench': 2, 'tree': 14, 'shrine': 3}
+/Users/barathraj/Downloads/mist-village/tools/roadland.py:240: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  paver.use_nodes = True
+/Users/barathraj/Downloads/mist-village/tools/roadland.py:62: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m.use_nodes = True
+/Users/barathraj/Downloads/mist-village/tools/roadland.py:187: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m.use_nodes = True
+/Users/barathraj/Downloads/mist-village/tools/roadland.py:109: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m.use_nodes = True
+MESH 97672 faces
+14:09:28 | INFO: Data are loaded, start creating Blender stuff
+14:09:28 | INFO: Blender create Mesh node Cube
+14:09:29 | INFO: glTF import finished in 0.56s
+14:09:29 | INFO: Data are loaded, start creating Blender stuff
+14:09:29 | INFO: Blender create Mesh node Cube
+14:09:30 | INFO: glTF import finished in 0.60s
+14:09:30 | INFO: Data are loaded, start creating Blender stuff
+14:09:30 | INFO: Blender create Mesh node Cube
+14:09:31 | INFO: glTF import finished in 0.66s
+14:09:32 | INFO: Data are loaded, start creating Blender stuff
+14:09:32 | INFO: Blender create Mesh node Cube
+14:09:33 | INFO: glTF import finished in 0.74s
+14:09:33 | INFO: Data are loaded, start creating Blender stuff
+14:09:33 | INFO: Blender create Mesh node Cube
+14:09:34 | INFO: glTF import finished in 0.69s
+14:09:35 | INFO: Data are loaded, start creating Blender stuff
+14:09:35 | INFO: Blender create Mesh node Cube
+14:09:35 | INFO: glTF import finished in 0.76s
+14:09:36 | INFO: Data are loaded, start creating Blender stuff
+14:09:36 | INFO: Blender create Mesh node Cube
+14:09:37 | INFO: glTF import finished in 0.62s
+14:09:37 | INFO: Data are loaded, start creating Blender stuff
+14:09:37 | INFO: Blender create Mesh node Cube
+14:09:38 | INFO: glTF import finished in 0.60s
+14:09:38 | INFO: Data are loaded, start creating Blender stuff
+14:09:38 | INFO: Blender create Mesh node Cube
+14:09:39 | INFO: glTF import finished in 0.94s
+14:09:40 | INFO: Data are loaded, start creating Blender stuff
+14:09:40 | INFO: Blender create Mesh node Cube
+14:09:41 | INFO: glTF import finished in 0.83s
+14:09:42 | INFO: Data are loaded, start creating Blender stuff
+14:09:42 | INFO: Blender create Mesh node Cube
+14:09:42 | INFO: glTF import finished in 0.73s
+14:09:43 | INFO: Data are loaded, start creating Blender stuff
+14:09:43 | INFO: Blender create Mesh node Cube
+14:09:44 | INFO: glTF import finished in 0.77s
+14:09:45 | INFO: Data are loaded, start creating Blender stuff
+14:09:45 | INFO: Blender create Mesh node Cube
+14:09:46 | INFO: glTF import finished in 1.02s
+14:09:47 | INFO: Data are loaded, start creating Blender stuff
+14:09:47 | INFO: Blender create Mesh node Cube
+14:09:48 | INFO: glTF import finished in 0.73s
+14:09:48 | INFO: Data are loaded, start creating Blender stuff
+14:09:48 | INFO: Blender create Mesh node Cube
+14:09:49 | INFO: glTF import finished in 0.65s
+14:09:49 | INFO: Data are loaded, start creating Blender stuff
+14:09:49 | INFO: Blender create Mesh node Cube
+14:09:50 | INFO: glTF import finished in 0.66s
+14:09:51 | INFO: Data are loaded, start creating Blender stuff
+14:09:51 | INFO: Blender create Mesh node Cube
+14:09:51 | INFO: glTF import finished in 0.69s
+14:09:52 | INFO: Data are loaded, start creating Blender stuff
+14:09:52 | INFO: Blender create Mesh node Cube
+14:09:53 | INFO: glTF import finished in 0.68s
+14:09:53 | INFO: Data are loaded, start creating Blender stuff
+14:09:53 | INFO: Blender create Mesh node Cube
+14:09:54 | INFO: glTF import finished in 0.73s
+14:09:55 | INFO: Data are loaded, start creating Blender stuff
+14:09:55 | INFO: Blender create Mesh node Cube
+14:09:55 | INFO: glTF import finished in 0.81s
+14:09:56 | INFO: Data are loaded, start creating Blender stuff
+14:09:56 | INFO: Blender create Mesh node Cube
+14:09:57 | INFO: glTF import finished in 0.96s
+14:09:58 | INFO: Data are loaded, start creating Blender stuff
+14:09:58 | INFO: Blender create Mesh node Cube
+14:09:59 | INFO: glTF import finished in 0.83s
+14:09:59 | INFO: Data are loaded, start creating Blender stuff
+14:09:59 | INFO: Blender create Mesh node Cube
+14:10:00 | INFO: glTF import finished in 0.61s
+14:10:00 | INFO: Data are loaded, start creating Blender stuff
+14:10:00 | INFO: Blender create Mesh node Cube
+14:10:01 | INFO: glTF import finished in 0.60s
+14:10:02 | INFO: Data are loaded, start creating Blender stuff
+14:10:02 | INFO: Blender create Mesh node Cube
+14:10:02 | INFO: glTF import finished in 0.61s
+14:10:03 | INFO: Data are loaded, start creating Blender stuff
+14:10:03 | INFO: Blender create Mesh node Cube
+14:10:03 | INFO: glTF import finished in 0.65s
+14:10:04 | INFO: Data are loaded, start creating Blender stuff
+14:10:04 | INFO: Blender create Mesh node Cube
+14:10:05 | INFO: glTF import finished in 1.08s
+14:10:06 | INFO: Data are loaded, start creating Blender stuff
+14:10:06 | INFO: Blender create Mesh node Cube
+14:10:07 | INFO: glTF import finished in 0.85s
+14:10:07 | INFO: Data are loaded, start creating Blender stuff
+14:10:07 | INFO: Blender create Mesh node Cube
+14:10:08 | INFO: glTF import finished in 0.69s
+14:10:09 | INFO: Data are loaded, start creating Blender stuff
+14:10:09 | INFO: Blender create Mesh node Cube
+14:10:09 | INFO: glTF import finished in 0.70s
+14:10:10 | INFO: Data are loaded, start creating Blender stuff
+14:10:10 | INFO: Blender create Mesh node Cube
+14:10:11 | INFO: glTF import finished in 0.69s
+14:10:11 | INFO: Data are loaded, start creating Blender stuff
+14:10:11 | INFO: Blender create Mesh node Cube
+14:10:12 | INFO: glTF import finished in 0.71s
+14:10:13 | INFO: Data are loaded, start creating Blender stuff
+14:10:13 | INFO: Blender create Mesh node Cube
+14:10:13 | INFO: glTF import finished in 0.62s
+14:10:14 | INFO: Data are loaded, start creating Blender stuff
+14:10:14 | INFO: Blender create Mesh node Cube
+14:10:15 | INFO: glTF import finished in 0.69s
+14:10:16 | INFO: Data are loaded, start creating Blender stuff
+14:10:16 | INFO: Blender create Mesh node Cube
+14:10:17 | INFO: glTF import finished in 1.67s
+14:10:18 | INFO: Data are loaded, start creating Blender stuff
+14:10:18 | INFO: Blender create Mesh node Cube
+14:10:19 | INFO: glTF import finished in 0.70s
+14:10:19 | INFO: Data are loaded, start creating Blender stuff
+14:10:19 | INFO: Blender create Mesh node Cube
+14:10:20 | INFO: glTF import finished in 0.84s
+14:10:21 | INFO: Data are loaded, start creating Blender stuff
+14:10:21 | INFO: Blender create Mesh node Cube
+14:10:22 | INFO: glTF import finished in 0.99s
+14:10:23 | INFO: Data are loaded, start creating Blender stuff
+14:10:23 | INFO: Blender create Mesh node Cube
+14:10:25 | INFO: glTF import finished in 1.60s
+14:10:28 | INFO: Data are loaded, start creating Blender stuff
+14:10:28 | INFO: Blender create Mesh node Cube
+14:10:29 | INFO: glTF import finished in 1.27s
+14:10:31 | INFO: Data are loaded, start creating Blender stuff
+14:10:31 | INFO: Blender create Mesh node Cube
+14:10:33 | INFO: glTF import finished in 1.90s
+14:10:34 | INFO: Data are loaded, start creating Blender stuff
+14:10:34 | INFO: Blender create Mesh node Cube
+14:10:35 | INFO: glTF import finished in 0.94s
+14:10:35 | INFO: Data are loaded, start creating Blender stuff
+14:10:35 | INFO: Blender create Mesh node Cube
+14:10:36 | INFO: glTF import finished in 0.65s
+14:10:36 | INFO: Data are loaded, start creating Blender stuff
+14:10:36 | INFO: Blender create Mesh node Cube
+14:10:37 | INFO: glTF import finished in 0.60s
+14:10:38 | INFO: Data are loaded, start creating Blender stuff
+14:10:38 | INFO: Blender create Mesh node Cube
+14:10:38 | INFO: glTF import finished in 0.63s
+14:10:39 | INFO: Data are loaded, start creating Blender stuff
+14:10:39 | INFO: Blender create Mesh node Cube
+14:10:40 | INFO: glTF import finished in 0.78s
+/Users/barathraj/Downloads/mist-village/tools/roadland.py:736: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m.use_nodes = True
+/Users/barathraj/Downloads/mist-village/tools/roadland.py:853: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  g.use_nodes = True
+BUILDINGS 589
+04:11.330  render           | Saved: '/Users/barathraj/Downloads/mist-village/previews/streets/gandhipuram/roadland_type_arterial.jpg'
+SHOT type_arterial
+07:27.652  render           | Saved: '/Users/barathraj/Downloads/mist-village/previews/streets/gandhipuram/roadland_type_colony.jpg'
+SHOT type_colony
+09:28.979  render           | Saved: '/Users/barathraj/Downloads/mist-village/previews/streets/gandhipuram/roadland_type_bazaar.jpg'
+SHOT type_bazaar
+12:07.256  render           | Saved: '/Users/barathraj/Downloads/mist-village/previews/streets/gandhipuram/roadland_type_model.jpg'
+SHOT type_model
+Blender 5.2.0 LTS (hash fbe6228777e7 built 2026-07-14 01:31:22)
+
+Blender quit

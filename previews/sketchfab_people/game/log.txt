@@ -1,0 +1,549 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+
+ERROR: Condition "p_arrays[ai].get_type() != Variant::PACKED_BYTE_ARRAY" is true. Returning: ERR_INVALID_PARAMETER
+   at: _surface_set_data (servers/rendering/rendering_server.cpp:789)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1343)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Invalid array format for surface.
+   at: mesh_create_surface_data_from_arrays (servers/rendering/rendering_server.cpp:1315)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1343)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Condition "err != OK" is true.
+   at: add_surface_from_arrays (scene/resources/mesh.cpp:1827)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1343)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Index p_idx = -1 is out of bounds (surfaces.size() = 0).
+   at: surface_set_material (scene/resources/mesh.cpp:1948)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1345)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Condition "surfaces.is_empty()" is true. Returning: Ref<ArrayMesh>()
+   at: get_mesh (scene/resources/3d/importer_mesh.cpp:860)
+   GDScript backtrace (most recent call first):
+       [0] _with_lods (res://scripts/city/city_streamer.gd:1572)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Condition "p_arrays[ai].get_type() != Variant::PACKED_BYTE_ARRAY" is true. Returning: ERR_INVALID_PARAMETER
+   at: _surface_set_data (servers/rendering/rendering_server.cpp:789)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1343)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Invalid array format for surface.
+   at: mesh_create_surface_data_from_arrays (servers/rendering/rendering_server.cpp:1315)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1343)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Condition "err != OK" is true.
+   at: add_surface_from_arrays (scene/resources/mesh.cpp:1827)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1343)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Index p_idx = -1 is out of bounds (surfaces.size() = 0).
+   at: surface_set_material (scene/resources/mesh.cpp:1948)
+   GDScript backtrace (most recent call first):
+       [0] _scene_mesh (res://scripts/city/city_streamer.gd:1345)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+ERROR: Condition "surfaces.is_empty()" is true. Returning: Ref<ArrayMesh>()
+   at: get_mesh (scene/resources/3d/importer_mesh.cpp:860)
+   GDScript backtrace (most recent call first):
+       [0] _with_lods (res://scripts/city/city_streamer.gd:1572)
+       [1] _ready (res://scripts/city/city_streamer.gd:125)
+       [2] _ready (res://scripts/city/city_test.gd:73)
+PERSON sf_woman_office2 at 579.5,423.1,-1984.1 yaw 3.69
+PERSON sf_woman_office at 741.5,422.1,-1906.9 yaw 5.50
+PERSON sf_man_old_coat at 740.8,422.1,-1906.7 yaw 4.40
+PERSON sf_man_office at 706.8,422.4,-1906.3 yaw 5.40
+PERSON sf_man_suit at 693.3,422.5,-1905.8 yaw 6.15
+PERSON sf_woman_office at 684.5,422.6,-1905.9 yaw 0.38
+PERSON sf_man_suit at 683.8,422.6,-1905.5 yaw 2.13
+PERSON sf_woman_saree_green at 915.1,421.6,-1876.6 yaw 0.99
+PERSON sf_man_kurta_red at 987.2,421.4,-1847.8 yaw 0.04
+PERSON sf_woman_office2 at 574.8,423.6,-1892.4 yaw 4.41
+PERSON sf_man_kurta_red at 574.2,423.6,-1892.0 yaw 5.58
+PERSON sf_woman_office2 at 571.2,423.6,-1891.8 yaw 3.73
+PERSON sf_man_dhoti at 968.7,421.4,-1846.4 yaw 5.96
+PERSON sf_man_kurta_red at 537.4,423.8,-1885.1 yaw 4.58
+PERSON sf_man_suit at 909.0,421.6,-1865.3 yaw 6.19
+PERSON sf_woman_saree_green at 743.1,422.1,-1895.5 yaw 0.92
+PERSON sf_woman_saree_green at 718.2,422.3,-1894.5 yaw 5.33
+PERSON sf_woman_office2 at 715.7,422.3,-1894.8 yaw 3.12
+PERSON sf_man_kurta_red at 714.3,422.3,-1894.7 yaw 2.94
+PERSON sf_woman_saree_green at 890.2,421.5,-1932.5 yaw 0.50
+PERSON sf_man_kurta_blue at 888.7,421.5,-1938.8 yaw 0.84
+PERSON sf_man_office at 887.9,421.5,-1939.3 yaw 0.02
+PERSON sf_man_kurta_blue at 888.0,421.5,-1940.1 yaw 0.90
+PERSON sf_man_dhoti at 880.9,421.6,-1920.3 yaw 4.60
+PERSON sf_woman_saree_green at 667.5,422.8,-1892.9 yaw 1.61
+PERSON sf_woman_saree_green at 580.4,423.5,-1882.0 yaw 3.79
+PERSON sf_woman_saree_green at 868.5,421.6,-1906.2 yaw 1.69
+PERSON sf_woman_office at 857.2,421.6,-1907.6 yaw 4.00
+PERSON sf_man_old_coat at 810.8,421.7,-1908.8 yaw 5.53
+PERSON sf_man_veshti at 783.6,421.9,-1908.5 yaw 1.15
+PERSON sf_woman_saree_green at 775.6,421.9,-1908.1 yaw 1.30
+PERSON sf_woman_saree_green at 869.9,421.6,-1894.5 yaw 1.30
+PERSON sf_woman_saree_green at 644.7,423.1,-1839.7 yaw 3.01
+PERSON sf_man_old_coat at 787.6,421.8,-1896.4 yaw 5.36
+PERSON sf_woman_office at 769.6,421.9,-1895.7 yaw 0.94
+PERSON sf_man_office at 1016.7,421.2,-1986.0 yaw 2.33
+PERSON sf_woman_office2 at 1017.4,421.2,-1985.9 yaw 4.91
+PERSON sf_man_kurta_red at 535.1,423.4,-1948.5 yaw 3.63
+PERSON sf_woman_office at 997.6,421.2,-1994.9 yaw 5.14
+PERSON sf_man_kurta_red at 852.4,421.4,-1983.7 yaw 4.82
+PERSON sf_man_veshti at 919.5,421.4,-1996.2 yaw 4.32
+PERSON sf_woman_office2 at 949.1,421.3,-1992.8 yaw 3.46
+PERSON sf_woman_office2 at 967.8,421.3,-1990.4 yaw 0.82
+PERSON sf_woman_office2 at 940.8,421.3,-1944.7 yaw 0.19
+PERSON sf_woman_saree_green at 868.3,421.3,-1996.8 yaw 0.32
+PERSON sf_man_office at 452.6,424.0,-1973.0 yaw 3.07
+PERSON sf_man_kurta_blue at 493.9,423.7,-2023.4 yaw 3.64
+PERSON sf_man_kurta_blue at 311.2,424.9,-1841.1 yaw 5.31
+PERSON sf_woman_office at 303.3,424.9,-1839.8 yaw 5.71
+PERSON sf_man_kurta_red at 314.9,424.9,-1829.9 yaw 3.95
+PERSON sf_man_veshti at 303.3,424.9,-1827.6 yaw 6.24
+PERSON sf_woman_office2 at 300.1,424.9,-1827.5 yaw 2.18
+PERSON sf_woman_saree_green at 278.4,424.7,-1823.9 yaw 6.00
+PERSON sf_woman_office at 273.7,424.7,-1822.5 yaw 5.58
+PERSON sf_man_veshti at 273.0,424.7,-1822.6 yaw 0.89
+PERSON sf_woman_office at 405.0,424.3,-1903.6 yaw 5.70
+PERSON sf_man_suit at 311.4,424.5,-1879.5 yaw 0.20
+PERSON sf_man_suit at 302.2,424.8,-1952.1 yaw 5.18
+PERSON sf_woman_saree_green at 416.8,424.3,-1969.0 yaw 5.29
+PERSON sf_woman_office2 at 408.2,424.6,-1842.0 yaw 3.76
+PERSON sf_woman_office2 at 408.1,424.6,-1841.3 yaw 4.71
+PERSON sf_woman_saree_green at 401.3,424.8,-1832.6 yaw 5.06
+PERSON sf_woman_saree_green at 451.1,424.1,-1829.6 yaw 2.97
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_office at 651.6,420.8,-1609.2 yaw 0.91
+PERSON sf_woman_office at 534.1,423.4,-2071.4 yaw 3.80
+PERSON sf_woman_saree_green at 695.9,423.3,-2112.4 yaw 5.02
+PERSON sf_woman_office at 719.7,422.5,-2268.3 yaw 1.18
+PERSON sf_woman_office at 510.6,423.8,-2142.5 yaw 6.06
+PERSON sf_man_veshti at 317.9,424.3,-2203.7 yaw 1.25
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_office2 at 278.7,423.4,-1655.3 yaw 4.48
+PERSON sf_woman_saree_green at 352.2,424.8,-1779.1 yaw 0.56
+PERSON sf_man_dhoti at 378.3,422.4,-1549.5 yaw 3.97
+PERSON sf_woman_office2 at 378.9,422.4,-1550.1 yaw 5.52
+PERSON sf_man_veshti at 391.6,424.3,-1739.5 yaw 1.88
+PERSON sf_man_suit at 462.6,423.8,-1726.7 yaw 0.95
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_saree_green at 781.3,419.9,-1600.4 yaw 0.86
+PERSON sf_woman_office at 983.7,419.4,-1598.3 yaw 4.67
+PERSON sf_woman_saree_green at 10.9,426.6,-2008.7 yaw 0.46
+PERSON sf_man_dhoti at 15.2,426.4,-1977.5 yaw 5.50
+PERSON sf_woman_office at 146.6,423.9,-1843.4 yaw 2.61
+PERSON sf_man_kurta_red at 149.2,423.9,-1831.2 yaw 2.15
+PERSON sf_woman_office2 at 15.0,426.8,-2038.8 yaw 4.89
+PERSON sf_woman_office at 18.1,426.7,-2015.8 yaw 2.82
+PERSON sf_man_kurta_blue at 25.7,426.3,-1970.0 yaw 1.16
+PERSON sf_woman_office2 at 81.3,425.1,-1927.1 yaw 4.90
+PERSON sf_woman_office2 at 158.6,423.9,-1826.0 yaw 5.54
+PERSON sf_woman_saree_green at 63.0,424.7,-1800.0 yaw 1.38
+PERSON sf_woman_office at 37.4,425.1,-1796.4 yaw 0.03
+PERSON sf_woman_saree_green at 36.7,425.1,-1796.2 yaw 2.32
+PERSON sf_man_veshti at 224.6,424.3,-1814.3 yaw 1.12
+PERSON sf_man_suit at 14.5,426.0,-1961.9 yaw 6.13
+PERSON sf_woman_office at 36.5,425.1,-1848.5 yaw 4.68
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_dhoti at 673.2,420.8,-1467.6 yaw 2.34
+PERSON sf_man_office at 637.8,420.6,-1371.7 yaw 2.18
+PERSON sf_man_dhoti at 629.2,421.3,-1474.6 yaw 0.37
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_kurta_blue at 1060.0,421.4,-1869.5 yaw 5.52
+PERSON sf_woman_office2 at 1053.2,421.4,-1868.1 yaw 5.09
+PERSON sf_man_veshti at 1064.9,421.4,-1858.0 yaw 5.16
+PERSON sf_woman_office2 at 1058.4,421.4,-1856.4 yaw 0.17
+PERSON sf_man_kurta_blue at 1083.1,420.9,-1996.7 yaw 2.54
+PERSON sf_man_office at 1104.5,420.9,-1988.1 yaw 3.46
+PERSON sf_man_old_coat at 1070.8,421.0,-2006.9 yaw 5.73
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_office at 732.0,421.9,-2371.8 yaw 2.69
+PERSON sf_woman_saree_green at 551.8,424.8,-2466.1 yaw 2.99
+PERSON sf_woman_saree_green at 680.3,423.1,-2469.5 yaw 0.37
+PERSON sf_woman_office at 648.6,423.5,-2477.2 yaw 1.05
+PERSON sf_woman_office2 at 729.8,422.4,-2463.8 yaw 5.67
+PERSON sf_man_dhoti at 560.7,424.6,-2434.4 yaw 3.74
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_office at 46.2,424.7,-1740.2 yaw 6.21
+PERSON sf_woman_office at 73.7,424.3,-1736.3 yaw 1.88
+PERSON sf_woman_office2 at 196.3,423.5,-1684.3 yaw 2.96
+PERSON sf_woman_saree_green at 192.4,423.3,-1659.2 yaw 3.22
+PERSON sf_woman_office at 136.9,423.6,-1680.3 yaw 1.80
+PERSON sf_woman_office2 at 122.8,424.0,-1761.1 yaw 1.39
+PERSON sf_man_kurta_red at 120.9,424.0,-1770.7 yaw 6.15
+PERSON sf_woman_office at 121.0,424.0,-1771.4 yaw 4.62
+PERSON sf_woman_office2 at 57.7,424.4,-1596.5 yaw 4.73
+PERSON sf_man_dhoti at 73.9,424.1,-1597.2 yaw 0.39
+PERSON sf_woman_office at 74.6,424.1,-1597.0 yaw 1.98
+PERSON sf_woman_office2 at 243.2,422.7,-1612.0 yaw 6.21
+PERSON sf_man_old_coat at 85.2,424.4,-1791.1 yaw 4.62
+PERSON sf_man_dhoti at 52.8,424.9,-1786.2 yaw 0.04
+PERSON sf_woman_office at 32.5,424.7,-1543.8 yaw 0.65
+PERSON sf_man_kurta_blue at 102.6,423.4,-1549.5 yaw 2.49
+PERSON sf_woman_office at 126.7,423.6,-1663.0 yaw 1.88
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_kurta_red at 1228.4,421.1,-2287.8 yaw 0.69
+PERSON sf_woman_office at 1251.8,421.1,-2288.9 yaw 5.25
+PERSON sf_man_dhoti at 1074.0,420.9,-2276.2 yaw 2.44
+PERSON sf_woman_office2 at 1144.6,420.5,-2254.5 yaw 4.43
+PERSON sf_woman_office2 at 1170.9,420.1,-2086.6 yaw 1.36
+PERSON sf_man_kurta_blue at 1273.8,421.1,-2291.5 yaw 1.47
+PERSON sf_woman_office2 at 1244.7,420.1,-2197.0 yaw 0.14
+PERSON sf_woman_office2 at 1244.6,420.1,-2196.2 yaw 4.21
+PERSON sf_man_dhoti at 1225.1,419.8,-2142.8 yaw 4.58
+PERSON sf_woman_saree_green at 1170.6,420.2,-2060.6 yaw 4.17
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_old_coat at 808.0,420.3,-1408.2 yaw 1.25
+PERSON sf_man_kurta_red at 858.0,420.2,-1382.5 yaw 0.16
+PERSON sf_man_suit at 875.7,420.1,-1401.4 yaw 4.03
+PERSON sf_woman_saree_green at 955.4,419.5,-1451.8 yaw 5.99
+PERSON sf_woman_office2 at 937.2,419.7,-1432.5 yaw 4.19
+PERSON sf_man_veshti at 936.7,419.7,-1432.1 yaw 5.13
+PERSON sf_man_suit at 913.4,419.9,-1407.2 yaw 3.24
+PERSON sf_man_kurta_blue at 841.7,420.1,-1306.1 yaw 1.84
+PERSON sf_man_kurta_blue at 991.4,419.1,-1465.9 yaw 1.39
+PERSON sf_man_suit at 994.4,419.2,-1478.3 yaw 4.69
+PERSON sf_man_kurta_red at 996.8,419.2,-1475.0 yaw 4.94
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_saree_green at 10.1,426.8,-2069.2 yaw 5.65
+PERSON sf_woman_office2 at 224.7,424.3,-2234.8 yaw 2.23
+PERSON sf_woman_office2 at 171.7,424.5,-2290.7 yaw 5.61
+PERSON sf_woman_saree_green at 165.3,424.5,-2282.2 yaw 5.73
+PERSON sf_woman_office at 68.8,425.7,-2205.8 yaw 1.97
+PERSON sf_man_dhoti at 218.2,425.1,-2119.1 yaw 5.75
+PERSON sf_man_veshti at 138.9,425.7,-2160.7 yaw 2.80
+PERSON sf_man_dhoti at 120.5,425.2,-2231.3 yaw 1.41
+PERSON sf_man_office at 119.8,425.2,-2231.6 yaw 4.20
+PERSON sf_woman_office at 215.2,424.4,-2278.4 yaw 4.33
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_veshti at 424.9,421.1,-1445.6 yaw 0.86
+PERSON sf_woman_office2 at 425.6,421.1,-1445.7 yaw 2.01
+PERSON sf_woman_office at 281.9,422.2,-1529.9 yaw 3.83
+PERSON sf_man_old_coat at 276.0,420.7,-1360.8 yaw 2.05
+PERSON sf_man_kurta_red at 268.7,420.7,-1351.1 yaw 3.15
+PERSON sf_woman_office2 at 268.1,420.7,-1350.6 yaw 1.13
+PERSON sf_woman_saree_green at 327.2,422.3,-1532.4 yaw 3.41
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_dhoti at 1025.3,419.2,-1547.4 yaw 4.54
+PERSON sf_woman_office at 1138.5,419.6,-1708.0 yaw 0.78
+PERSON sf_man_kurta_red at 1167.6,420.0,-1751.2 yaw 1.74
+PERSON sf_man_office at 1060.5,419.2,-1547.6 yaw 4.79
+PERSON sf_woman_office at 1221.4,419.2,-1720.1 yaw 5.68
+PERSON sf_man_kurta_red at 1262.9,419.4,-1773.4 yaw 2.83
+PERSON sf_woman_office2 at 1229.6,419.7,-1562.9 yaw 3.38
+PERSON sf_woman_saree_green at 1228.7,419.7,-1571.2 yaw 1.72
+PERSON sf_man_old_coat at 1225.7,419.6,-1597.6 yaw 0.73
+PERSON sf_woman_office at 1224.6,419.6,-1602.1 yaw 0.21
+PERSON sf_man_kurta_blue at 1224.7,419.6,-1602.8 yaw 2.87
+PERSON sf_man_veshti at 1219.0,419.5,-1634.1 yaw 0.41
+PERSON sf_woman_office2 at 1211.9,419.4,-1653.8 yaw 3.08
+PERSON sf_man_kurta_blue at 1218.7,419.7,-1541.4 yaw 2.88
+PERSON sf_woman_office at 1216.9,419.7,-1564.0 yaw 1.79
+PERSON sf_woman_office at 1212.4,419.6,-1605.9 yaw 3.89
+PERSON sf_woman_office at 1205.5,419.4,-1637.5 yaw 0.46
+PERSON sf_woman_saree_green at 1204.9,419.4,-1638.0 yaw 0.50
+PERSON sf_man_suit at 1167.6,419.5,-1697.6 yaw 1.56
+PERSON sf_man_office at 446.5,425.8,-2328.4 yaw 1.15
+PERSON sf_man_old_coat at 435.9,425.6,-2385.4 yaw 4.42
+PERSON sf_man_office at 435.2,425.6,-2385.3 yaw 5.99
+PERSON sf_man_kurta_blue at 418.5,425.5,-2383.5 yaw 4.35
+PERSON sf_woman_office2 at 458.5,425.4,-2428.6 yaw 1.85
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_office at 989.6,421.7,-2544.9 yaw 0.45
+PERSON sf_man_veshti at 1017.6,421.7,-2504.6 yaw 2.72
+PERSON sf_woman_office at 862.8,420.2,-2330.8 yaw 4.00
+PERSON sf_man_old_coat at 967.8,421.4,-2444.1 yaw 1.62
+PERSON sf_man_kurta_red at 862.6,421.3,-2478.6 yaw 1.52
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_office2 at 1267.4,418.5,-1436.6 yaw 1.89
+PERSON sf_woman_office2 at 1210.1,419.6,-1523.5 yaw 1.04
+PERSON sf_man_veshti at 1190.9,419.5,-1518.8 yaw 2.93
+PERSON sf_man_kurta_blue at 1173.6,419.4,-1514.0 yaw 2.45
+PERSON sf_man_veshti at 1183.1,419.0,-1474.2 yaw 1.10
+PERSON sf_woman_office at 1071.3,418.8,-1463.4 yaw 4.80
+PERSON sf_man_kurta_red at 1085.4,418.7,-1424.2 yaw 2.57
+PERSON sf_man_kurta_red at 1104.5,418.7,-1395.7 yaw 5.44
+PERSON sf_woman_office2 at 1272.9,419.0,-1472.0 yaw 1.07
+PERSON sf_woman_saree_green at 1274.3,419.0,-1471.9 yaw 0.94
+PERSON sf_woman_saree_green at 1249.7,418.4,-1408.8 yaw 1.71
+PERSON sf_man_old_coat at 1276.2,418.2,-1374.4 yaw 6.06
+PERSON sf_woman_office at 1276.8,418.2,-1374.0 yaw 1.90
+PERSON sf_man_office at 194.0,420.9,-1358.9 yaw 5.24
+PERSON sf_man_old_coat at 129.3,421.5,-1390.0 yaw 2.96
+PERSON sf_man_kurta_red at 173.4,421.2,-1404.8 yaw 5.23
+PERSON sf_woman_office2 at 192.5,421.1,-1408.2 yaw 2.17
+PERSON sf_man_dhoti at 203.9,421.1,-1410.4 yaw 2.15
+PERSON sf_man_dhoti at 204.6,421.1,-1410.7 yaw 1.67
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_office2 at 84.1,421.9,-1384.4 yaw 5.07
+PERSON sf_man_kurta_blue at 132.5,421.0,-1292.5 yaw 2.51
+PERSON sf_woman_office at 117.9,421.0,-1298.9 yaw 0.59
+PERSON sf_woman_office at 104.9,421.0,-1297.6 yaw 5.57
+PERSON sf_man_office at 104.2,421.0,-1297.6 yaw 0.37
+PERSON sf_man_veshti at 106.2,422.9,-1503.4 yaw 4.11
+PERSON sf_woman_office at 106.9,422.9,-1502.9 yaw 4.16
+PERSON sf_woman_saree_green at 43.1,424.2,-1518.6 yaw 1.95
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_saree_green at 213.1,424.5,-2330.1 yaw 4.77
+PERSON sf_woman_saree_green at 53.0,424.6,-2448.8 yaw 5.63
+PERSON sf_man_kurta_blue at 226.6,424.2,-2485.3 yaw 1.15
+PERSON sf_woman_saree_green at 229.1,424.0,-2538.8 yaw 1.87
+PERSON sf_man_office at 111.5,424.3,-2508.3 yaw 4.32
+PERSON sf_man_kurta_red at 1107.2,421.5,-2406.8 yaw 4.92
+PERSON sf_woman_office at 1130.0,421.4,-2368.7 yaw 4.76
+PERSON sf_woman_office2 at 1137.6,421.3,-2356.0 yaw 2.33
+PERSON sf_woman_saree_green at 1043.6,421.7,-2490.0 yaw 3.67
+PERSON sf_man_kurta_blue at 1123.0,421.5,-2404.2 yaw 2.19
+PERSON sf_man_veshti at 1126.4,421.4,-2398.4 yaw 5.28
+PERSON sf_woman_office at 1158.1,421.3,-2341.6 yaw 3.46
+PERSON sf_woman_office at 1179.1,421.1,-2307.3 yaw 2.76
+PERSON sf_woman_office at 1210.6,421.7,-2339.5 yaw 4.31
+PERSON sf_man_kurta_blue at 1157.3,421.6,-2448.6 yaw 5.34
+PERSON sf_woman_office2 at 1044.1,421.3,-2361.8 yaw 0.37
+PERSON sf_man_office at 1086.7,421.5,-2409.8 yaw 1.20
+PERSON sf_man_kurta_red at 1085.9,421.5,-2409.8 yaw 5.43
+PERSON sf_man_kurta_blue at 557.1,420.1,-1264.4 yaw 3.61
+PERSON sf_woman_office2 at 618.0,420.0,-1235.0 yaw 2.53
+PERSON sf_man_office at 641.8,420.0,-1231.7 yaw 4.12
+PERSON sf_man_office at 694.6,419.1,-1067.9 yaw 0.68
+PERSON sf_man_dhoti at 695.2,419.1,-1069.1 yaw 0.52
+PERSON sf_woman_office2 at 735.1,418.8,-1127.8 yaw 0.75
+PERSON sf_man_old_coat at 518.8,419.6,-1137.8 yaw 5.40
+PERSON sf_man_office at 636.7,419.3,-1128.8 yaw 5.05
+PERSON sf_man_veshti at 721.7,419.0,-1057.8 yaw 4.79
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_kurta_blue at 562.9,425.9,-2802.1 yaw 1.03
+PERSON sf_woman_office at 528.6,425.3,-2746.9 yaw 6.15
+PERSON sf_woman_saree_green at 596.3,425.4,-2784.2 yaw 4.71
+PERSON sf_woman_office2 at -233.6,427.4,-1941.0 yaw 0.87
+PERSON sf_man_dhoti at -62.6,426.2,-1882.3 yaw 2.78
+PERSON sf_man_suit at -2.9,425.9,-1947.7 yaw 5.28
+PERSON sf_man_office at -41.6,426.0,-1894.3 yaw 3.50
+PERSON sf_man_office at -51.8,426.0,-1900.1 yaw 0.50
+PERSON sf_woman_office at -81.7,426.2,-1888.7 yaw 1.48
+PERSON sf_man_office at 1521.3,419.5,-1968.6 yaw 5.43
+PERSON sf_woman_office at 1528.4,419.1,-1840.4 yaw 3.93
+PERSON sf_woman_office2 at 1528.9,419.1,-1839.8 yaw 2.77
+PERSON sf_woman_office at -174.2,426.7,-2002.9 yaw 0.84
+PERSON sf_woman_office at 1452.7,419.7,-2039.9 yaw 4.24
+PERSON sf_man_kurta_red at 1496.5,418.5,-1810.3 yaw 3.22
+PERSON sf_woman_saree_green at 422.3,420.2,-1067.1 yaw 3.37
+PERSON sf_man_dhoti at 421.8,420.0,-1099.6 yaw 2.11
+PERSON sf_woman_office2 at 365.9,420.4,-1059.8 yaw 1.24
+PERSON sf_woman_office at 368.1,420.4,-1076.5 yaw 0.61
+PERSON sf_woman_office2 at 299.5,420.6,-1059.3 yaw 3.25
+PERSON sf_woman_office at 354.3,420.1,-1147.9 yaw 2.42
+PERSON sf_woman_office at 339.5,420.0,-1185.0 yaw 2.61
+PERSON sf_man_kurta_blue at 339.1,420.0,-1185.8 yaw 4.73
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_veshti at 965.6,422.5,-2781.9 yaw 5.24
+PERSON sf_man_suit at 956.0,421.9,-2683.7 yaw 0.47
+PERSON sf_woman_saree_green at 955.1,421.9,-2682.6 yaw 0.46
+PERSON sf_woman_office2 at 947.7,421.9,-2662.2 yaw 3.52
+PERSON sf_woman_office at 983.5,422.2,-2741.9 yaw 2.93
+PERSON sf_woman_office at 983.4,422.2,-2741.2 yaw 0.66
+PERSON sf_man_office at 984.0,422.0,-2706.6 yaw 2.72
+PERSON sf_woman_saree_green at 961.2,421.9,-2669.9 yaw 3.99
+PERSON sf_man_veshti at 959.5,421.9,-2665.6 yaw 2.89
+PERSON sf_man_old_coat at 959.5,421.9,-2664.2 yaw 2.51
+PERSON sf_woman_office2 at 962.0,421.9,-2654.6 yaw 3.42
+PERSON sf_woman_office at 978.3,422.7,-2815.9 yaw 6.06
+PERSON sf_woman_saree_green at 774.7,422.6,-2702.4 yaw 3.28
+PERSON sf_man_dhoti at 288.2,424.1,-2601.1 yaw 5.03
+PERSON sf_woman_saree_green at 288.1,424.1,-2601.8 yaw 0.72
+PERSON sf_woman_saree_green at 274.3,424.8,-2797.1 yaw 4.82
+PERSON sf_woman_saree_green at -94.3,427.3,-2267.0 yaw 0.10
+PERSON sf_woman_saree_green at -16.2,425.7,-2271.0 yaw 4.19
+PERSON sf_man_veshti at -5.7,426.6,-2136.1 yaw 2.14
+PERSON sf_man_old_coat at -56.5,426.3,-2293.1 yaw 1.52
+PERSON sf_man_kurta_red at -119.7,427.9,-2229.1 yaw 3.17
+PERSON sf_man_suit at -50.5,426.6,-2230.6 yaw 2.04
+PERSON sf_woman_saree_green at -107.1,427.7,-2222.7 yaw 0.08
+PERSON sf_man_veshti at -41.8,426.6,-2200.7 yaw 3.53
+PERSON sf_man_kurta_blue at -142.1,427.8,-2181.7 yaw 3.92
+PERSON sf_woman_office at -206.2,427.0,-2056.3 yaw 1.65
+PERSON sf_man_old_coat at -164.5,427.6,-2160.6 yaw 2.48
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_dhoti at -254.7,426.6,-1722.3 yaw 0.12
+PERSON sf_woman_office2 at -15.0,425.7,-1632.2 yaw 2.42
+PERSON sf_man_kurta_red at -129.4,426.9,-1555.1 yaw 2.19
+PERSON sf_man_dhoti at -205.2,426.8,-1558.4 yaw 2.89
+PERSON sf_man_office at -65.4,426.6,-1579.4 yaw 1.04
+PERSON sf_woman_office at -41.8,426.1,-1790.3 yaw 0.25
+PERSON sf_woman_office at -157.9,426.4,-1787.4 yaw 4.50
+PERSON sf_woman_office at -203.4,426.4,-1786.4 yaw 1.95
+PERSON sf_man_veshti at -209.1,426.4,-1774.6 yaw 4.52
+PERSON sf_man_old_coat at -209.8,426.4,-1774.5 yaw 2.13
+PERSON sf_woman_saree_green at -222.6,426.7,-1682.9 yaw 1.03
+PERSON sf_man_office at -145.0,426.6,-1681.9 yaw 0.00
+PERSON sf_woman_office2 at -173.5,426.6,-1695.0 yaw 3.70
+PERSON sf_woman_office at -63.7,426.0,-1744.0 yaw 4.02
+PERSON sf_woman_saree_green at 1412.0,417.1,-1658.2 yaw 0.72
+PERSON sf_man_dhoti at -120.7,426.7,-1536.1 yaw 3.80
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_office at 774.9,419.6,-1251.6 yaw 3.38
+PERSON sf_woman_office2 at 774.2,419.6,-1251.3 yaw 3.85
+PERSON sf_man_suit at 181.9,424.2,-2724.1 yaw 2.36
+PERSON sf_woman_office at 181.3,424.2,-2724.7 yaw 2.32
+PERSON sf_woman_office at 205.0,423.8,-2684.1 yaw 3.77
+PERSON sf_woman_saree_green at 224.3,424.0,-2718.9 yaw 5.53
+PERSON sf_woman_office at 203.1,424.5,-2758.5 yaw 2.79
+PERSON sf_woman_office at 41.5,424.9,-2657.0 yaw 3.42
+PERSON sf_woman_office2 at 26.5,425.3,-2674.3 yaw 3.52
+PERSON sf_man_office at 1079.2,421.8,-2748.2 yaw 1.20
+PERSON sf_man_kurta_red at 1101.0,421.8,-2665.1 yaw 0.32
+PERSON sf_man_office at 1489.9,421.3,-2452.4 yaw 5.99
+PERSON sf_man_office at 1453.9,421.2,-2499.3 yaw 2.18
+PERSON sf_man_office at 1315.7,421.4,-2402.3 yaw 1.19
+PERSON sf_woman_office2 at 1315.0,421.6,-2460.5 yaw 5.03
+PERSON sf_woman_office at 1517.0,421.0,-2537.6 yaw 5.40
+PERSON sf_woman_office2 at 1519.6,421.6,-2464.0 yaw 4.18
+PERSON sf_man_office at 1393.8,420.9,-2358.7 yaw 4.36
+PERSON sf_woman_saree_green at 1410.5,421.0,-2373.9 yaw 0.38
+PERSON sf_man_old_coat at -118.4,426.6,-2335.8 yaw 1.80
+PERSON sf_woman_office2 at -24.7,425.4,-2335.2 yaw 1.48
+PERSON sf_man_dhoti at -162.8,427.2,-2330.8 yaw 2.16
+PERSON sf_man_kurta_red at -183.7,425.8,-2466.1 yaw 3.56
+PERSON sf_man_suit at -227.0,426.1,-2471.6 yaw 1.41
+PERSON sf_woman_saree_green at -51.7,425.1,-2538.5 yaw 4.93
+PERSON sf_man_office at -131.2,425.9,-2388.8 yaw 1.11
+PERSON sf_woman_office at -120.5,426.7,-1535.4 yaw 1.08
+PERSON sf_man_veshti at -21.1,423.8,-1404.2 yaw 2.37
+PERSON sf_woman_office at -21.2,423.8,-1403.4 yaw 3.28
+PERSON sf_woman_office at -111.0,426.4,-1518.4 yaw 1.08
+PERSON sf_woman_saree_green at -175.0,425.3,-1293.2 yaw 5.96
+PERSON sf_woman_office2 at -234.1,425.7,-1283.0 yaw 2.22
+PERSON sf_woman_office at -48.5,425.2,-1464.8 yaw 1.32
+PERSON sf_man_kurta_red at -49.2,425.2,-1464.2 yaw 0.72
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_man_old_coat at 1305.7,418.5,-1446.8 yaw 5.64
+PERSON sf_woman_office2 at 1510.9,416.4,-1500.5 yaw 0.38
+PERSON sf_woman_office at 1484.5,416.4,-1491.4 yaw 2.10
+PERSON sf_man_kurta_red at 1483.7,416.4,-1491.6 yaw 2.58
+PERSON sf_man_suit at 1326.8,417.7,-1290.6 yaw 3.94
+PERSON sf_man_suit at 1484.9,416.4,-1430.6 yaw 1.05
+PERSON sf_woman_saree_green at 1451.1,416.6,-1451.5 yaw 1.87
+PERSON sf_man_kurta_red at 168.8,420.6,-1038.9 yaw 1.35
+PERSON sf_man_veshti at 94.6,421.2,-1038.4 yaw 2.11
+PERSON sf_woman_saree_green at 192.2,420.5,-1027.7 yaw 0.51
+PERSON sf_woman_office2 at 205.3,420.5,-1026.7 yaw 3.10
+PERSON sf_woman_saree_green at 1172.6,418.2,-1203.2 yaw 3.63
+PERSON sf_woman_office at 142.8,420.7,-1142.8 yaw 6.07
+PERSON sf_woman_saree_green at 73.6,421.1,-1148.0 yaw 1.66
+PERSON sf_woman_office at 165.7,420.8,-1186.9 yaw 4.07
+PERSON sf_woman_office2 at 75.6,421.1,-1195.7 yaw 1.17
+PERSON sf_woman_office2 at 76.1,421.0,-1163.4 yaw 2.95
+PERSON sf_woman_office at 68.1,421.2,-1186.4 yaw 0.68
+PERSON sf_woman_office2 at 154.4,420.8,-1187.5 yaw 2.15
+PERSON sf_woman_office2 at 9.2,422.1,-1256.2 yaw 3.62
+PERSON sf_woman_office2 at 80.7,421.2,-1242.7 yaw 4.11
+PERSON sf_woman_office at 190.4,420.7,-1189.2 yaw 0.49
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+PERSON sf_woman_saree_green at -155.8,426.7,-2595.3 yaw 5.14
+PERSON sf_man_kurta_red at -241.3,426.9,-2625.6 yaw 5.26
+PERSON sf_woman_office2 at 1317.4,422.1,-2814.2 yaw 2.85
+PERSON sf_man_office at 1487.4,420.8,-2733.7 yaw 1.28
+PERSON sf_woman_office2 at -45.6,423.5,-1054.2 yaw 3.54
+PERSON sf_man_office at -46.0,423.5,-1053.5 yaw 2.77
+PERSON sf_man_kurta_blue at -36.4,422.9,-1224.2 yaw 2.77
+PERSON sf_woman_office2 at -23.8,422.8,-1275.0 yaw 3.27
+PERSON sf_woman_saree_green at -136.8,424.2,-1063.0 yaw 4.89
+PERSON sf_woman_office at -133.8,424.8,-1243.8 yaw 2.31
+PERSON sf_woman_saree_green at -111.1,424.0,-1081.8 yaw 6.10
+PERSON sf_man_office at -27.0,422.8,-1134.9 yaw 3.39
+PERSON sf_woman_office at -3.1,422.3,-1135.5 yaw 3.70
+PERSON sf_man_suit at -90.6,424.1,-1222.0 yaw 3.56
+PERSON sf_woman_office2 at -252.8,424.6,-1120.5 yaw 4.09
+PERSON sf_man_office at -229.6,424.4,-1067.8 yaw 5.48
+PERSON sf_man_dhoti at 1388.3,417.1,-1209.8 yaw 2.68
+PERSON sf_man_old_coat at 1533.5,416.2,-1080.0 yaw 1.73
+PERSON sf_woman_office2 at 1330.1,416.6,-1075.0 yaw 2.74
+PERSON sf_woman_office at 1389.7,416.7,-1112.9 yaw 1.68
+PERSON sf_man_veshti at 1356.3,416.5,-1031.2 yaw 0.33
+PERSON sf_woman_saree_green at 1359.9,416.7,-1180.8 yaw 2.31
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)
+ERROR: Condition "multimesh->mesh.is_null()" is true.
+   at: _multimesh_re_create_aabb (servers/rendering/renderer_rd/storage_rd/mesh_storage.cpp:1836)

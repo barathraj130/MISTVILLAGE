@@ -3018,12 +3018,23 @@ func _forest_setup() -> void:
 				wf.get_float()
 			wf.get_buffer(wf.get_16())
 			water_polys.append([poly, Rect2(lo, hi - lo)])
+	load("res://scripts/surfaces.gd").where = forest_at   # (stage 3: the forest floor, for feet and tyres)
 	print("FOREST %d pockets, %d tree meshes, %d under-storey, %d water bodies kept clear" % [forest_pockets.size(), forest_meshes.size(), under_meshes.size(), water_polys.size()])
 
 
 ## The ground's vertex colours in a tile a forest pocket touches: red 0 inside a pocket (the forest floor), 1 outside;
 ## empty (no colours: the shader reads white) where no pocket is near. The same world point gets the same colour in
 ## both tiles at an edge, so the floor runs on across them.
+## (world physics stage 3) "forest" if (x, z) is inside a forest pocket, else "" (surfaces.gd: the floor underfoot
+## and under the tyres).
+func forest_at(x: float, z: float) -> String:
+	var p := Vector2(x, z)
+	for pk in forest_pockets:
+		if (pk["bbox"] as Rect2).has_point(p) and _in_pocket(p, pk):
+			return "forest"
+	return ""
+
+
 func _forest_floor(x0: float, z0: float, n: int, step: float, fill := PackedByteArray()) -> PackedColorArray:
 	var out := PackedColorArray()
 	var rect := Rect2(x0 - 4.0, z0 - 4.0, tile + 8.0, tile + 8.0)

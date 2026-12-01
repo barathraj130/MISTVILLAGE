@@ -1,0 +1,497 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+
+CITIZENS 23 people, 13 things known
+GRAPHICS low (fsr, window 1600×900 px, screen scale 2.0): scale 0.50, shadows 2048 px soft 1 to 80 m, ssao false, lod 6
+CITIZENS footpath graph: 4719 points in 9 tiles, 35.1 ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=  5s fps= 47 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2798 pos=(2,8)
+TIMES process=23.7ms physics=6.9ms nav=0.0ms objects=12989
+PROF car_physics 0.12ms  traffic_phys 3.69ms  threats_phys 0.01ms  potholes_phys 0.08ms  bystanders_phys 0.46ms  weather_phys 0.03ms  hud_draw 0.38ms  minimap_draw 0.65ms  city 0.30ms  streamer 1.11ms  walkers 0.55ms  doors 0.01ms  water 0.01ms  car_process 0.58ms  life 0.01ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.26ms  road_name 0.00ms  map 0.01ms
+PRIMS 1905k gpu=0.0ms cpu=4.2ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 10s fps= 49 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2827 pos=(2,8)
+TIMES process=22.3ms physics=6.8ms nav=0.0ms objects=12989
+PROF city 0.22ms  streamer 0.02ms  walkers 0.43ms  doors 0.00ms  water 0.00ms  car_process 0.33ms  life 0.01ms  bodies 0.01ms  police 0.00ms  hands 0.02ms  phone 0.00ms  bail 0.00ms  living 0.00ms  money 0.01ms  citizens 0.02ms  map 0.01ms  hud_draw 0.29ms  minimap_draw 0.53ms  car_physics 0.07ms  traffic_phys 1.66ms  threats_phys 0.00ms  potholes_phys 0.03ms  bystanders_phys 0.38ms  weather_phys 0.02ms  road_name 0.00ms
+PRIMS 1906k gpu=0.0ms cpu=3.5ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 15s fps= 44 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2860 pos=(2,8)
+TIMES process=25.9ms physics=9.3ms nav=0.0ms objects=12989
+PROF city 0.23ms  streamer 0.02ms  walkers 0.49ms  doors 0.01ms  water 0.01ms  car_process 0.37ms  life 0.01ms  bodies 0.01ms  police 0.00ms  hands 0.02ms  phone 0.00ms  bail 0.00ms  living 0.00ms  money 0.01ms  citizens 0.03ms  map 0.01ms  hud_draw 0.31ms  minimap_draw 0.58ms  car_physics 0.07ms  traffic_phys 1.87ms  threats_phys 0.00ms  potholes_phys 0.03ms  bystanders_phys 0.42ms  weather_phys 0.02ms  road_name 0.00ms
+PRIMS 1907k gpu=0.0ms cpu=3.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 20s fps= 47 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2889 pos=(2,8)
+TIMES process=23.4ms physics=6.3ms nav=0.0ms objects=12989
+PROF city 0.19ms  streamer 0.02ms  walkers 0.40ms  doors 0.00ms  water 0.00ms  car_process 0.31ms  life 0.01ms  bodies 0.01ms  police 0.00ms  hands 0.02ms  phone 0.00ms  bail 0.00ms  living 0.00ms  money 0.01ms  citizens 0.02ms  map 0.01ms  hud_draw 0.27ms  minimap_draw 0.50ms  car_physics 0.06ms  traffic_phys 1.50ms  threats_phys 0.00ms  potholes_phys 0.02ms  bystanders_phys 0.34ms  weather_phys 0.01ms  road_name 0.00ms
+PRIMS 1909k gpu=0.0ms cpu=3.6ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 25s fps= 18 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2820 pos=(2,5)
+TIMES process=43.1ms physics=18.3ms nav=0.0ms objects=12989
+PROF city 0.48ms  streamer 0.04ms  walkers 0.77ms  doors 0.01ms  water 0.02ms  car_process 1.17ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.03ms  hud_draw 0.53ms  minimap_draw 1.04ms  car_physics 0.23ms  traffic_phys 6.62ms  threats_phys 0.02ms  potholes_phys 0.11ms  bystanders_phys 1.62ms  weather_phys 0.07ms  road_name 0.01ms
+PRIMS 1891k gpu=0.0ms cpu=9.5ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 30s fps= 21 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2877 pos=(2,4)
+TIMES process=51.0ms physics=16.9ms nav=0.0ms objects=12989
+PROF city 0.54ms  streamer 0.05ms  walkers 0.87ms  doors 0.01ms  water 0.02ms  car_process 1.28ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.08ms  map 0.02ms  hud_draw 0.55ms  minimap_draw 1.18ms  car_physics 0.23ms  traffic_phys 6.64ms  threats_phys 0.02ms  potholes_phys 0.10ms  bystanders_phys 1.60ms  weather_phys 0.07ms  road_name 0.01ms
+PRIMS 1876k gpu=0.0ms cpu=7.1ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 35s fps= 27 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2918 pos=(2,4)
+TIMES process=36.9ms physics=10.1ms nav=0.0ms objects=12991
+PROF city 0.48ms  streamer 0.04ms  walkers 0.78ms  doors 0.01ms  water 0.01ms  car_process 1.17ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.50ms  minimap_draw 1.03ms  car_physics 0.18ms  traffic_phys 5.51ms  threats_phys 0.01ms  potholes_phys 0.08ms  bystanders_phys 1.23ms  weather_phys 0.05ms  road_name 0.01ms
+PRIMS 1866k gpu=0.0ms cpu=5.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 40s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2915 pos=(2,4)
+TIMES process=35.0ms physics=13.4ms nav=0.0ms objects=12991
+PROF city 0.44ms  streamer 0.04ms  walkers 0.74ms  doors 0.01ms  water 0.01ms  car_process 1.07ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.46ms  minimap_draw 0.92ms  car_physics 0.16ms  traffic_phys 5.33ms  threats_phys 0.01ms  potholes_phys 0.07ms  bystanders_phys 1.16ms  weather_phys 0.05ms  road_name 0.01ms
+PRIMS 1868k gpu=0.0ms cpu=7.2ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 45s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2916 pos=(2,4)
+TIMES process=36.4ms physics=13.2ms nav=0.0ms objects=12991
+PROF city 0.50ms  streamer 0.02ms  walkers 0.93ms  doors 0.01ms  water 0.02ms  car_process 1.28ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.52ms  minimap_draw 1.08ms  car_physics 0.19ms  traffic_phys 6.95ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.29ms  weather_phys 0.06ms  road_name 0.01ms
+PRIMS 1869k gpu=0.0ms cpu=5.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 50s fps= 27 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2867 pos=(2,4)
+TIMES process=36.8ms physics=9.1ms nav=0.0ms objects=12991
+PROF city 0.37ms  streamer 0.02ms  walkers 0.70ms  doors 0.01ms  water 0.01ms  car_process 0.88ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.40ms  minimap_draw 0.78ms  car_physics 0.14ms  traffic_phys 4.58ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.99ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1860k gpu=0.0ms cpu=7.6ms
+PROFSWEEP city_streamer.gd           ×1    process − -1.5 ms  physics −  3.6 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 55s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2879 pos=(2,4)
+TIMES process=39.2ms physics=13.0ms nav=0.0ms objects=12991
+PROF city 0.54ms  streamer 0.03ms  walkers 1.14ms  doors 0.01ms  water 0.02ms  car_process 1.35ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.56ms  minimap_draw 1.17ms  car_physics 0.23ms  traffic_phys 7.62ms  threats_phys 0.02ms  potholes_phys 0.11ms  bystanders_phys 1.58ms  weather_phys 0.07ms  road_name 0.01ms
+PRIMS 1862k gpu=0.0ms cpu=5.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 60s fps= 27 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2895 pos=(2,4)
+TIMES process=35.7ms physics=8.8ms nav=0.0ms objects=12991
+PROF city 0.37ms  streamer 0.03ms  walkers 0.44ms  doors 0.01ms  water 0.01ms  car_process 0.87ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.40ms  minimap_draw 0.77ms  car_physics 0.13ms  traffic_phys 4.56ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.89ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1866k gpu=0.0ms cpu=5.0ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 65s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2893 pos=(2,4)
+TIMES process=37.8ms physics=8.8ms nav=0.0ms objects=12991
+PROF city 0.35ms  streamer 0.03ms  walkers 0.37ms  doors 0.01ms  water 0.01ms  car_process 0.80ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  road_name 0.01ms  map 0.02ms  hud_draw 0.37ms  minimap_draw 0.71ms  car_physics 0.13ms  traffic_phys 4.31ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.90ms  weather_phys 0.04ms
+PRIMS 1866k gpu=0.0ms cpu=4.9ms
+PROFSWEEP city_walkers.gd            ×1    process −  1.4 ms  physics −  0.1 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 70s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2852 pos=(2,4)
+TIMES process=36.7ms physics=8.8ms nav=0.0ms objects=12991
+PROF city 0.33ms  streamer 0.03ms  walkers 0.38ms  doors 0.01ms  water 0.01ms  car_process 0.76ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.37ms  minimap_draw 0.70ms  car_physics 0.12ms  traffic_phys 4.39ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.89ms  weather_phys 0.03ms  road_name 0.01ms
+PRIMS 1862k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 75s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2877 pos=(2,4)
+TIMES process=37.6ms physics=8.5ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.71ms  doors 0.01ms  water 0.01ms  car_process 0.80ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.72ms  car_physics 0.13ms  traffic_phys 4.42ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.92ms  weather_phys 0.03ms  road_name 0.01ms
+PRIMS 1864k gpu=0.0ms cpu=4.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 80s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2897 pos=(2,4)
+TIMES process=33.3ms physics=17.0ms nav=0.0ms objects=12991
+PROF city 0.42ms  streamer 0.04ms  walkers 0.87ms  doors 0.01ms  water 0.01ms  car_process 1.00ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.46ms  minimap_draw 0.89ms  car_physics 0.16ms  traffic_phys 6.02ms  threats_phys 0.01ms  potholes_phys 0.08ms  bystanders_phys 1.24ms  weather_phys 0.05ms  road_name 0.01ms
+PRIMS 1864k gpu=0.0ms cpu=10.0ms
+PROFSWEEP city_activity.gd           ×1    process −  0.0 ms  physics − -0.1 ms  (fps 22)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 85s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2843 pos=(2,4)
+TIMES process=34.5ms physics=16.0ms nav=0.0ms objects=12991
+PROF city 0.54ms  streamer 0.05ms  walkers 1.10ms  doors 0.01ms  water 0.02ms  car_process 1.22ms  life 0.03ms  bodies 0.02ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.02ms  citizens 0.07ms  map 0.03ms  hud_draw 0.59ms  minimap_draw 1.19ms  car_physics 0.24ms  traffic_phys 8.12ms  threats_phys 0.03ms  potholes_phys 0.12ms  bystanders_phys 1.76ms  weather_phys 0.08ms  road_name 0.01ms
+PRIMS 1861k gpu=0.0ms cpu=9.4ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 90s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2843 pos=(2,4)
+TIMES process=33.2ms physics=17.5ms nav=0.0ms objects=12991
+PROF city 0.50ms  streamer 0.05ms  walkers 1.12ms  water 0.02ms  car_process 1.13ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.58ms  minimap_draw 1.15ms  car_physics 0.23ms  traffic_phys 7.77ms  threats_phys 0.02ms  potholes_phys 0.11ms  bystanders_phys 1.83ms  weather_phys 0.07ms  road_name 0.01ms  doors 0.01ms
+PRIMS 1861k gpu=0.0ms cpu=8.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t= 95s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2856 pos=(2,4)
+TIMES process=37.7ms physics=16.4ms nav=0.0ms objects=12991
+PROF city 0.53ms  streamer 0.05ms  walkers 1.11ms  water 0.02ms  car_process 1.16ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.08ms  map 0.03ms  hud_draw 0.57ms  minimap_draw 1.17ms  car_physics 0.23ms  traffic_phys 8.01ms  threats_phys 0.02ms  potholes_phys 0.11ms  bystanders_phys 1.78ms  weather_phys 0.07ms  road_name 0.01ms  doors 0.01ms
+PRIMS 1862k gpu=0.0ms cpu=9.9ms
+PROFSWEEP city_doors.gd              ×1    process −  2.8 ms  physics − -1.2 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=100s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1993MB draws=2853 pos=(2,4)
+TIMES process=33.2ms physics=15.7ms nav=0.0ms objects=12991
+PROF city 0.51ms  streamer 0.05ms  walkers 1.16ms  water 0.01ms  car_process 1.13ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.56ms  minimap_draw 1.13ms  car_physics 0.21ms  traffic_phys 7.43ms  threats_phys 0.02ms  potholes_phys 0.10ms  bystanders_phys 1.77ms  weather_phys 0.07ms  doors 0.01ms  road_name 0.01ms
+PRIMS 1862k gpu=0.0ms cpu=11.2ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=105s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2885 pos=(2,4)
+TIMES process=38.8ms physics=14.9ms nav=0.0ms objects=12989
+PROF city 0.51ms  streamer 0.05ms  walkers 1.10ms  doors 0.01ms  water 0.01ms  car_process 1.14ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.57ms  minimap_draw 1.16ms  car_physics 0.22ms  traffic_phys 7.43ms  threats_phys 0.02ms  potholes_phys 0.10ms  bystanders_phys 1.62ms  weather_phys 0.06ms  road_name 0.01ms
+PRIMS 1865k gpu=0.0ms cpu=10.0ms
+PROFSWEEP city_water.gd              ×1    process −  3.3 ms  physics − -1.5 ms  (fps 24)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=110s fps= 24 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2905 pos=(2,4)
+TIMES process=33.6ms physics=17.0ms nav=0.0ms objects=12989
+PROF city 0.59ms  streamer 0.05ms  walkers 1.03ms  doors 0.01ms  water 0.01ms  car_process 1.20ms  life 0.03ms  bodies 0.02ms  police 0.00ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.59ms  minimap_draw 1.19ms  car_physics 0.24ms  traffic_phys 8.15ms  threats_phys 0.02ms  potholes_phys 0.11ms  bystanders_phys 1.83ms  weather_phys 0.08ms  road_name 0.01ms
+PRIMS 1865k gpu=0.0ms cpu=11.6ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=115s fps= 27 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2880 pos=(2,4)
+TIMES process=35.2ms physics=12.9ms nav=0.0ms objects=12989
+PROF city 0.49ms  streamer 0.04ms  walkers 1.02ms  doors 0.01ms  water 0.02ms  car_process 0.67ms  life 0.03ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.53ms  minimap_draw 1.11ms  car_physics 0.10ms  traffic_phys 6.96ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.28ms  weather_phys 0.05ms  road_name 0.01ms
+PRIMS 1863k gpu=0.0ms cpu=5.6ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=120s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=356MB vmem=1988MB draws=2892 pos=(2,4)
+TIMES process=35.8ms physics=10.6ms nav=0.0ms objects=12989
+PROF city 0.40ms  streamer 0.03ms  walkers 0.74ms  doors 0.01ms  water 0.01ms  car_process 0.53ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.42ms  minimap_draw 0.84ms  car_physics 0.08ms  traffic_phys 5.61ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.99ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1864k gpu=0.0ms cpu=4.8ms
+PROFSWEEP jeep.gd                    ×1    process − -0.2 ms  physics −  2.2 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=125s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2904 pos=(2,4)
+TIMES process=36.6ms physics=9.2ms nav=0.0ms objects=12989
+PROF city 0.34ms  streamer 0.03ms  walkers 0.61ms  doors 0.01ms  water 0.01ms  car_process 0.45ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.01ms  hud_draw 0.37ms  minimap_draw 0.71ms  car_physics 0.07ms  traffic_phys 4.80ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.92ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1868k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=130s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2892 pos=(2,4)
+TIMES process=37.0ms physics=8.2ms nav=0.0ms objects=12989
+PROF city 0.29ms  streamer 0.02ms  walkers 0.55ms  doors 0.01ms  water 0.01ms  car_process 0.68ms  life 0.01ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  road_name 0.01ms  map 0.01ms  hud_draw 0.33ms  minimap_draw 0.62ms  car_physics 0.11ms  traffic_phys 1.88ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.81ms  weather_phys 0.03ms
+PRIMS 1864k gpu=0.0ms cpu=4.1ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=135s fps= 20 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2908 pos=(2,4)
+TIMES process=38.1ms physics=19.3ms nav=0.0ms objects=12989
+PROF city 0.39ms  streamer 0.04ms  walkers 0.67ms  doors 0.01ms  water 0.01ms  car_process 0.94ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.43ms  minimap_draw 0.86ms  car_physics 0.17ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.24ms  weather_phys 0.05ms  road_name 0.01ms  traffic_phys 2.96ms
+PRIMS 1867k gpu=0.0ms cpu=6.7ms
+PROFSWEEP city_traffic.gd            ×1    process − -1.8 ms  physics − -1.4 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=140s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2917 pos=(2,4)
+TIMES process=37.1ms physics=9.6ms nav=0.0ms objects=12989
+PROF city 0.37ms  streamer 0.03ms  walkers 0.60ms  doors 0.01ms  water 0.01ms  car_process 0.87ms  life 0.01ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.40ms  minimap_draw 0.78ms  car_physics 0.13ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.94ms  weather_phys 0.04ms  road_name 0.01ms  traffic_phys 3.13ms
+PRIMS 1869k gpu=0.0ms cpu=4.4ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=145s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2921 pos=(2,4)
+TIMES process=36.0ms physics=9.5ms nav=0.0ms objects=12987
+PROF city 0.35ms  streamer 0.03ms  walkers 0.54ms  doors 0.01ms  water 0.01ms  car_process 0.80ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.72ms  car_physics 0.13ms  traffic_phys 4.89ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.91ms  weather_phys 0.04ms  road_name 0.01ms  life 0.01ms
+PRIMS 1868k gpu=0.0ms cpu=4.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=150s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2887 pos=(2,4)
+TIMES process=35.3ms physics=9.6ms nav=0.0ms objects=12989
+PROF city 0.36ms  streamer 0.03ms  walkers 0.54ms  doors 0.01ms  water 0.01ms  car_process 0.85ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.39ms  minimap_draw 0.75ms  car_physics 0.13ms  traffic_phys 5.32ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.95ms  weather_phys 0.04ms  road_name 0.01ms  life 0.01ms
+PRIMS 1867k gpu=0.0ms cpu=7.1ms
+PROFSWEEP life.gd                    ×1    process −  1.1 ms  physics − -0.0 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=155s fps= 23 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2884 pos=(2,4)
+TIMES process=35.9ms physics=13.8ms nav=0.0ms objects=12989
+PROF city 0.51ms  streamer 0.04ms  walkers 0.90ms  doors 0.01ms  water 0.02ms  car_process 1.29ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.53ms  minimap_draw 1.09ms  car_physics 0.20ms  traffic_phys 8.43ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.35ms  weather_phys 0.06ms  road_name 0.01ms  life 0.02ms
+PRIMS 1870k gpu=0.0ms cpu=6.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=160s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2911 pos=(2,4)
+TIMES process=36.3ms physics=10.8ms nav=0.0ms objects=12989
+PROF city 0.42ms  streamer 0.04ms  walkers 0.76ms  doors 0.01ms  water 0.01ms  car_process 1.02ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.45ms  minimap_draw 0.90ms  car_physics 0.16ms  traffic_phys 6.75ms  threats_phys 0.01ms  potholes_phys 0.07ms  bystanders_phys 1.09ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1872k gpu=0.0ms cpu=4.9ms
+PROFSWEEP body.gd                    ×1    process − -0.7 ms  physics −  0.2 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=165s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2913 pos=(2,4)
+TIMES process=35.9ms physics=9.7ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.60ms  doors 0.01ms  water 0.01ms  car_process 0.81ms  life 0.02ms  bodies 0.00ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.73ms  car_physics 0.13ms  traffic_phys 5.28ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.89ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1871k gpu=0.0ms cpu=5.0ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=170s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2889 pos=(2,4)
+TIMES process=35.6ms physics=9.6ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.55ms  doors 0.01ms  water 0.01ms  car_process 0.83ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.74ms  car_physics 0.13ms  traffic_phys 5.34ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.95ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1868k gpu=0.0ms cpu=5.0ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=175s fps= 24 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2888 pos=(2,4)
+TIMES process=35.9ms physics=13.9ms nav=0.0ms objects=12989
+PROF city 0.51ms  streamer 0.04ms  walkers 0.87ms  doors 0.01ms  water 0.02ms  car_process 1.30ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.53ms  minimap_draw 1.09ms  car_physics 0.20ms  traffic_phys 8.43ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.38ms  weather_phys 0.06ms  road_name 0.01ms
+PRIMS 1868k gpu=0.0ms cpu=5.7ms
+PROFSWEEP city_police.gd             ×1    process −  1.1 ms  physics − -0.1 ms  (fps 27)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=180s fps= 27 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2875 pos=(2,4)
+TIMES process=34.6ms physics=9.7ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.56ms  doors 0.01ms  water 0.01ms  car_process 0.82ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.39ms  minimap_draw 0.76ms  car_physics 0.13ms  traffic_phys 5.41ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.94ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1866k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=185s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2888 pos=(2,4)
+TIMES process=36.9ms physics=9.5ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.57ms  doors 0.01ms  water 0.01ms  car_process 0.83ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  road_name 0.01ms  map 0.02ms  hud_draw 0.20ms  minimap_draw 0.81ms  car_physics 0.13ms  traffic_phys 5.26ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.88ms  weather_phys 0.04ms
+PRIMS 1867k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=190s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1988MB draws=2886 pos=(2,4)
+TIMES process=34.6ms physics=9.6ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.56ms  doors 0.01ms  water 0.01ms  car_process 0.81ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  minimap_draw 0.82ms  car_physics 0.13ms  traffic_phys 5.21ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.92ms  weather_phys 0.04ms  road_name 0.01ms  hud_draw 0.18ms
+PRIMS 1866k gpu=0.0ms cpu=4.4ms
+PROFSWEEP drive_hud.gd               ×1    process −  0.6 ms  physics − -0.0 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=195s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2885 pos=(2,4)
+TIMES process=37.4ms physics=9.6ms nav=0.0ms objects=12989
+PROF city 0.34ms  streamer 0.03ms  walkers 0.55ms  doors 0.01ms  water 0.01ms  car_process 0.80ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  minimap_draw 0.79ms  car_physics 0.13ms  traffic_phys 5.16ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.93ms  weather_phys 0.04ms  road_name 0.01ms  hud_draw 0.25ms
+PRIMS 1865k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=200s fps= 27 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2881 pos=(2,4)
+TIMES process=34.9ms physics=9.5ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.61ms  doors 0.01ms  water 0.01ms  car_process 0.83ms  life 0.02ms  bodies 0.01ms  police 0.00ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  road_name 0.01ms  map 0.02ms  hud_draw 0.39ms  minimap_draw 0.74ms  car_physics 0.13ms  traffic_phys 5.15ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.89ms  weather_phys 0.04ms  hands 0.01ms
+PRIMS 1864k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=205s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2926 pos=(2,4)
+TIMES process=36.9ms physics=11.2ms nav=0.0ms objects=12989
+PROF city 0.38ms  streamer 0.03ms  walkers 0.75ms  doors 0.01ms  water 0.01ms  car_process 0.90ms  life 0.02ms  bodies 0.01ms  police 0.00ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.42ms  minimap_draw 0.81ms  car_physics 0.14ms  traffic_phys 5.83ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.99ms  weather_phys 0.04ms  road_name 0.01ms  hands 0.01ms
+PRIMS 1867k gpu=0.0ms cpu=5.6ms
+PROFSWEEP hands.gd                   ×1    process − -0.3 ms  physics −  0.0 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=210s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2862 pos=(2,4)
+TIMES process=35.5ms physics=9.7ms nav=0.0ms objects=12989
+PROF city 0.36ms  streamer 0.03ms  walkers 0.69ms  doors 0.01ms  water 0.01ms  car_process 0.85ms  life 0.02ms  bodies 0.01ms  police 0.00ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.39ms  minimap_draw 0.76ms  car_physics 0.13ms  traffic_phys 5.40ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.96ms  weather_phys 0.04ms  road_name 0.01ms  hands 0.03ms
+PRIMS 1863k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=215s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2873 pos=(2,4)
+TIMES process=36.6ms physics=11.3ms nav=0.0ms objects=12989
+PROF city 0.38ms  streamer 0.03ms  walkers 0.72ms  doors 0.01ms  water 0.01ms  car_process 0.92ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.42ms  minimap_draw 0.82ms  car_physics 0.14ms  traffic_phys 5.90ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 1.03ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1863k gpu=0.0ms cpu=5.6ms
+PROFSWEEP store.gd                   ×1    process −  1.7 ms  physics − -1.0 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=220s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2845 pos=(2,4)
+TIMES process=33.4ms physics=11.2ms nav=0.0ms objects=12989
+PROF city 0.41ms  streamer 0.03ms  walkers 0.88ms  doors 0.01ms  water 0.01ms  car_process 0.98ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.44ms  minimap_draw 0.88ms  car_physics 0.15ms  traffic_phys 6.38ms  threats_phys 0.01ms  potholes_phys 0.07ms  bystanders_phys 1.02ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1863k gpu=0.0ms cpu=5.6ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=225s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2872 pos=(2,4)
+TIMES process=35.7ms physics=11.2ms nav=0.0ms objects=12989
+PROF city 0.39ms  streamer 0.03ms  walkers 0.76ms  doors 0.01ms  water 0.01ms  car_process 0.97ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.43ms  minimap_draw 0.84ms  car_physics 0.15ms  traffic_phys 6.18ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 1.05ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1868k gpu=0.0ms cpu=5.7ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=230s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2901 pos=(2,4)
+TIMES process=36.1ms physics=9.7ms nav=0.0ms objects=12989
+PROF city 0.37ms  streamer 0.03ms  walkers 0.63ms  doors 0.01ms  water 0.01ms  car_process 0.84ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.39ms  minimap_draw 0.75ms  car_physics 0.13ms  traffic_phys 5.41ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.95ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1903k gpu=0.0ms cpu=4.9ms
+PROFSWEEP bag.gd                     ×1    process −  1.4 ms  physics −  0.2 ms  (fps 24)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=235s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2866 pos=(2,4)
+TIMES process=34.9ms physics=13.7ms nav=0.0ms objects=12989
+PROF city 0.49ms  streamer 0.04ms  walkers 0.82ms  doors 0.01ms  water 0.02ms  car_process 1.26ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.51ms  minimap_draw 1.04ms  car_physics 0.19ms  traffic_phys 8.20ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.31ms  weather_phys 0.06ms  road_name 0.01ms
+PRIMS 1900k gpu=0.0ms cpu=5.7ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=240s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2883 pos=(2,4)
+TIMES process=35.6ms physics=9.4ms nav=0.0ms objects=12989
+PROF city 0.34ms  streamer 0.03ms  walkers 0.57ms  doors 0.01ms  water 0.01ms  car_process 0.79ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.72ms  car_physics 0.13ms  traffic_phys 5.07ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.87ms  weather_phys 0.03ms  road_name 0.01ms
+PRIMS 1908k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=245s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2866 pos=(2,4)
+TIMES process=37.9ms physics=11.0ms nav=0.0ms objects=12989
+PROF city 0.38ms  streamer 0.03ms  walkers 0.73ms  doors 0.01ms  water 0.01ms  car_process 0.91ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.41ms  minimap_draw 0.79ms  car_physics 0.14ms  traffic_phys 5.85ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 1.03ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1878k gpu=0.0ms cpu=4.9ms
+PROFSWEEP phone.gd                   ×1    process − -2.0 ms  physics −  0.0 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=250s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2866 pos=(2,4)
+TIMES process=37.4ms physics=9.6ms nav=0.0ms objects=12989
+PROF city 0.36ms  streamer 0.03ms  walkers 0.69ms  doors 0.01ms  water 0.01ms  car_process 0.84ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  road_name 0.01ms  map 0.02ms  hud_draw 0.43ms  minimap_draw 0.73ms  car_physics 0.13ms  traffic_phys 5.27ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.96ms  weather_phys 0.04ms  phone 0.00ms
+PRIMS 1878k gpu=0.0ms cpu=4.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=255s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2862 pos=(2,4)
+TIMES process=35.5ms physics=9.5ms nav=0.0ms objects=12989
+PROF city 0.35ms  streamer 0.03ms  walkers 0.71ms  doors 0.01ms  water 0.01ms  car_process 0.83ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.73ms  car_physics 0.13ms  traffic_phys 5.27ms  potholes_phys 0.06ms  bystanders_phys 0.94ms  weather_phys 0.04ms  road_name 0.01ms  threats_phys 0.00ms
+PRIMS 1870k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=260s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2901 pos=(2,4)
+TIMES process=39.0ms physics=9.7ms nav=0.0ms objects=12989
+PROF city 0.36ms  streamer 0.03ms  walkers 0.75ms  doors 0.01ms  water 0.01ms  car_process 0.84ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.73ms  car_physics 0.13ms  traffic_phys 5.28ms  potholes_phys 0.06ms  bystanders_phys 0.91ms  weather_phys 0.04ms  road_name 0.01ms  threats_phys 0.00ms
+PRIMS 1872k gpu=0.0ms cpu=4.9ms
+PROFSWEEP city_threats.gd            ×1    process − -0.6 ms  physics − -0.1 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=265s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2917 pos=(2,4)
+TIMES process=35.9ms physics=9.5ms nav=0.0ms objects=12989
+PROF city 0.36ms  streamer 0.03ms  walkers 0.66ms  doors 0.01ms  water 0.01ms  car_process 0.84ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.73ms  car_physics 0.13ms  traffic_phys 5.34ms  potholes_phys 0.06ms  bystanders_phys 0.96ms  weather_phys 0.04ms  road_name 0.01ms  threats_phys 0.01ms
+PRIMS 1872k gpu=0.0ms cpu=4.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=270s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2900 pos=(2,4)
+TIMES process=36.1ms physics=9.3ms nav=0.0ms objects=12989
+PROF city 0.34ms  streamer 0.03ms  walkers 0.66ms  doors 0.01ms  water 0.01ms  car_process 0.79ms  life 0.02ms  bodies 0.01ms  police 0.00ms  hands 0.03ms  phone 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  road_name 0.01ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.72ms  car_physics 0.13ms  traffic_phys 5.12ms  threats_phys 0.01ms  potholes_phys 0.05ms  bystanders_phys 0.92ms  weather_phys 0.04ms  bail 0.00ms
+PRIMS 1870k gpu=0.0ms cpu=4.8ms
+POLICE CHECK at (22.0, 431.0, 138.0) heading (0.140631, 0.0, 0.990062)
+POLICE grounded at y=430.78 (under the policeman), barricades [430.767791748047, 430.7861328125, 430.214782714844, 430.196502685547]
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=275s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2900 pos=(2,4)
+TIMES process=35.8ms physics=9.3ms nav=0.0ms objects=12996
+PROF city 0.36ms  streamer 0.03ms  walkers 0.63ms  doors 0.01ms  water 0.01ms  car_process 0.84ms  life 0.02ms  bodies 0.01ms  police 0.03ms  hands 0.03ms  phone 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.73ms  car_physics 0.13ms  traffic_phys 5.26ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.96ms  weather_phys 0.04ms  bail 0.00ms  road_name 0.01ms
+PRIMS 1872k gpu=0.0ms cpu=4.8ms
+PROFSWEEP bail.gd                    ×1    process −  1.3 ms  physics − -0.0 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=280s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2899 pos=(2,4)
+TIMES process=35.7ms physics=9.4ms nav=0.0ms objects=12996
+PROF city 0.35ms  streamer 0.03ms  walkers 0.66ms  doors 0.01ms  water 0.01ms  car_process 0.84ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.38ms  minimap_draw 0.73ms  car_physics 0.13ms  traffic_phys 5.27ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.95ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1873k gpu=0.0ms cpu=4.9ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=285s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2901 pos=(2,4)
+TIMES process=35.2ms physics=12.1ms nav=0.0ms objects=12996
+PROF city 0.37ms  streamer 0.03ms  walkers 0.69ms  doors 0.01ms  water 0.01ms  car_process 0.86ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.04ms  map 0.02ms  hud_draw 0.40ms  minimap_draw 0.77ms  car_physics 0.14ms  traffic_phys 5.54ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 0.94ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1873k gpu=0.0ms cpu=5.7ms
+PROFSWEEP tasks.gd                   ×2    process − -3.5 ms  physics −  0.1 ms  (fps 24)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=290s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2899 pos=(2,4)
+TIMES process=36.1ms physics=11.2ms nav=0.0ms objects=12996
+PROF city 0.44ms  streamer 0.04ms  walkers 0.82ms  doors 0.01ms  water 0.01ms  car_process 1.08ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.46ms  minimap_draw 0.92ms  car_physics 0.17ms  traffic_phys 7.05ms  threats_phys 0.01ms  potholes_phys 0.07ms  bystanders_phys 1.15ms  weather_phys 0.05ms  road_name 0.01ms
+PRIMS 1872k gpu=0.0ms cpu=5.7ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=295s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2899 pos=(2,4)
+TIMES process=32.5ms physics=14.0ms nav=0.0ms objects=12996
+PROF city 0.52ms  streamer 0.04ms  walkers 0.88ms  doors 0.01ms  water 0.02ms  car_process 1.28ms  life 0.03ms  bodies 0.01ms  police 0.01ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.54ms  minimap_draw 1.11ms  car_physics 0.21ms  traffic_phys 9.00ms  threats_phys 0.02ms  potholes_phys 0.05ms  bystanders_phys 1.48ms  weather_phys 0.06ms  road_name 0.01ms
+PRIMS 1872k gpu=0.0ms cpu=5.6ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=300s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2911 pos=(2,4)
+TIMES process=38.5ms physics=9.6ms nav=0.0ms objects=12996
+PROF city 0.38ms  streamer 0.03ms  walkers 0.63ms  doors 0.01ms  water 0.01ms  car_process 0.85ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.40ms  minimap_draw 0.78ms  car_physics 0.14ms  traffic_phys 5.83ms  threats_phys 0.01ms  potholes_phys 0.03ms  bystanders_phys 0.98ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1876k gpu=0.0ms cpu=5.1ms
+PROFSWEEP city_potholes.gd           ×1    process −  0.9 ms  physics − -1.4 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=305s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2913 pos=(2,4)
+TIMES process=35.4ms physics=11.1ms nav=0.0ms objects=12996
+PROF city 0.40ms  streamer 0.03ms  walkers 0.72ms  doors 0.01ms  water 0.01ms  car_process 0.98ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.43ms  minimap_draw 0.86ms  car_physics 0.15ms  traffic_phys 6.44ms  threats_phys 0.01ms  potholes_phys 0.04ms  bystanders_phys 0.97ms  weather_phys 0.04ms  road_name 0.01ms
+PRIMS 1876k gpu=0.0ms cpu=5.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=310s fps= 23 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2926 pos=(2,4)
+TIMES process=36.1ms physics=16.5ms nav=0.0ms objects=12996
+PROF city 0.43ms  streamer 0.04ms  walkers 0.77ms  doors 0.01ms  water 0.01ms  car_process 1.00ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.47ms  minimap_draw 0.91ms  car_physics 0.17ms  traffic_phys 6.84ms  threats_phys 0.02ms  potholes_phys 0.08ms  weather_phys 0.05ms  road_name 0.01ms  bystanders_phys 0.65ms
+PRIMS 1875k gpu=0.0ms cpu=7.0ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=315s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2934 pos=(2,4)
+TIMES process=34.9ms physics=11.1ms nav=0.0ms objects=12996
+PROF city 0.48ms  streamer 0.04ms  walkers 0.96ms  doors 0.01ms  water 0.01ms  car_process 1.21ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.50ms  minimap_draw 1.03ms  car_physics 0.18ms  traffic_phys 7.79ms  threats_phys 0.01ms  potholes_phys 0.08ms  weather_phys 0.05ms  road_name 0.01ms  bystanders_phys 0.54ms
+PRIMS 1876k gpu=0.0ms cpu=5.8ms
+PROFSWEEP city_bystanders.gd         ×1    process −  2.1 ms  physics − -0.0 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=320s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2916 pos=(2,4)
+TIMES process=37.8ms physics=9.2ms nav=0.0ms objects=12996
+PROF city 0.37ms  streamer 0.03ms  walkers 0.72ms  doors 0.01ms  water 0.01ms  car_process 0.85ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.00ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.40ms  minimap_draw 0.77ms  car_physics 0.14ms  traffic_phys 5.54ms  threats_phys 0.01ms  potholes_phys 0.06ms  weather_phys 0.04ms  road_name 0.01ms  bystanders_phys 0.70ms
+PRIMS 1873k gpu=0.0ms cpu=5.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=325s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2960 pos=(2,4)
+TIMES process=39.1ms physics=10.9ms nav=0.0ms objects=12996
+PROF city 0.41ms  streamer 0.03ms  walkers 0.83ms  doors 0.01ms  water 0.01ms  car_process 0.99ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.44ms  minimap_draw 0.88ms  car_physics 0.15ms  traffic_phys 6.51ms  threats_phys 0.01ms  potholes_phys 0.07ms  bystanders_phys 1.11ms  weather_phys 0.04ms  road_name 0.01ms  living 0.00ms
+PRIMS 1873k gpu=0.0ms cpu=5.6ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=330s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2912 pos=(2,4)
+TIMES process=35.8ms physics=9.3ms nav=0.0ms objects=12996
+PROF city 0.38ms  streamer 0.03ms  walkers 0.76ms  doors 0.01ms  water 0.01ms  car_process 0.91ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.42ms  minimap_draw 0.81ms  car_physics 0.15ms  traffic_phys 6.00ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 1.04ms  weather_phys 0.04ms  road_name 0.01ms  living 0.00ms
+PRIMS 1871k gpu=0.0ms cpu=5.7ms
+PROFSWEEP city_living.gd             ×1    process − -0.7 ms  physics −  0.1 ms  (fps 25)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=335s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2893 pos=(2,4)
+TIMES process=35.3ms physics=16.1ms nav=0.0ms objects=12996
+PROF city 0.46ms  streamer 0.04ms  walkers 1.00ms  doors 0.01ms  water 0.02ms  car_process 1.11ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  money 0.01ms  citizens 0.06ms  road_name 0.01ms  map 0.02ms  hud_draw 0.49ms  minimap_draw 0.98ms  car_physics 0.19ms  traffic_phys 7.36ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.28ms  weather_phys 0.03ms  living 0.01ms
+PRIMS 1877k gpu=0.0ms cpu=7.0ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=340s fps= 26 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2882 pos=(2,4)
+TIMES process=37.0ms physics=10.8ms nav=0.0ms objects=12996
+PROF city 0.45ms  streamer 0.04ms  walkers 0.90ms  doors 0.01ms  water 0.01ms  car_process 1.11ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.47ms  minimap_draw 0.96ms  car_physics 0.17ms  traffic_phys 7.23ms  threats_phys 0.01ms  potholes_phys 0.07ms  bystanders_phys 1.16ms  weather_phys 0.03ms  road_name 0.01ms
+PRIMS 1873k gpu=0.0ms cpu=5.0ms
+PROFSWEEP city_weather.gd            ×1    process −  1.1 ms  physics −  2.7 ms  (fps 26)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=345s fps= 25 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2868 pos=(2,4)
+TIMES process=33.8ms physics=13.0ms nav=0.0ms objects=12996
+PROF city 0.41ms  streamer 0.03ms  walkers 0.85ms  doors 0.01ms  water 0.01ms  car_process 0.99ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.05ms  map 0.02ms  hud_draw 0.43ms  minimap_draw 0.86ms  car_physics 0.15ms  traffic_phys 6.22ms  threats_phys 0.01ms  potholes_phys 0.06ms  bystanders_phys 1.06ms  weather_phys 0.02ms  road_name 0.01ms
+PRIMS 1895k gpu=0.0ms cpu=6.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=350s fps=  2 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2865 pos=(2,4)
+TIMES process=1932.0ms physics=125.1ms nav=0.4ms objects=12996
+PROF city 0.77ms  streamer 0.04ms  walkers 1.24ms  doors 0.01ms  water 0.02ms  car_process 1.92ms  life 0.04ms  bodies 0.02ms  police 0.01ms  hands 0.04ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.09ms  map 0.03ms  hud_draw 0.90ms  minimap_draw 1.50ms  car_physics 0.41ms  traffic_phys 14.72ms  threats_phys 0.04ms  potholes_phys 0.20ms  bystanders_phys 4.23ms  weather_phys 0.12ms  road_name 0.01ms
+PRIMS 1915k gpu=0.0ms cpu=1854.5ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=355s fps= 20 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2854 pos=(2,4)
+TIMES process=50.5ms physics=16.4ms nav=0.0ms objects=12996
+PROF city 1.04ms  streamer 0.06ms  walkers 1.18ms  doors 0.01ms  water 0.03ms  car_process 2.09ms  life 0.03ms  bodies 0.02ms  police 0.01ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  citizens 0.10ms  map 0.04ms  hud_draw 0.63ms  minimap_draw 1.47ms  car_physics 0.48ms  traffic_phys 16.27ms  threats_phys 0.04ms  potholes_phys 0.20ms  bystanders_phys 5.03ms  weather_phys 0.13ms  road_name 0.02ms  money 0.01ms
+PRIMS 1862k gpu=0.0ms cpu=11.4ms
+PROFSWEEP money.gd                   ×1    process − -4.3 ms  physics −  2.1 ms  (fps 7)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=360s fps=  7 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2852 pos=(2,4)
+TIMES process=121.2ms physics=49.6ms nav=0.0ms objects=12996
+PROF city 1.22ms  streamer 0.07ms  walkers 3.58ms  doors 0.02ms  water 0.11ms  car_process 4.65ms  life 0.07ms  bodies 0.03ms  police 0.02ms  hands 0.10ms  phone 0.01ms  bail 0.00ms  living 0.02ms  citizens 0.19ms  map 0.06ms  hud_draw 0.71ms  minimap_draw 1.73ms  car_physics 4.01ms  traffic_phys 33.71ms  threats_phys 0.10ms  potholes_phys 0.60ms  bystanders_phys 6.83ms  weather_phys 0.37ms  road_name 0.04ms  money 0.01ms
+PRIMS 1883k gpu=0.0ms cpu=10.2ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=365s fps= 13 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2849 pos=(2,4)
+TIMES process=72.3ms physics=22.7ms nav=0.0ms objects=12996
+PROF city 0.80ms  streamer 0.07ms  walkers 1.19ms  doors 0.01ms  water 0.04ms  car_process 2.55ms  life 0.03ms  bodies 0.02ms  police 0.01ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.02ms  citizens 0.13ms  road_name 0.03ms  map 0.04ms  hud_draw 0.65ms  minimap_draw 1.36ms  car_physics 0.47ms  traffic_phys 19.01ms  threats_phys 0.05ms  potholes_phys 0.24ms  bystanders_phys 9.49ms  weather_phys 0.16ms
+PRIMS 1861k gpu=0.0ms cpu=7.6ms
+PROFSWEEP garage.gd                  ×1    process − 12.8 ms  physics −106.8 ms  (fps 13)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=370s fps= 13 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2847 pos=(2,4)
+TIMES process=94.2ms physics=8.0ms nav=0.0ms objects=12996
+PROF city 0.52ms  streamer 0.03ms  walkers 0.84ms  doors 0.01ms  water 0.02ms  car_process 1.70ms  life 0.02ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.07ms  map 0.02ms  hud_draw 0.41ms  minimap_draw 0.79ms  car_physics 0.27ms  traffic_phys 11.02ms  threats_phys 0.02ms  potholes_phys 0.12ms  bystanders_phys 1.90ms  weather_phys 0.08ms  road_name 0.01ms
+PRIMS 1861k gpu=0.0ms cpu=4.0ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=375s fps= 11 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2864 pos=(2,4)
+TIMES process=93.7ms physics=7.1ms nav=0.0ms objects=12996
+PROF city 0.39ms  streamer 0.02ms  walkers 0.63ms  doors 0.01ms  water 0.02ms  car_process 1.28ms  life 0.01ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.06ms  map 0.02ms  hud_draw 0.32ms  minimap_draw 0.58ms  car_physics 0.21ms  traffic_phys 8.18ms  threats_phys 0.02ms  potholes_phys 0.08ms  bystanders_phys 1.52ms  weather_phys 0.06ms  road_name 0.01ms
+PRIMS 1864k gpu=0.0ms cpu=3.7ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=380s fps=  7 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2937 pos=(2,4)
+TIMES process=186.8ms physics=20.1ms nav=0.0ms objects=12996
+PROF city 0.66ms  streamer 0.05ms  walkers 0.99ms  doors 0.01ms  water 0.03ms  car_process 2.48ms  life 0.04ms  bodies 0.01ms  police 0.01ms  hands 0.03ms  phone 0.00ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.10ms  map 0.03ms  hud_draw 0.46ms  minimap_draw 0.93ms  car_physics 0.44ms  traffic_phys 17.32ms  threats_phys 0.04ms  potholes_phys 0.21ms  bystanders_phys 2.98ms  weather_phys 0.13ms  road_name 0.02ms
+PRIMS 1887k gpu=0.0ms cpu=11.2ms
+PROFSWEEP fuel_bunks.gd              ×1    process −-26.3 ms  physics − -0.2 ms  (fps 7)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=385s fps=  2 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2911 pos=(2,4)
+TIMES process=95.8ms physics=113.7ms nav=0.0ms objects=12996
+PROF city 2.93ms  streamer 0.08ms  walkers 3.06ms  doors 0.02ms  water 0.07ms  car_process 7.07ms  life 0.05ms  bodies 0.05ms  police 0.03ms  hands 0.05ms  phone 0.01ms  bail 0.00ms  living 0.02ms  money 0.06ms  citizens 0.17ms  map 0.08ms  hud_draw 5.17ms  minimap_draw 4.25ms  car_physics 4.24ms  traffic_phys 109.09ms  threats_phys 0.80ms  potholes_phys 1.10ms  bystanders_phys 26.09ms  weather_phys 0.30ms  road_name 0.06ms
+PRIMS 1867k gpu=0.0ms cpu=13.2ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=390s fps=  8 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2879 pos=(2,4)
+TIMES process=136.8ms physics=22.1ms nav=0.0ms objects=12996
+PROF city 1.67ms  streamer 0.09ms  walkers 4.37ms  doors 0.02ms  water 0.04ms  car_process 5.68ms  life 0.05ms  bodies 0.03ms  police 0.02ms  hands 0.05ms  phone 0.01ms  bail 0.00ms  living 0.03ms  money 0.02ms  map 0.05ms  hud_draw 1.27ms  minimap_draw 2.33ms  car_physics 1.04ms  traffic_phys 36.57ms  threats_phys 0.38ms  potholes_phys 0.38ms  bystanders_phys 10.10ms  weather_phys 0.26ms  citizens 0.11ms  road_name 0.04ms
+PRIMS 1883k gpu=0.0ms cpu=10.5ms
+PROFSWEEP citizens.gd                ×1    process − -2.8 ms  physics −-92.6 ms  (fps 8)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=395s fps= 10 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2882 pos=(2,4)
+TIMES process=137.6ms physics=65.4ms nav=0.0ms objects=12996
+PROF city 0.90ms  streamer 0.04ms  walkers 1.24ms  doors 0.01ms  water 0.03ms  car_process 3.27ms  life 0.03ms  bodies 0.02ms  police 0.01ms  hands 0.04ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.01ms  citizens 0.08ms  map 0.03ms  hud_draw 0.56ms  minimap_draw 1.07ms  car_physics 0.53ms  traffic_phys 24.56ms  threats_phys 0.06ms  potholes_phys 0.28ms  bystanders_phys 6.37ms  weather_phys 0.16ms  road_name 0.02ms
+PRIMS 1886k gpu=0.0ms cpu=16.0ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=400s fps=  6 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2883 pos=(2,4)
+TIMES process=243.7ms physics=65.7ms nav=0.0ms objects=12996
+PROF city 1.27ms  streamer 0.07ms  walkers 1.90ms  doors 0.03ms  water 0.06ms  car_process 2.78ms  life 0.05ms  bodies 0.03ms  police 0.02ms  hands 0.05ms  phone 0.01ms  bail 0.01ms  living 0.03ms  money 0.02ms  citizens 0.16ms  road_name 0.05ms  map 0.07ms  hud_draw 0.87ms  minimap_draw 1.83ms  car_physics 1.15ms  traffic_phys 32.09ms  threats_phys 0.11ms  potholes_phys 0.39ms  bystanders_phys 6.17ms  weather_phys 1.71ms
+PRIMS 1890k gpu=0.0ms cpu=51.4ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=405s fps= 12 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2882 pos=(2,4)
+TIMES process=81.1ms physics=25.5ms nav=0.0ms objects=12996
+PROF city 0.99ms  streamer 0.11ms  walkers 2.14ms  doors 0.03ms  water 0.04ms  car_process 3.16ms  life 0.05ms  bodies 0.03ms  police 0.02ms  hands 0.05ms  phone 0.01ms  bail 0.00ms  living 0.02ms  money 0.02ms  citizens 0.17ms  map 0.05ms  hud_draw 1.09ms  minimap_draw 1.83ms  car_physics 0.73ms  traffic_phys 24.81ms  threats_phys 0.10ms  potholes_phys 0.38ms  bystanders_phys 5.07ms  weather_phys 0.29ms  road_name 0.03ms
+PRIMS 1869k gpu=0.0ms cpu=14.0ms
+PROFSWEEP gang.gd                    ×1    process −-21.6 ms  physics − 11.7 ms  (fps 11)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=410s fps=  7 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2898 pos=(2,4)
+TIMES process=149.5ms physics=20.2ms nav=0.0ms objects=12996
+PROF city 0.98ms  streamer 0.06ms  walkers 1.65ms  doors 0.02ms  water 0.04ms  car_process 3.40ms  life 0.04ms  bodies 0.02ms  police 0.02ms  hands 0.05ms  phone 0.01ms  bail 0.00ms  living 0.02ms  money 0.02ms  citizens 0.14ms  map 0.05ms  hud_draw 0.76ms  minimap_draw 1.51ms  car_physics 0.62ms  traffic_phys 24.88ms  threats_phys 0.08ms  potholes_phys 0.32ms  bystanders_phys 5.12ms  weather_phys 0.19ms  road_name 0.03ms
+PRIMS 1892k gpu=0.0ms cpu=10.7ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=415s fps= 12 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2899 pos=(2,4)
+TIMES process=93.9ms physics=20.0ms nav=0.0ms objects=12996
+PROF city 0.90ms  streamer 0.06ms  walkers 1.70ms  doors 0.02ms  water 0.05ms  car_process 3.03ms  life 0.04ms  bodies 0.02ms  police 0.01ms  hands 0.05ms  phone 0.01ms  bail 0.00ms  living 0.01ms  money 0.02ms  citizens 0.14ms  map 0.06ms  hud_draw 0.67ms  minimap_draw 1.42ms  car_physics 0.59ms  traffic_phys 23.92ms  threats_phys 0.07ms  potholes_phys 0.33ms  bystanders_phys 4.62ms  weather_phys 0.19ms  road_name 0.03ms
+PRIMS 1904k gpu=0.0ms cpu=11.0ms
+PROFSWEEP hospital.gd                ×1    process − 13.3 ms  physics −  2.7 ms  (fps 11)
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=420s fps= 10 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2898 pos=(2,4)
+TIMES process=117.2ms physics=15.5ms nav=0.0ms objects=12996
+PROF city 0.89ms  streamer 0.07ms  walkers 1.43ms  doors 0.01ms  water 0.04ms  car_process 2.98ms  life 0.04ms  bodies 0.02ms  police 0.01ms  hands 0.05ms  phone 0.01ms  bail 0.00ms  living 0.02ms  money 0.02ms  citizens 0.13ms  map 0.04ms  hud_draw 0.68ms  minimap_draw 1.47ms  car_physics 0.54ms  traffic_phys 23.61ms  threats_phys 0.06ms  potholes_phys 0.30ms  bystanders_phys 3.94ms  weather_phys 0.17ms  road_name 0.02ms
+PRIMS 1905k gpu=0.0ms cpu=7.8ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=425s fps=  8 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2897 pos=(2,4)
+TIMES process=90.6ms physics=39.1ms nav=0.0ms objects=12996
+PROF city 1.47ms  streamer 0.09ms  walkers 2.44ms  doors 0.02ms  water 0.06ms  car_process 4.74ms  life 0.08ms  bodies 0.06ms  police 0.03ms  hands 0.06ms  phone 0.15ms  bail 0.01ms  living 0.02ms  money 0.02ms  citizens 0.20ms  map 0.21ms  hud_draw 0.94ms  minimap_draw 1.29ms  car_physics 0.98ms  traffic_phys 45.99ms  threats_phys 0.15ms  potholes_phys 0.66ms  bystanders_phys 9.06ms  weather_phys 0.36ms  road_name 0.17ms
+PRIMS 1924k gpu=0.0ms cpu=14.2ms
+TILES instanced 25, 7.0 ms each on average, worst 24.1 ms
+CITY t=430s fps=  6 tiles= 25 built=  25 unloaded=   0 blds=3611 designed=3594 mem=357MB vmem=1993MB draws=2884 pos=(2,4)
+TIMES process=136.7ms physics=22.8ms nav=0.0ms objects=12996
+PROF city 0.94ms  streamer 0.07ms  walkers 2.67ms  doors 0.02ms  water 0.07ms  car_process 2.73ms  life 0.06ms  bodies 0.03ms  police 0.02ms  hands 0.05ms  phone 0.02ms  bail 0.01ms  living 0.02ms  money 0.02ms  citizens 0.23ms  map 0.03ms  hud_draw 1.16ms  minimap_draw 0.67ms  car_physics 0.72ms  traffic_phys 28.88ms  threats_phys 0.17ms  potholes_phys 0.42ms  bystanders_phys 5.88ms  weather_phys 0.21ms  road_name 0.01ms
+PRIMS 1870k gpu=0.0ms cpu=16.5ms
+PROFSWEEP city_map.gd                ×1    process − 17.1 ms  physics −  6.4 ms  (fps 15)
+PROFSWEEP ---- largest first ----
+PROFSWEEP garage.gd                  ×1    process  12.8 ms  physics 106.8 ms
+PROFSWEEP city_map.gd                ×1    process  17.1 ms  physics   6.4 ms
+PROFSWEEP hospital.gd                ×1    process  13.3 ms  physics   2.7 ms
+PROFSWEEP city_weather.gd            ×1    process   1.1 ms  physics   2.7 ms
+PROFSWEEP city_streamer.gd           ×1    process  -1.5 ms  physics   3.6 ms
+PROFSWEEP city_bystanders.gd         ×1    process   2.1 ms  physics  -0.0 ms
+PROFSWEEP jeep.gd                    ×1    process  -0.2 ms  physics   2.2 ms
+PROFSWEEP city_water.gd              ×1    process   3.3 ms  physics  -1.5 ms
+PROFSWEEP city_doors.gd              ×1    process   2.8 ms  physics  -1.2 ms
+PROFSWEEP city_walkers.gd            ×1    process   1.4 ms  physics   0.1 ms
+PROFSWEEP bag.gd                     ×1    process   1.4 ms  physics   0.2 ms
+PROFSWEEP bail.gd                    ×1    process   1.3 ms  physics  -0.0 ms
+PROFSWEEP life.gd                    ×1    process   1.1 ms  physics  -0.0 ms
+PROFSWEEP city_police.gd             ×1    process   1.1 ms  physics  -0.1 ms
+PROFSWEEP store.gd                   ×1    process   1.7 ms  physics  -1.0 ms
+PROFSWEEP drive_hud.gd               ×1    process   0.6 ms  physics  -0.0 ms
+PROFSWEEP city_activity.gd           ×1    process   0.0 ms  physics  -0.1 ms
+PROFSWEEP hands.gd                   ×1    process  -0.3 ms  physics   0.0 ms
+PROFSWEEP city_potholes.gd           ×1    process   0.9 ms  physics  -1.4 ms
+PROFSWEEP body.gd                    ×1    process  -0.7 ms  physics   0.2 ms
+PROFSWEEP city_living.gd             ×1    process  -0.7 ms  physics   0.1 ms
+PROFSWEEP city_threats.gd            ×1    process  -0.6 ms  physics  -0.1 ms
+PROFSWEEP phone.gd                   ×1    process  -2.0 ms  physics   0.0 ms
+PROFSWEEP money.gd                   ×1    process  -4.3 ms  physics   2.1 ms
+PROFSWEEP city_traffic.gd            ×1    process  -1.8 ms  physics  -1.4 ms
+PROFSWEEP tasks.gd                   ×2    process  -3.5 ms  physics   0.1 ms
+PROFSWEEP gang.gd                    ×1    process -21.6 ms  physics  11.7 ms
+PROFSWEEP fuel_bunks.gd              ×1    process -26.3 ms  physics  -0.2 ms
+PROFSWEEP citizens.gd                ×1    process  -2.8 ms  physics -92.6 ms

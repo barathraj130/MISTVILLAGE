@@ -55,8 +55,8 @@
    }
   },
   {
-   "clip": "clips/drive_dusk.avi",
-   "from": 8.0,
+   "clip": "clips/drive_cine.avi",
+   "from": 9.0,
    "dur": 3.83,
    "music": "build",
    "fill": true,
@@ -132,6 +132,13 @@
    "scale": 1.0
   },
   {
+   "clip": "clips/drive_cockpit.avi",
+   "from": 4.0,
+   "dur": 2.55,
+   "music": "build",
+   "fade": 0.2
+  },
+  {
    "clip": {
     "en": "clips/chase_en.avi",
     "ta": "clips/chase_ta.avi"
@@ -166,8 +173,8 @@
    "lift": 0.12
   },
   {
-   "clip": "clips/drive_dusk.avi",
-   "from": 30.0,
+   "clip": "clips/drive_cine.avi",
+   "from": 12.0,
    "dur": 1.92,
    "music": "tense",
    "flash": true,

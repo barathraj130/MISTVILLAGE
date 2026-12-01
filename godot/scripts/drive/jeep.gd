@@ -1682,7 +1682,25 @@ func set_grip(mult: float) -> void:
 
 ## The weather's grip as these tyres feel it: a scooter's lose more of it in the wet than a car's.
 func _wet_grip() -> float:
-	return clampf(1.0 - (1.0 - _weather_grip) * wet_k, 0.2, 1.0)
+	return clampf(1.0 - (1.0 - _weather_grip) * wet_k, 0.2, 1.0) * (1.0 - 0.6 * aqua)
+
+
+## Aquaplaning (world physics stage 2): standing water under the tyres at speed lifts them off the road a moment:
+## 0 none .. 1 riding on the water (grip down to 40 %). From a flooded dip (_through_water) or a pothole full of
+## rain (city_potholes.gd); it fades in a second once they're through.
+var aqua := 0.0
+var _aqua_applied := 0.0
+
+
+func aquaplane(k: float) -> void:
+	aqua = maxf(aqua, clampf(k, 0.0, 1.0))
+	_aqua_grip()
+
+
+func _aqua_grip() -> void:
+	if absf(aqua - _aqua_applied) > 0.03 or (aqua == 0.0 and _aqua_applied != 0.0):
+		_aqua_applied = aqua
+		_apply_grip()
 
 
 ## Off the road the tyres find less grip and much more rolling resistance: grass and dirt
@@ -1911,7 +1929,9 @@ func _physics_process_body(delta: float) -> void:
 			var owner_id := co.shape_find_owner(int(hit["shape"]))
 			var sn = co.shape_owner_get_owner(owner_id) if owner_id >= 0 else null
 			if sn is Node and (sn as Node).has_meta("surface"):
-				set_surface(str((sn as Node).get_meta("surface")))
+				# (stage 3: where it is, forest or a water bed; and wet ground is mud to tyres too)
+				var wet01 := clampf((1.0 - _weather_grip) / 0.28, 0.0, 1.0)
+				set_surface(Surfaces.tyre_kind(Surfaces.at(str((sn as Node).get_meta("surface")), hit["position"]), wet01))
 	var target_steer := in_steer
 	if not autopilot:
 		in_throttle = Input.get_action_strength("accelerate")
@@ -2100,6 +2120,13 @@ func _through_water(delta: float, v: float) -> void:
 			deepest = maxf(deepest, d)
 			width += 0.5 if two_wheeler else 0.45                 # (each wheel's share of what meets the water)
 	water_depth = deepest
+	# (a film of water and speed: the tyres can't push it out of the way fast enough; deeper than a tyre's tread
+	#  can clear, at over ~45 km/h; a deep flood drags the car down instead of floating its tyres)
+	var aq_t := 0.0
+	if deepest > 0.008 and deepest < 0.3 and v > 12.5:
+		aq_t = clampf((v - 12.5) / 9.0, 0.0, 1.0) * clampf(deepest / 0.04, 0.0, 1.0)
+	aqua = maxf(aq_t, move_toward(aqua, 0.0, delta * 2.5))
+	_aqua_grip()
 	if deepest <= 0.01:
 		if water_stalled:
 			_dry_t += delta

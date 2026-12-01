@@ -78,8 +78,8 @@
    "lift": 0.12
   },
   {
-   "clip": "clips/drive_dusk.avi",
-   "from": 8.0,
+   "clip": "clips/drive_cine.avi",
+   "from": 9.0,
    "dur": 2.55,
    "music": "build",
    "fill": false,
@@ -90,7 +90,8 @@
    "role": {
     "en": "The driver. The accused.",
     "ta": "டிரைவர். குற்றம் சாட்டப்பட்டவன்."
-   }
+   },
+   "crop_x": 0.42
   },
   {
    "clip": {
@@ -128,8 +129,8 @@
    "lift": 0.12
   },
   {
-   "clip": "clips/drive_dusk.avi",
-   "from": 30.0,
+   "clip": "clips/drive_cockpit.avi",
+   "from": 5.0,
    "dur": 1.28,
    "music": "tense",
    "flash": true,

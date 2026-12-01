@@ -48,15 +48,71 @@ drowned at 0.24 m (0.22) and stopped within a second. No saves touched (all runs
   still settle slowly deeper at a walking pace or less. No water fills a cabin; no currents.
 - Karthik doesn't swim (the game has none): deep water is the edge he stops at, so no underwater camera or audio yet.
 
-## 3. Next stages (not started)
+## 3. Stages 2–7 (27 November)
 
-2. Puddles and flooded roads: rain pools in road dips, tyre spray and grip in them, the wet-road traction already
-   there extended (surfaces.gd "wet_road" for tyres too).
-3. Surfaces completed: sand, rock, forest path in `surfaces.gd` and tagged in the tiles; mud at the ghat.
-4. Objects: the 16 Nov plan's physics profiles for every room's movables; doors on hinges with limits; falling and
-   stacking tested; impact sounds by speed and material.
-5. Characters and NPCs: stairs and slopes tests; NPCs and vehicles colliding (the walkers are kinematic today);
-   ragdoll only where it serves (falls).
-6. Wind: vegetation sway already in shaders; light objects pushed by wind; falling leaves.
-7. Debug and quality: a `--physdebug` overlay (collision shapes, contacts, buoyancy points, wheel contact), low /
-   medium / high physics quality, the per-stage performance measured on the M1.
+### Stage 2: puddles and flooded roads — `scripts/physics/floods.gd`, `city_potholes.gd`, `jeep.gd`
+
+- **Dips**: each loaded tile's road centrelines are walked for sag points (lower than the road 25–60 m either side by
+  over 0.45 m, the lowest of their stretch; never a flyover). In the rain they fill (about 1 cm a game minute, to
+  0.4 m), and drain after (about 1 cm in four minutes). Their water is the city's water (water_physics.gd): wading,
+  vehicles' drag and drowned engines, floating, all as stage 1. Drawn as a sheet of brown rainwater.
+- **Puddles**: the potholes after rain: a wheel throws spray, a tyre at speed aquaplanes an instant; on foot, a splash.
+- **Aquaplaning** (`jeep.gd aqua`): standing water 1–30 cm deep under the tyres over ~45 km/h lifts them: grip down to
+  40 % at worst, back within a second of leaving it.
+
+### Stage 3: the ground — `scripts/surfaces.gd`, `gait.gd`, `jeep.gd`, `city_streamer.gd forest_at`
+
+New kinds for tyres and feet: grass, forest floor (the forest pockets), sand, rock, silt (the bed under any water: a
+pond's, a flood's). Open ground, earth and forest floor turn to mud for tyres in the rain as they did underfoot.
+
+### Stage 4: objects — `scripts/world/physics_profiles.gd`, `scripts/physics/impacts.gd`, `buoyancy.gd`
+
+- Every movable is heard when it hits something: its material's knock made in code (wood, plastic, steel, card,
+  stone; no recordings), louder the harder, lower the heavier (contact impulses and the velocity's change).
+- New kinds: bucket, steel pot, bottle, plank, brick.
+- The profiles' linear damping was 1.2–2.5, which made falls slow-motion (a crate from 1.2 m landed at 1.5 m/s);
+  now 0.1, the air's, and friction stops a sliding thing (it lands at ~4 m/s, as √(2gh) says).
+- Something falling into water splashes, by its speed and weight.
+- Hinged doors: not done. The rooms' doors are part of each room's one mesh (tools/story_rooms.py); they need
+  splitting out in Blender first.
+
+### Stage 5: people and vehicles — `city_walkers.gd _struck`
+
+His vehicle meeting someone walking: at a crawl they're pushed aside (and argue); faster, knocked down along its way,
+on the ground a few seconds, then up and on (no one dies in this game). The vehicle loses the momentum it gave them
+and jolts; a hard hit dents its front; people gather; it's a rash-driving challan; his stress goes up. The existing
+stairs, slopes and falls tests (`--stairtest`, `--falltest`, `--sittest`) cover the rest of the characters.
+
+### Stage 6: wind — `scripts/physics/wind.gd`
+
+One wind for the city by the weather (clear 2 m/s, cloudy 4, mist 1, rain 7), in gusts, its direction turning
+slowly. The tanks' waves follow it; light movables outdoors (under 4 kg) feel its drag (½ρCdA|w−v|(w−v));
+leaves drift down and along in a breeze (none in the rain).
+
+### Stage 7: debug and quality — `scripts/physics/phys_debug.gd`, `graphics.gd`
+
+F7 (or `--physdebug`) draws the water outlines and flooded dips, floating things' points, the wheels' contacts, the
+wind, and a readout (wind, wet, the ground under feet and tyres, water depth, aquaplaning, the engine, the physics
+frame's cost). Presets: Low floats things on 4 points (one layer) instead of 8, and fewer leaves. `--nophysx` runs
+the city without stages 2–7 (for measuring).
+
+### Measured
+
+STAGE_RESULTS
+
+### Approximations (stages 2–7)
+
+- A dip's water is flat and fills evenly (no flow along the road, no drains, nothing rising from a nala); its outline
+  is a box round the stretch of road under its level.
+- The wind is the same everywhere (no shelter behind buildings); a thing's area is its box's largest side.
+- Impact sounds are made-up timbres pitched by mass, not the true object's ring.
+- The vehicle's footprint for people is a box by kind; people are points at their feet; a person knocked down is
+  moved, not simulated as a ragdoll.
+- On Low, a sealed bottle floats upright rather than on its side (4 points can't tip it).
+
+## 4. Not done
+
+- Hinged doors (the rooms' doors must be split from their meshes in Blender first).
+- Ragdolls; city traffic (the AI vehicles) meeting walkers (they already keep clear of them).
+- Sand and rock tagged in the city's tiles (the city has neither as its own ground yet; the mountain drive uses its
+  road graph's surfaces).

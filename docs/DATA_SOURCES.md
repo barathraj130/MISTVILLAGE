@@ -57,3 +57,14 @@ models may be used inside the game but not redistributed as standalone files.
 | Low Poly Autorickshaw aka TukTuk | Nirmal.Justin | CC-BY 4.0 | https://sketchfab.com/3d-models/low-poly-autorickshaw-aka-tuktuk-c7c87455ad014b3f9fc8c9fb2d164a61 |
 | Bhelpuri Shop By Ajay | AJ_AY (AJAY.K) | CC-BY 4.0 | https://sketchfab.com/3d-models/bhelpuri-shop-by-ajay-indian-local-shop-b8449c559da9434fbcdfcfcc92a5a082 |
 | Ceiling_Fan_LP | Vitor.GomesPT | CC-BY 4.0 | https://sketchfab.com/3d-models/ceiling-fan-lp-20026b96c5144e5b923f1c8c4f8d41e7 |
+
+## Engine add-ons and libraries (downloaded 2026-11-30 at the user's request, from each project's official GitHub release)
+
+| Package | Version | Licence | Source | Where |
+|---|---|---|---|---|
+| Terrain3D (TokisanGames) | 1.1.0-stable (Godot 4.5–4.8) | MIT | https://github.com/TokisanGames/Terrain3D/releases/tag/v1.1.0-stable | `godot/addons/terrain_3d/` |
+| Effekseer for Godot 4 | 1.80.7 | MIT | https://github.com/effekseer/EffekseerForGodot4/releases/tag/1.80.7 | `godot/addons/effekseer/` |
+| Voxel Tools GDExtension (Zylann) | 1.7x (Godot 4.5+) | MIT | https://github.com/Zylann/godot_voxel/releases/tag/v1.7x | `godot/addons/zylann.voxel/` |
+| Recast & Detour (C++ source) | 1.6.0 | Zlib | https://github.com/recastnavigation/recastnavigation/releases/tag/v1.6.0 | `third_party/recastnavigation-1.6.0/` (not used by the game: Godot's own navigation already runs on Recast) |
+
+Jolt Physics was not downloaded: Godot 4.7.2 has it built in and the project already uses it (`3d/physics_engine="Jolt Physics"`); the old godot-jolt extension supports only up to Godot 4.6.

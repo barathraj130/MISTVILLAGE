@@ -702,6 +702,8 @@ func _feel_ground() -> void:
 	if city and "indoors" in city and city.indoors:
 		wet = 0.0
 		kind = "concrete"
+	if not hit.is_empty():                                # (stage 3: forest floor in a pocket; a lake's or a flood's bed)
+		kind = Surfaces.at(kind, hit["position"])
 	surface = Surfaces.foot(kind, wet)                    # (scripts/surfaces.gd: the table tyres read too)
 	var f = p.get("feet")
 	on_stairs = f != null and is_instance_valid(f) and absf(float(f._ground["l"]) - float(f._ground["r"])) > 0.07

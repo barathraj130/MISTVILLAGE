@@ -36,3 +36,7 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 environment/ssao/quality=1
 environment/ssil/quality=1
 anti_aliasing/quality/msaa_3d=1
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/effekseer/plugin.cfg", "res://addons/terrain_3d/plugin.cfg")

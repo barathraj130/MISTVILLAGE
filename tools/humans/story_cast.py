@@ -340,6 +340,10 @@ def sketchfab_hair(body, arm, style, colour):
 # ---- the saree ----
 SAREE_STYLES = ("kanchi", "buttas", "stripes", "temple", "cotton")
 CROWD_WEAVES = False                                    # crowd_cast.py sets it: the crowd's sarees vary, the cast's don't
+SAREE_STYLE_FORCE = None                                # (a weave chosen by name: tools/humans/women.py)
+SAREE_V2 = False                                        # the saree worn as it is (tools/humans/women.py, on trial): real
+                                                        # front pleats, a soft flare and folds, skin at the midriff, a
+                                                        # lighter pallu
 # body colour → a contrasting border, as Kanchipuram silks pair them
 CONTRAST = {"red": (0.12, 0.42, 0.22), "green": (0.62, 0.08, 0.32), "blue": (0.75, 0.42, 0.06), "yellow": (0.55, 0.06, 0.2),
             "other": (0.5, 0.08, 0.12)}
@@ -376,11 +380,15 @@ def saree_material(colour, rng=None, style=None):
     gold = np.array((0.85, 0.62, 0.16))
     img = (col[None, None, :] * (0.92 + 0.08 * np.sin(xx * n * 0.9))[:, :, None]).copy()   # the weave
     silk = style != "cotton"
-    if style == "kanchi":                               # big checks: the contrast threads crossing the body
-        ch = ((np.floor(xx * 10) + np.floor(yy * 10)) % 2 == 0)
-        img[ch] = img[ch] * 0.75 + con * 0.25
-        lines = ((xx * 10) % 1.0 < 0.04) | ((yy * 10) % 1.0 < 0.04)
-        img[lines] = gold * 0.8
+    if style == "kanchi":                               # checks: the contrast threads crossing the body, fine gold lines
+        ch = ((np.floor(xx * 26) + np.floor(yy * 26)) % 2 == 0)
+        img[ch] = img[ch] * 0.85 + con * 0.15
+        lines = ((xx * 26) % 1.0 < 0.035) | ((yy * 26) % 1.0 < 0.035)
+        img[lines] = img[lines] * 0.4 + gold * 0.6
+    elif style == "print":                              # (a kurti's printed cotton: small motifs all over, no border)
+        off = (np.floor(yy * 30) % 2) * 0.5
+        d = np.hypot(((xx * 30 + off) % 1.0) - 0.5, (yy * 30) % 1.0 - 0.5)
+        img[d < 0.16] = con * 0.7 + 0.25
     elif style == "buttas":
         off = (np.floor(yy * 24) % 2) * 0.5
         d = np.hypot(((xx * 24 + off) % 1.0) - 0.5, (yy * 24) % 1.0 - 0.5)
@@ -394,7 +402,7 @@ def saree_material(colour, rng=None, style=None):
         off = (np.floor(yy * 24) % 2) * 0.5
         d = np.hypot(((xx * 24 + off) % 1.0) - 0.5, (yy * 24) % 1.0 - 0.5)
         img[d < 0.13] = gold
-    wide = {"kanchi": 0.12, "buttas": 0.085, "stripes": 0.05, "temple": 0.11, "cotton": 0.035, "classic": 0.085}[style]
+    wide = {"kanchi": 0.12, "buttas": 0.085, "stripes": 0.05, "temple": 0.11, "cotton": 0.035, "classic": 0.085, "print": 0.0}[style]
     for lo, hi in ((0.0, wide), (1.0 - wide, 1.0)):     # the borders
         band = (yy >= lo) & (yy < hi)
         if style == "cotton":
@@ -412,7 +420,7 @@ def saree_material(colour, rng=None, style=None):
             depth = (yy - lo) / (hi - lo) if lo == 0.0 else (hi - yy) / (hi - lo)
             tri = band & (depth > 0.35) & (np.abs(tt - 0.5) < (1.0 - depth) * 0.6)
             img[tri] = gold * 0.9
-    end = xx > 0.86                                     # the pallu's end
+    end = (xx > 0.86) if style != "print" else (xx > 2.0)   # the pallu's end
     img[end] = img[end] * 0.45 + (gold * 0.55 if silk else con * 0.55)
     px = np.ones((n, n, 4), dtype=np.float32)
     px[:, :, :3] = np.clip(img[::-1], 0.0, 1.0)
@@ -438,7 +446,14 @@ def saree(h, arm, top, colour, rng):
     zari at the hem, skinned to the pelvis and thighs so it swings with her walk; the pallu draped as cloth from
     the waist across the chest, over the left shoulder and down the back."""
     import bmesh
-    mat = saree_material(colour, rng, None if CROWD_WEAVES else "classic")   # (the cast keep their own cloth)
+    mat = saree_material(colour, rng, SAREE_STYLE_FORCE or (None if CROWD_WEAVES else "classic"))   # (the cast keep theirs)
+    print("CAST saree groups:", [g.name for g in h.vertex_groups if g.name.startswith(("Delete", "Hide"))], [m.name + ":" + str(getattr(m, "vertex_group", "")) for m in h.modifiers], flush=True)
+    if SAREE_V2:                                         # the midriff: skin between the blouse and the skirt (the body
+        for vg in h.vertex_groups:                       # there was hidden under the shirt it's cut from: a hole)
+            if vg.name.startswith("Delete."):
+                mid = [v.index for v in h.data.vertices if 0.99 < (h.matrix_world @ v.co).z < 1.17]
+                vg.remove(mid)
+                print("CAST midriff: %d skin vertices shown again from %s" % (len(mid), vg.name), flush=True)
     bpy.context.view_layer.update()
     # the hips and legs as they are: the body mesh's own vertices (not MakeHuman's hidden helper shapes), below the
     # waist and inside the hands
@@ -452,7 +467,8 @@ def saree(h, arm, top, colour, rng):
     SP.BODY.update({"verts": bv, "obj": h, "top": None, "quality": False, "rng": rng})
     cy = SP.BODY["cy"] = sum(v[1] for v in SP.BODY["verts"]) / max(len(SP.BODY["verts"]), 1)
     prof = SP.fit_profile([1.04, 0.97, 0.88, 0.78, 0.66, 0.54, 0.42, 0.3, 0.18, 0.07, 0.03], flare=0.0, ease=0.016)
-    segs = 112
+    segs = 168 if SAREE_V2 else 112
+    ph1, ph2 = rng.uniform(0, math.tau), rng.uniform(0, math.tau)   # (each saree's own folds)
     front = 1.5 * math.pi                                # the body faces -Y
     z0, z1 = prof[-1][1], prof[0][1]
     bm = bmesh.new()
@@ -465,10 +481,23 @@ def saree(h, arm, top, colour, rng):
             a = i / segs * math.tau
             r = rx
             d = (a - front + math.pi) % math.tau - math.pi
-            if abs(d) < 0.6:                              # the pleats, deeper and wider towards the hem
+            zz = z
+            if SAREE_V2:
+                # the cloth falls a little wider to the hem; soft folds all round, deeper low down; the front
+                # pleats: seven folds tucked tight at the waist, fanning open and standing proud toward the hem
+                r *= 1.0 + 0.09 * hf ** 1.6
+                r += hf * (0.007 * math.sin(a * 5 + ph1) + 0.004 * math.sin(a * 11 + ph2))
+                if abs(d) < 0.46:
+                    fan = (1.0 - abs(d) / 0.46) ** 0.6
+                    w = (d / 0.46 * 3.5) % 1.0                # a triangle wave: seven pleats across the panel
+                    tri = 1.0 - 2.0 * abs(w - 0.5)
+                    r += (0.004 + 0.03 * hf) * fan * (tri - 0.5) * 2.0 + 0.014 * hf * fan
+                if hf > 0.97:                                 # the hem not quite level
+                    zz += 0.008 * math.sin(a * 3 + ph1)
+            elif abs(d) < 0.6:                              # the pleats, deeper and wider towards the hem
                 fan = (1.0 - abs(d) / 0.6) ** 0.5
                 r += (0.004 + 0.02 * hf) * fan * (1 if i % 2 else -1)
-            ring.append(bm.verts.new((math.cos(a) * r, cy + math.sin(a) * r * k, z)))
+            ring.append(bm.verts.new((math.cos(a) * r, cy + math.sin(a) * r * k, zz)))
         rings.append((ring, hf))
     for (r1, h1), (r2, h2) in zip(rings, rings[1:]):
         for i in range(segs):

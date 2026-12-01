@@ -714,6 +714,9 @@ def silk(name, colour, border=(0.85, 0.62, 0.12)):
     return m
 
 
+LIGHT_PALLU = False                                      # tools/humans/women.py: a lighter, softer pallu (on trial)
+
+
 def drape_pallu(body, top, colour, rng, frames=45, lm=None):
     """The pallu as real cloth: a wide band laid from the right hip, up across the chest, over the left shoulder
     and down the back, pinned where it is tucked at the waist and where it sits on the shoulder, then let fall
@@ -724,9 +727,17 @@ def drape_pallu(body, top, colour, rng, frames=45, lm=None):
             for x, y, z in ((-0.13, -0.13, 1.0), (-0.07, -0.16, 1.12), (0.0, -0.17, 1.24), (0.08, -0.14, 1.36),
                             (0.15, -0.06, 1.46), (0.17, 0.04, 1.47), (0.16, 0.12, 1.32), (0.15, 0.15, 1.1),
                             (0.14, 0.16, 0.88), (0.13, 0.16, 0.7))]
+    if LIGHT_PALLU:                                      # over the shoulder and down across the back, against it, toward
+        path = path[:5] + [Vector((lm["cx"] + x * k_, lm["cy"] + 0.02 + y * k_, z * k_))   # the right hip
+                           for x, y, z in ((0.13, 0.04, 1.47), (0.1, 0.115, 1.35), (0.05, 0.125, 1.15), (0.0, 0.13, 0.95),
+                                           (-0.04, 0.13, 0.76))]
     # pleated narrow across the chest and pinned at the shoulder, fanning out down the back
     widths = [0.13, 0.13, 0.12, 0.11, 0.1, 0.12, 0.3, 0.42, 0.46, 0.48]
     pleat = [1.0, 1.0, 1.0, 1.0, 1.0, 0.8, 0.3, 0.0, 0.0, 0.0]
+    if LIGHT_PALLU:                                      # (silk that falls: wider, flatter pleats, softer)
+        widths = [0.16, 0.17, 0.17, 0.15, 0.13, 0.15, 0.27, 0.32, 0.34, 0.36]
+        frames = max(frames, 110)                        # (time for it to fall and settle)
+        pleat = [0.55, 0.55, 0.5, 0.45, 0.4, 0.3, 0.1, 0.0, 0.0, 0.0]
     rows, cols = 52, 19
     # resample the path by length
     seg = [(path[i + 1] - path[i]).length for i in range(len(path) - 1)]
@@ -782,7 +793,7 @@ def drape_pallu(body, top, colour, rng, frames=45, lm=None):
     st.mass = 0.12
     st.tension_stiffness = 8.0
     st.compression_stiffness = 8.0
-    st.bending_stiffness = 0.45                                  # silk: crisp folds
+    st.bending_stiffness = 0.12 if LIGHT_PALLU else 0.45         # silk: crisp folds (lighter: it falls softer)
     st.vertex_group_mass = "Pin"
     cl.collision_settings.distance_min = 0.004
     sc = bpy.context.scene
@@ -798,7 +809,7 @@ def drape_pallu(body, top, colour, rng, frames=45, lm=None):
         pl.use_smooth = True
     ob.modifiers.new("Smooth", 'SUBSURF').levels = 1
     sol = ob.modifiers.new("Thick", 'SOLIDIFY')
-    sol.thickness = 0.003
+    sol.thickness = 0.0015 if LIGHT_PALLU else 0.003
     for o in (body, top):
         if o is not None:
             for m in list(o.modifiers):

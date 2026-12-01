@@ -19,15 +19,22 @@ extends RefCounted
 ## Testing: --graphics=low|medium|high|ultra (not saved).
 
 const ORDER := ["low", "medium", "high", "ultra"]
+## (world physics stage 7: what physics each preset can afford) buoy_points: the points a floating thing is weighed
+## at (4 on Low: a coarser float); impacts: things heard landing (Low: silent, no contact watching); leaves: the
+## wind's leaves round him. (Impacts stay on everywhere: only the movables near him watch their contacts.)
 const PRESETS := {
 	"low": {"scale": 0.5, "shadow": 2048, "soft": 1, "shadow_dist": 80.0, "ssao": false, "ssao_q": 0, "ssil": false,
-		"vfog": false, "rain": 0.4, "lod": 6.0, "tiles": 2, "upscaler": "fsr", "traffic": 40, "walkers": 16, "activity": 14},
+		"vfog": false, "rain": 0.4, "lod": 6.0, "tiles": 2, "upscaler": "fsr", "traffic": 40, "walkers": 16, "activity": 14,
+		"buoy_points": 4, "impacts": true, "leaves": 30},
 	"medium": {"scale": 0.67, "shadow": 2048, "soft": 2, "shadow_dist": 120.0, "ssao": true, "ssao_q": 1, "ssil": false,
-		"vfog": false, "rain": 0.7, "lod": 3.0, "tiles": 2, "upscaler": "fsr", "traffic": 55, "walkers": 24, "activity": 18},
+		"vfog": false, "rain": 0.7, "lod": 3.0, "tiles": 2, "upscaler": "fsr", "traffic": 55, "walkers": 24, "activity": 18,
+		"buoy_points": 8, "impacts": true, "leaves": 50},
 	"high": {"scale": 0.8, "shadow": 4096, "soft": 3, "shadow_dist": 160.0, "ssao": true, "ssao_q": 2, "ssil": true,
-		"vfog": true, "rain": 1.0, "lod": 2.0, "tiles": 3, "upscaler": "fsr2", "traffic": 70, "walkers": 36, "activity": 28},
+		"vfog": true, "rain": 1.0, "lod": 2.0, "tiles": 3, "upscaler": "fsr2", "traffic": 70, "walkers": 36, "activity": 28,
+		"buoy_points": 8, "impacts": true, "leaves": 80},
 	"ultra": {"scale": 1.0, "shadow": 4096, "soft": 4, "shadow_dist": 220.0, "ssao": true, "ssao_q": 3, "ssil": true,
-		"vfog": true, "rain": 1.0, "lod": 1.0, "tiles": 3, "traffic": 70, "walkers": 48, "activity": 36},
+		"vfog": true, "rain": 1.0, "lod": 1.0, "tiles": 3, "traffic": 70, "walkers": 48, "activity": 36,
+		"buoy_points": 8, "impacts": true, "leaves": 110},
 }
 const CFG := "user://settings.cfg"
 

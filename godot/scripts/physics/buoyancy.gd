@@ -15,6 +15,7 @@ extends Node
 ## sines, not the drawn shader's; no flow, no currents, no water filling a hull.
 
 const WaterPhysics := preload("res://scripts/physics/water_physics.gd")
+const Splash := preload("res://scripts/physics/splash.gd")
 
 @export var volume := 0.0               # m³; 0: from the body's collision box
 @export var points: PackedVector3Array = PackedVector3Array()
@@ -33,9 +34,11 @@ var _height := 0.2
 var _size := Vector3.ONE                # (the collision box's size: its vertical extent follows the body's tilt)
 var _base_ang_damp := 0.0
 var last_lift := 0.0                    # (testing: the buoyant force last tick, N)
+var _layers := 2                        # (graphics.gd buoy_points: 8 points in two layers, or 4 in one on Low)
 
 
 func _ready() -> void:
+	add_to_group("buoyant")                      # (phys_debug.gd draws its points)
 	body = get_parent() as RigidBody3D
 	if body == null:
 		push_warning("buoyancy.gd: not under a RigidBody3D")
@@ -45,10 +48,12 @@ func _ready() -> void:
 	_size = box.size
 	if volume <= 0.0:
 		volume = box.size.x * box.size.y * box.size.z
-	_height = maxf(box.size.y / 2.0, 0.01)       # (each point stands for a slice half the body's height)
+	if points.is_empty() and int(load("res://scripts/graphics.gd").value("buoy_points")) <= 4:
+		_layers = 1                              # (Low, stage 7: one layer of four, each standing for the full height)
+	_height = maxf(box.size.y / float(_layers), 0.01)   # (each point stands for a slice: half the height, or all of it)
 	if points.is_empty():                        # (two layers of four: the lower half and the upper half, each
 		var c := box.get_center()                #  point in the middle of its quarter of its layer)
-		for sy in [-1.0, 1.0]:
+		for sy in ([-1.0, 1.0] if _layers == 2 else [0.0]):
 			for sx in [-1.0, 1.0]:
 				for sz in [-1.0, 1.0]:
 					points.append(c + Vector3(box.size.x * 0.25 * sx, box.size.y * 0.25 * sy, box.size.z * 0.25 * sz))
@@ -92,7 +97,7 @@ func _physics_process(_dt: float) -> void:
 	#  it is wide, not half as long)
 	var bn := xf.basis.orthonormalized()
 	var ext := absf(bn.x.y) * _size.x + absf(bn.y.y) * _size.y + absf(bn.z.y) * _size.z
-	_height = maxf(ext * 0.5, 0.01)
+	_height = maxf(ext / float(_layers), 0.01)
 	var total := 0.0
 	var any := false
 	var lift := 0.0
@@ -133,4 +138,10 @@ func _physics_process(_dt: float) -> void:
 	body.angular_damp = _base_ang_damp + angular_drag * under
 	if any and not in_water:
 		entered_at = float(Time.get_ticks_msec()) / 1000.0
+		var vin := -body.linear_velocity.y                # (stage 4: falling in throws water up, more the faster and heavier)
+		if vin > 0.8 and body.is_inside_tree():
+			var top := WaterPhysics.surface_at(xf.origin)
+			if not is_nan(top):
+				Splash.burst(body.get_parent(), Vector3(xf.origin.x, top, xf.origin.z), clampf(vin / 6.0 * sqrt(body.mass / 5.0), 0.15, 1.0))
+				Splash.ring(body.get_parent(), Vector3(xf.origin.x, top, xf.origin.z), clampf(0.4 + body.mass * 0.03, 0.4, 1.6))
 	in_water = any

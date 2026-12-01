@@ -1,0 +1,75 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Metal 4.0 - Forward+ - Using Device #0: Apple - Apple M1 (Apple7)
+
+STORYSHOT 00 step 0 scene line 0
+STORYSHOT 01 step 1 room line 0
+STORYSHOT 02 step 1 room line 0
+STORYSHOT 03 step 2 task line 0
+CITY t=  5s fps=  4 tiles= 37 built=  37 unloaded=   0 blds=6023 designed=6023 mem=341MB vmem=2675MB draws=2208 pos=(690,-2030)
+TIMES process=325.4ms physics=20.1ms nav=0.0ms objects=17055
+PROF car_physics 0.64ms  traffic_phys 58.07ms  streamer 18.71ms  water 0.07ms  car_process 6.46ms  map 0.02ms
+PRIMS 1832k gpu=0.0ms cpu=55.0ms
+STORY task ready → { "minutes": 0 }
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+   GDScript backtrace (most recent call first):
+       [0] _shot (res://scripts/story/story.gd:1115)
+STORYSHOT 04 step 3 home line 0
+STORYSHOT 05 step 3 home line 0
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+STORYSHOT 06 step 3 home line 0
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+STORY task home → { "minutes": 17 }
+STORYSHOT 07 step 3 home line 0
+CITY t= 10s fps=  1 tiles= 49 built=  49 unloaded=   0 blds=7693 designed=7693 mem=396MB vmem=2875MB draws=2867 pos=(690,-2030)
+TIMES process=530.9ms physics=7.3ms nav=0.0ms objects=22014
+PROF streamer 5.89ms  water 0.08ms  car_process 8.27ms  map 0.03ms  car_physics 0.66ms  traffic_phys 65.57ms
+PRIMS 2504k gpu=0.0ms cpu=5.1ms
+STORY task home → { "minutes": 6, "shirt": "blue", "reached_cap": false }
+FRAME divya: speaker divya at (685.9, 223.9, -1984.3) facing (-0.55, 0.0, 0.83), listener karthik, camera #0 of 4 at (684.3, 225.5, -1983.0), faces camera: 0.76
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+STORYSHOT 08 step 4 room line 0
+STORYSHOT 09 step 4 room line 0
+FRAME karthik: speaker karthik at (685.3, 223.9, -1983.4) facing (0.55, 0.0, -0.83), listener divya, camera #0 of 4 at (685.9, 225.5, -1985.4), faces camera: 0.76
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+STORYSHOT 10 step 4 room line 1
+FRAME amma: speaker amma at (684.9, 223.9, -1985.4) facing (0.67, 0.0, 0.74), listener divya, camera #0 of 4 at (686.9, 225.5, -1984.0), faces camera: 0.81
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+   GDScript backtrace (most recent call first):
+       [0] _shot (res://scripts/story/story.gd:1115)
+STORYSHOT 11 step 4 room line 2
+STORYSHOT 12 step 4 room line 2
+STORYSHOT 13 step 5 home line 0
+CITY t= 15s fps=  2 tiles= 49 built=  49 unloaded=   0 blds=7693 designed=7693 mem=396MB vmem=2822MB draws=2661 pos=(690,-2030)
+TIMES process=844.5ms physics=7.2ms nav=0.0ms objects=22003
+PROF streamer 0.07ms  water 0.04ms  car_process 3.94ms  map 0.01ms  car_physics 0.31ms  traffic_phys 30.78ms
+PRIMS 2292k gpu=0.0ms cpu=3.2ms
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+STORY task home → { "paid": 0, "ate": true, "meal": "idli", "minutes": 12 }
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+ERROR: timeout waiting for fence
+   at: wait (drivers/metal/rendering_device_driver_metal3.cpp:54)
+STORY task home → { "minutes": 3 }
+WARNING: 7 RIDs of type "Texture" were leaked.
+   at: finalize (servers/rendering/rendering_device.cpp:8900)
