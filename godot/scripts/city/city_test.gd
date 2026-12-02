@@ -18,8 +18,6 @@ const MB := preload("res://scripts/drive/mesh_builder.gd")
 const Jeep := preload("res://scripts/drive/jeep.gd")
 const CityMap := preload("res://scripts/city/city_map.gd")
 const CityTraffic := preload("res://scripts/city/city_traffic.gd")
-const RoadGraph := preload("res://scripts/drive/road_graph.gd")
-const Nav := preload("res://scripts/drive/nav.gd")
 const CityWater := preload("res://scripts/city/city_water.gd")
 const DriveHud := preload("res://scripts/city/drive_hud.gd")
 const Fines := preload("res://scripts/city/fines.gd")
@@ -51,8 +49,6 @@ const Walker := preload("res://scripts/player.gd")
 var streamer
 var water                                   # tanks, ponds and lakes (city_water.gd)
 var cam: Camera3D
-var road_graph
-var nav
 var t := 0.0
 var auto := false
 var shots_dir := ""
@@ -461,31 +457,10 @@ func _ready() -> void:
 		fines.load_wallet()
 		var self_test := false                      # (a self-test never writes your saved game: wallet, challans, weather)
 
-        # Build road graph for city-wide traffic routing (uses towns.json OSM data)
-        road_graph = RoadGraph.new()
-        var towns_path = "res://assets/drive/towns.json"
-        if FileAccess.file_exists(towns_path):
-            var towns_data = JSON.parse_string(FileAccess.get_file_as_string(towns_path))
-            # Create minimal route for road_graph (highway nodes need route_i; town streets work without)
-            var dummy_route = {"pts": PackedVector3Array([Vector3(0, 0, 0)])}
-            road_graph.build(dummy_route, towns_data)
-            
-            # Build nav for A* pathfinding (uses road_graph junctions when available)
-            nav = Nav.new()
-            nav.build(dummy_route, towns_data, road_graph)
-        else:
-            push_error("towns.json not found at " + towns_path)
-
-        # Pass nav and road_graph to traffic for route assignment
-        traffic.nav = nav
-        traffic.road_graph = road_graph
-
-        # Enable route profiling
-        traffic._profile_routes = true
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--routestats"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
