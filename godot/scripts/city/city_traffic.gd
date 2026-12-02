@@ -187,6 +187,7 @@ func _ab_tick(us: int) -> void:
 func _physics_process_timed(delta: float) -> void:
 	if streamer == null or player == null:
 		return
+	_poll_graph()                                          # (a new graph from the worker: swapped in)
 	if streamer.stats["built"] + streamer.stats["unloaded"] != _built_seen:
 		_built_seen = streamer.stats["built"] + streamer.stats["unloaded"]
 		var _i0 := Time.get_ticks_usec()
@@ -291,6 +292,7 @@ static func _near(grid: Dictionary, p: Vector3) -> Array:
 
 
 func _index() -> void:
+	var _ti0 := Time.get_ticks_usec()
 	ends.clear()
 	signals.clear()
 	for k in streamer.loaded:
@@ -301,6 +303,9 @@ func _index() -> void:
 			var p: PackedFloat32Array = r["p"]
 			if p.size() < 6:
 				continue
+			if not r.has("_rid"):                         # (a small id: road pieces compared and kept by it, not by
+				r["_rid"] = _rid_next                     #  their whole contents, which Godot compares point by point)
+				_rid_next += 1
 			r["node"] = node
 			for at_end in [false, true]:
 				var i: int = (p.size() / 3 - 1) if at_end else 0
@@ -316,13 +321,9 @@ func _index() -> void:
 			sig_grid[c] = []
 		sig_grid[c].append(sg)
 
-	_build_graph()                                       # (the route planner's graph: these same pieces)
-	var keys: Array = streamer.loaded.keys()
-	keys.sort()
-	var sig := str(keys)
-	if sig != _tiles_sig:                                 # (stops and stands from the tiles now loaded: rebuilt as they
-		_tiles_sig = sig                                  #  change, not once before any had loaded)
-		_build_transport_routes()
+	_request_graph()                                       # (the route planner's graph and the junctions: on a worker)
+	if "--indexdebug" in OS.get_cmdline_user_args():
+		print("INDEXDEBUG main thread %.2f ms; %d ends" % [(Time.get_ticks_usec() - _ti0) / 1000.0, ends.size()])
 
 
 ## Build bus routes, taxi stands, and auto stands from city layout
@@ -633,6 +634,7 @@ var _tiles_sig := ""
 var stats := {"planned": 0, "no_route": 0, "on_plan": 0, "off_plan": 0, "arrived": 0, "replans": 0,
 	"uturn_started": 0, "uturn_done": 0, "uturn_fallback": 0, "bus_stops": 0, "taxi_jobs": 0, "auto_jobs": 0}
 var _stats_t := 30.0
+var _rid_next := 1
 
 
 ## Junctions (2026-12-02): the city's road pieces stop short of each other where they meet (the streamer cuts them
@@ -645,15 +647,52 @@ const JOIN := 9.0
 var _node_ends: Array = []                    # node id → [[road, at_end], ...]
 
 
-func _join_ends() -> void:
-	_gpos.clear()
-	_node_ends.clear()
-	var items: Array = []                     # [pos, road, at_end]
+## Built on a worker thread (2026-12-02): every tile that loads or unloads rebuilds it, and on the main thread that
+## was a hitch of up to 30 ms (86 ms once) in a game that's already CPU-bound. _request_graph takes a snapshot of the
+## pieces' ends (~1 ms), _compute_graph joins them and makes the edges on a worker, and _apply_graph swaps the result
+## in at the next physics step (one quick pass). Until then the pieces of a tile just loaded have no junction id and
+## _choose finds their ways on as it did before (ends within a metre). --syncgraph: on the main thread, to compare.
+var _gtask := -1
+var _gdirty := false
+var _gresult := {}
+
+
+func _request_graph() -> void:
+	if _gtask >= 0:
+		_gdirty = true                                     # (one at a time: again when this one's done)
+		return
+	var items: Array = []                                  # [pos, road, at_end]
 	for key in ends:
 		for c in ends[key]:
 			var r: Dictionary = c[0]
 			var p: PackedFloat32Array = r["p"]
 			items.append([_pt(p, (p.size() / 3 - 1) if c[1] else 0), r, c[1]])
+	if "--syncgraph" in OS.get_cmdline_user_args():
+		_apply_graph(_compute_graph(items))
+		return
+	_gtask = WorkerThreadPool.add_task(_graph_task.bind(items), false, "traffic graph")
+
+
+func _graph_task(items: Array) -> void:
+	_gresult = _compute_graph(items)
+
+
+func _poll_graph() -> void:
+	if _gtask < 0 or not WorkerThreadPool.is_task_completed(_gtask):
+		return
+	WorkerThreadPool.wait_for_task_completion(_gtask)
+	_gtask = -1
+	var t0 := Time.get_ticks_usec()
+	_apply_graph(_gresult)
+	_gresult = {}
+	stats["graph_apply_ms_max"] = maxf(float(stats.get("graph_apply_ms_max", 0.0)), snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.01))
+	if _gdirty:
+		_gdirty = false
+		_request_graph()
+
+
+## The graph from a snapshot of the ends (no scene, no writes to the pieces: safe on a worker).
+static func _compute_graph(items: Array) -> Dictionary:
 	var parent := PackedInt32Array()
 	parent.resize(items.size())
 	for i in items.size():
@@ -671,7 +710,7 @@ func _join_ends() -> void:
 		for dx in [-1, 0, 1]:
 			for dz in [-1, 0, 1]:
 				for j in grid.get(Vector2i(cell.x + dx, cell.y + dz), []):
-					if j <= i or items[j][1] == items[i][1]:
+					if j <= i or is_same(items[j][1], items[i][1]):
 						continue
 					var w: Vector3 = items[j][0]
 					if Vector2(q.x - w.x, q.z - w.z).length() <= JOIN:
@@ -679,19 +718,93 @@ func _join_ends() -> void:
 						var rb := _find(parent, j)
 						if ra != rb:
 							parent[rb] = ra
+	var gpos: Array = []
+	var node_ends: Array = []
+	var item_node := PackedInt32Array()
+	item_node.resize(items.size())
 	var id_of := {}
+	var ends_of := {}                                       # road id → [start node, end node]
 	for i in items.size():
 		var root := _find(parent, i)
 		if not id_of.has(root):
-			id_of[root] = _gpos.size()
-			_gpos.append(Vector3.ZERO)
-			_node_ends.append([])
+			id_of[root] = gpos.size()
+			gpos.append(Vector3.ZERO)
+			node_ends.append([])
 		var id: int = id_of[root]
-		(_node_ends[id] as Array).append([items[i][1], items[i][2]])
-		_gpos[id] = (_gpos[id] as Vector3) + (items[i][0] as Vector3)
-		(items[i][1] as Dictionary)["_n1" if items[i][2] else "_n0"] = id
-	for id in _gpos.size():
-		_gpos[id] = (_gpos[id] as Vector3) / float((_node_ends[id] as Array).size())
+		item_node[i] = id
+		(node_ends[id] as Array).append([items[i][1], items[i][2]])
+		gpos[id] = (gpos[id] as Vector3) + (items[i][0] as Vector3)
+		var rid: int = (items[i][1] as Dictionary)["_rid"]
+		if not ends_of.has(rid):
+			ends_of[rid] = [-1, -1, items[i][1]]
+		ends_of[rid][1 if items[i][2] else 0] = id
+	for id in gpos.size():
+		gpos[id] = (gpos[id] as Vector3) / float((node_ends[id] as Array).size())
+	var gout: Array = []
+	for id in gpos.size():
+		gout.append([])
+	var g := {"gpos": gpos, "node_ends": node_ends, "item_node": item_node, "items": items, "gout": gout,
+		"e_road": [], "e_dir": PackedInt32Array(), "e_i0": PackedInt32Array(), "e_from": PackedInt32Array(),
+		"e_to": PackedInt32Array(), "e_len": PackedFloat32Array(), "e_in": [], "e_out": [], "e_a": [], "e_b": []}
+	for rid in ends_of:
+		var ia: int = ends_of[rid][0]
+		var ib: int = ends_of[rid][1]
+		var r: Dictionary = ends_of[rid][2]
+		if ia < 0 or ib < 0:
+			continue
+		var p: PackedFloat32Array = r["p"]
+		var n := p.size() / 3
+		var length := 0.0
+		for k in n - 1:
+			length += _pt(p, k).distance_to(_pt(p, k + 1))
+		for dir in ([1] if int(r["o"]) == 1 else [1, -1]):
+			var i0 := 0 if dir > 0 else n - 1
+			var i1 := n - 1 if dir > 0 else 0
+			var outv := _pt(p, i0 + dir) - _pt(p, i0)
+			var inv := _pt(p, i1) - _pt(p, i1 - dir)
+			var e: int = (g["e_road"] as Array).size()
+			g["e_road"].append(r)
+			g["e_dir"].append(dir)
+			g["e_i0"].append(i0)
+			g["e_from"].append(ia if dir > 0 else ib)
+			g["e_to"].append(ib if dir > 0 else ia)
+			g["e_len"].append(maxf(length, 0.5))
+			g["e_out"].append(Vector3(outv.x, 0, outv.z).normalized())
+			g["e_in"].append(Vector3(inv.x, 0, inv.z).normalized())
+			g["e_a"].append(_pt(p, i0))
+			g["e_b"].append(_pt(p, i1))
+			(gout[ia if dir > 0 else ib] as Array).append(e)
+	return g
+
+
+## Swapped in on the main thread: the arrays, and each piece's junction ids; then the stops and stands if the tiles
+## changed since they were made.
+func _apply_graph(g: Dictionary) -> void:
+	if g.is_empty():
+		return
+	var items: Array = g["items"]
+	var item_node: PackedInt32Array = g["item_node"]
+	for i in items.size():
+		(items[i][1] as Dictionary)["_n1" if items[i][2] else "_n0"] = item_node[i]
+	_gpos = g["gpos"]
+	_node_ends = g["node_ends"]
+	_gout = g["gout"]
+	_e_road = g["e_road"]
+	_e_dir = g["e_dir"]
+	_e_i0 = g["e_i0"]
+	_e_from = g["e_from"]
+	_e_to = g["e_to"]
+	_e_len = g["e_len"]
+	_e_in = g["e_in"]
+	_e_out = g["e_out"]
+	_e_a = g["e_a"]
+	_e_b = g["e_b"]
+	var keys: Array = streamer.loaded.keys()
+	keys.sort()
+	var sig := str(keys)
+	if sig != _tiles_sig:                                 # (stops and stands from the tiles now loaded: rebuilt as they
+		_tiles_sig = sig                                  #  change, not once before any had loaded)
+		_build_transport_routes()
 
 
 static func _find(parent: PackedInt32Array, i: int) -> int:
@@ -701,63 +814,13 @@ static func _find(parent: PackedInt32Array, i: int) -> int:
 	return i
 
 
-func _build_graph() -> void:
-	_join_ends()
-	_gout.clear()
-	for id in _gpos.size():
-		_gout.append([])
-	_e_road.clear()
-	_e_dir.clear()
-	_e_i0.clear()
-	_e_from.clear()
-	_e_to.clear()
-	_e_len.clear()
-	_e_in.clear()
-	_e_out.clear()
-	_e_a.clear()
-	_e_b.clear()
-	var seen := {}
-	for id in _node_ends.size():
-		for c in _node_ends[id]:
-			var r: Dictionary = c[0]
-			if seen.has(r):
-				continue
-			seen[r] = true
-			var p: PackedFloat32Array = r["p"]
-			var n := p.size() / 3
-			var ia: int = r.get("_n0", -1)
-			var ib: int = r.get("_n1", -1)
-			if ia < 0 or ib < 0:
-				continue
-			var length := 0.0
-			for k in n - 1:
-				length += _pt(p, k).distance_to(_pt(p, k + 1))
-			for dir in ([1] if int(r["o"]) == 1 else [1, -1]):
-				var i0 := 0 if dir > 0 else n - 1
-				var i1 := n - 1 if dir > 0 else 0
-				var outv := _pt(p, i0 + dir) - _pt(p, i0)
-				var inv := _pt(p, i1) - _pt(p, i1 - dir)
-				var e := _e_road.size()
-				_e_road.append(r)
-				_e_dir.append(dir)
-				_e_i0.append(i0)
-				_e_from.append(ia if dir > 0 else ib)
-				_e_to.append(ib if dir > 0 else ia)
-				_e_len.append(maxf(length, 0.5))
-				_e_out.append(Vector3(outv.x, 0, outv.z).normalized())
-				_e_in.append(Vector3(inv.x, 0, inv.z).normalized())
-				_e_a.append(_pt(p, i0))
-				_e_b.append(_pt(p, i1))
-				_gout[_e_from[e]].append(e)
-
-
 ## The edge a vehicle is on (its piece, the way it's going), or -1.
 func _edge_of(r: Dictionary, dir: int) -> int:
 	var id: int = r.get("_n0" if dir > 0 else "_n1", -1)
 	if id < 0 or id >= _gout.size():
 		return -1
 	for e in _gout[id]:
-		if _e_road[e] == r and _e_dir[e] == dir:
+		if is_same(_e_road[e], r) and _e_dir[e] == dir:
 			return e
 	return -1
 
@@ -786,7 +849,7 @@ func _plan(start: int, goal: int) -> Array:
 			return path
 		var g: float = best[e]
 		for f in _gout[node]:
-			if _e_road[f] == _e_road[e]:
+			if is_same(_e_road[f], _e_road[e]):
 				continue                                   # (not straight back down the same piece)
 			if (_e_out[f] as Vector3).dot(_e_in[e]) < -0.6:
 				continue                                   # (no sharper turn than _choose offers)
@@ -860,7 +923,7 @@ func _random_node(from_edge: int) -> int:
 	while not q.is_empty() and seen_e.size() < 6000:
 		var e: int = q.pop_back()
 		for f in _gout[_e_to[e]]:
-			if seen_e.has(f) or _e_road[f] == _e_road[e] or (_e_out[f] as Vector3).dot(_e_in[e]) < -0.6 \
+			if seen_e.has(f) or is_same(_e_road[f], _e_road[e]) or (_e_out[f] as Vector3).dot(_e_in[e]) < -0.6 \
 					or (_e_a[f] as Vector3).distance_to(_e_b[e]) > BRIDGE_MAX:
 				continue
 			seen_e[f] = true
@@ -890,7 +953,7 @@ func _assign_destination(v: Dictionary, keep := false) -> void:
 		return
 	var start := _edge_of(v["road"], int(v["dir"]))
 	var pk = v.get("pick", [])
-	if v.get("pick_road") == v["road"] and pk is Array and not (pk as Array).is_empty():
+	if is_same(v.get("pick_road"), v["road"]) and pk is Array and not (pk as Array).is_empty():
 		start = _edge_of(pk[1], int(pk[2]))                 # (its next turn is already chosen ~30 m back, or it's on a
 	if start < 0:                                           #  junction's bridge: the plan starts from that piece)
 		return
@@ -1590,7 +1653,7 @@ func _next(v: Dictionary) -> bool:
 	var p: PackedFloat32Array = r["p"]
 	var n := p.size() / 3
 	var idx := n - 1 if int(v["dir"]) > 0 else 0
-	var o: Array = v["pick"] if v.get("pick_road") == r else _choose(v)
+	var o: Array = v["pick"] if is_same(v.get("pick_road"), r) else _choose(v)
 	v.erase("pick_road")
 	if o.is_empty():
 		if int(r["o"]) == 1:
@@ -1659,11 +1722,18 @@ func _choose(v: Dictionary) -> Array:
 	var last_dir := here - _pt(p, idx - int(v["dir"]))
 	last_dir = Vector3(last_dir.x, 0, last_dir.z).normalized()
 	var opts: Array = []
-	var nid: int = r.get("_n1" if at_end else "_n0", -1)     # (its junction: every piece with an end there: _join_ends)
+	var nid: int = r.get("_n1" if at_end else "_n0", -1)     # (its junction: every piece with an end there; a piece of a
+	var cands: Array = []                                    #  tile just loaded, before the worker's graph is in: the ends
+	if nid >= 0 and nid < _node_ends.size():                 #  within a metre, as before)
+		cands = _node_ends[nid]
+	else:
+		var key := Vector2i(roundi(here.x), roundi(here.z))
+		for dk in DKS:
+			cands.append_array(ends.get(key + dk, []))
 	if true:
-		for c in (_node_ends[nid] if nid >= 0 and nid < _node_ends.size() else []):
+		for c in cands:
 			var r2: Dictionary = c[0]
-			if r2 == r:
+			if is_same(r2, r):
 				continue
 			var dir2 := -1 if c[1] else 1                    # leaving from that end
 			if int(r2["o"]) == 1 and dir2 < 0:
@@ -1690,7 +1760,7 @@ func _choose(v: Dictionary) -> Array:
 		if k < plan.size():
 			var want: Array = plan[k]
 			for o in opts:
-				if o[1] == want[0] and int(o[2]) == int(want[1]):
+				if is_same(o[1], want[0]) and int(o[2]) == int(want[1]):
 					pick = o
 					route_matched = true
 					break
@@ -1859,9 +1929,9 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 	while k != last and to_end < 40.0:
 		to_end += _pt(p, k).distance_to(_pt(p, k + int(v["dir"])))
 		k += int(v["dir"])
-	if to_end < 30.0 and v.get("pick_road") != r:          # (the way it'll go, chosen now: the indicator on)
+	if to_end < 30.0 and not is_same(v.get("pick_road"), r):          # (the way it'll go, chosen now: the indicator on)
 		_choose(v)
-	if v.get("pick_road") != r and float(v.get("turn_after", 0.0)) <= 0.0:
+	if not is_same(v.get("pick_road"), r) and float(v.get("turn_after", 0.0)) <= 0.0:
 		v["turn"] = 0.0
 	v["turn_after"] = maxf(float(v.get("turn_after", 0.0)) - delta * (float(v.get("every", THINK_EVERY)) if think else 1.0), 0.0)
 	if to_end < 18.0:                                     # (a bus or lorry slower into the turn: its size)
@@ -2256,7 +2326,7 @@ func _check_junction_yield(v: Dictionary, pos: Vector3, fwd: Vector3, side: Vect
 	for dk in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		for c in ends.get(key + dk, []):
 			var r2: Dictionary = c[0]
-			if r2 == r:
+			if is_same(r2, r):
 				continue
 			var their_class: String = r2["c"]
 			var their_priority: float = BIG.get(their_class, 1.0) * JUNCTION_PRIORITY_WEIGHT
@@ -2347,7 +2417,7 @@ func _uturn_test() -> void:
 		var node: int = _e_to[e]
 		var roads := {}
 		for f in _gout[node]:
-			roads[_e_road[f]] = true
+			roads[_e_road[f]["_rid"]] = true
 		if roads.size() != 1 or float(_e_len[e]) < 30.0:
 			continue                                         # (its end meets no other piece: a dead end, long enough)
 		var d: float = (_gpos[node] as Vector3).distance_to(me)
