@@ -1016,6 +1016,7 @@ func set_crouch(low: bool) -> bool:
 ## his hips go, yaw: the way he faces seated (as rotation.y). Awaitable. Without the clip: straight into the pose.
 const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
 const SIT_BACK := 0.42               # (SitDown's hips travel back this far onto the seat: its feet stand this far ahead)
+const SitPerson := preload("res://scripts/people/sit_person.gd")
 
 
 func sit_down_at(seat: Vector3, yaw: float, pose := "Sit") -> void:
@@ -1044,9 +1045,9 @@ func sit_down_at(seat: Vector3, yaw: float, pose := "Sit") -> void:
 		a.loop_mode = Animation.LOOP_NONE
 		anim.play("crowd/SitDown", 0.25)
 		await get_tree().create_timer(a.length - 0.05).timeout
-	global_position = Vector3(seat.x, seat.y, seat.z)      # (the hips over the seat: the seated pose's own place)
-	if anim.has_animation(pose):
-		anim.play(pose, 0.15)
+	if anim.has_animation(pose):                           # (into the seated pose, whose hips are its own place: he's
+		anim.play(pose, SitPerson.HANDOFF)                 #  slid back onto the seat over the crossfade, not jumped, so
+	await SitPerson._slide(self, Vector3(seat.x, seat.y, seat.z))   #  his hips stay still: sit_person.gd, the test)
 
 
 ## Up out of the seat he's in (the reverse: the feet first, the chest forward, up); then standing. Awaitable.
@@ -1055,12 +1056,12 @@ func stand_up_from_seat() -> void:
 		return
 	var my := model.global_rotation.y
 	var fwd := Vector3(sin(my), 0.0, cos(my))
-	if anim.has_animation("crowd/StandUp"):
-		global_position += fwd * SIT_BACK                 # (StandUp starts with the hips SIT_BACK behind the feet)
-		var a := anim.get_animation("crowd/StandUp")
+	if anim.has_animation("crowd/StandUp"):                # (StandUp starts with the hips SIT_BACK behind the feet: he's
+		var a := anim.get_animation("crowd/StandUp")        #  slid forward to them over the crossfade, the hips still)
 		a.loop_mode = Animation.LOOP_NONE
-		anim.play("crowd/StandUp", 0.15)
-		await get_tree().create_timer(a.length - 0.05).timeout
+		anim.play("crowd/StandUp", SitPerson.HANDOFF)
+		await SitPerson._slide(self, global_position + fwd * SIT_BACK)
+		await get_tree().create_timer(a.length - SitPerson.HANDOFF - 0.05).timeout
 	if gait:
 		gait.resume()                                      # (the tree has him again, from the pose he stood up in)
 	elif anim.has_animation("Idle"):

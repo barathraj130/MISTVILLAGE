@@ -1,6 +1,6 @@
 extends SceneTree
 ## The hand-over between a clip that sits (crowd/SitDown) and the seated clip, and from seated into crowd/StandUp, on a
-## woman and a man of the crowd: played at fixed 1/60 s steps, the node moved as sit_person.gd moves it, the hips
+## woman and a man of the crowd and on Karthik: played at fixed 1/60 s steps, the node moved as sit_person.gd moves it, the hips
 ## measured each step against where they were when it began (they should stay put: the person is sitting, not moving
 ## across the seat). "jump": the node jumped SIT_BACK at the start of the crossfade (as before: 42 cm, the legs shot
 ## out); "slide": moved evenly across it (sit_person.gd _slide: ~3 cm, one step's lag of the blend behind the node).
@@ -16,7 +16,7 @@ func _initialize() -> void:
 
 
 func _all() -> void:                                      # (in a running tree: the player poses the skeleton only there)
-	for who in [["crowd_w1", "w"], ["crowd_m1", "m"]]:
+	for who in [["crowd_w1", "w"], ["crowd_m1", "m"], ["story_karthik", "m"]]:   # (Karthik: player.gd sit_down_at)
 		for way in ["jump", "slide"]:
 			var a: float = await _run(who, way, true)
 			var b: float = await _run(who, way, false)
