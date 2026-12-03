@@ -1,6 +1,8 @@
 """The MotionBricks sit-down, cleaned up for the game, and exported as the men's SitDown.
 
-    Blender -b --factory-startup --python motionbricks_test/offline/make_sitdown.py -- [--out GLB] [--strip DIR]
+    Blender -b --factory-startup --python tools/motionbricks/make_sitdown.py -- [--name sitdown] [--poses our_sitdown]
+        [--clip SitDown] [--out GLB]
+(the same for StandUp, and on a woman's rig: the names say which files)
 Opens rig/sitdown_mb.blend (retarget.py's: the motion on crowd_m1), then:
   - lines it up with our own clip (the heading and place of the feet in its first frame against SitDown's)
   - the bones MotionBricks doesn't move (fingers, toes): our start pose to our end pose, eased
@@ -19,10 +21,13 @@ from mathutils import Matrix, Quaternion, Vector
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OFF = Path("motionbricks_test/offline").resolve()
-OUT = Path(args[args.index("--out") + 1]).resolve() if "--out" in args else (OFF / "rig" / "crowd_sitdown_mb_m.glb")
-bpy.ops.wm.open_mainfile(filepath=str(OFF / "rig" / "sitdown_mb.blend"))
+NAME = args[args.index("--name") + 1] if "--name" in args else "sitdown"          # (retarget.py's <name>_mb.blend)
+POSES = args[args.index("--poses") + 1] if "--poses" in args else "our_sitdown"    # (our_poses.py's npz)
+CLIP = args[args.index("--clip") + 1] if "--clip" in args else "SitDown"            # (the clip's name in the game)
+OUT = Path(args[args.index("--out") + 1]).resolve() if "--out" in args else (OFF / "rig" / f"crowd_{NAME}_mb_m.glb")
+bpy.ops.wm.open_mainfile(filepath=str(OFF / "rig" / f"{NAME}_mb.blend"))
 arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
-our = np.load(OFF / "out" / "our_sitdown.npz")
+our = np.load(OFF / "out" / f"{POSES}.npz")
 on = list(our["names"])
 act = arm.animation_data.action
 N = int(act.frame_range[1])
@@ -157,7 +162,7 @@ print("SITDOWN %d frames (%.2f s); feet move at most %.4f m/s; hips end at %s"
       % (N, N / 30.0, max(slide), tuple(round(x, 3) for x in pbs["pelvis"].head)))
 
 # export: the armature and this clip only
-act.name = "SitDown"
+act.name = CLIP
 for x in list(bpy.data.actions):
     if x != act:
         bpy.data.actions.remove(x)
@@ -179,5 +184,5 @@ o.select_set(True)
 bpy.context.view_layer.objects.active = arm
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', use_selection=True, export_yup=True,
                           export_skins=True, export_animations=True, export_animation_mode='ACTIONS')
-bpy.ops.wm.save_as_mainfile(filepath=str(OFF / "rig" / "sitdown_clean.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=str(OFF / "rig" / f"{NAME}_clean.blend"))
 print("SITDOWN exported", OUT)

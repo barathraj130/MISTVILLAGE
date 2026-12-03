@@ -7,7 +7,12 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+A = sys.argv[sys.argv.index("--") + 1:]
+out = Path(A[0]).resolve()
+CLIP = A[A.index("--clip") + 1] if "--clip" in A else "SitDown"
+OLD = A[A.index("--old") + 1] if "--old" in A else "godot/assets/people/crowd_clips_m.glb"
+NEW = A[A.index("--new") + 1] if "--new" in A else "motionbricks_test/offline/rig/crowd_sitdown_mb_m.glb"
+RIG = A[A.index("--rig") + 1] if "--rig" in A else "godot/assets/people/crowd_m1.glb"
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -24,9 +29,9 @@ def action_from(glb, name):
     return a
 
 
-old = action_from("godot/assets/people/crowd_clips_m.glb", "SitDown")
-new = action_from("motionbricks_test/offline/rig/crowd_sitdown_mb_m.glb", "SitDown")
-bpy.ops.import_scene.gltf(filepath="godot/assets/people/crowd_m1.glb")
+old = action_from(OLD, CLIP)
+new = action_from(NEW, CLIP)
+bpy.ops.import_scene.gltf(filepath=RIG)
 arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
 sc = bpy.context.scene
 sc.render.engine = "BLENDER_WORKBENCH"

@@ -22,7 +22,8 @@ par = d["parents"]
 frames = d["poses"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=str(Path("godot/assets/people/crowd_m1.glb").resolve()))
+RIG = a[a.index("--rig") + 1] if "--rig" in a else "godot/assets/people/crowd_m1.glb"   # (the body it goes on)
+bpy.ops.import_scene.gltf(filepath=str(Path(RIG).resolve()))
 arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
 bones = arm.data.bones
 

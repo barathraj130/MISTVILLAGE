@@ -1,7 +1,8 @@
 """The game's SitDown made with MotionBricks, between our OWN poses (the first and last frame of crowd_clips_m.glb's
 SitDown: standing, and seated with the hips 0.41 m back), converted to the SOMA skeleton by bone directions.
 
-    motionbricks_test/.venv/bin/python tools/motionbricks/sitdown.py [--tokens 11]
+    motionbricks_test/.venv/bin/python tools/motionbricks/sitdown.py [--tokens 11] [--poses our_sitdown] [--name sitdown]
+(any clip of ours: --poses names our_poses.py's npz in out/, --name the files it writes: <name>_mb.npz ...)
 Writes out/sitdown_mb.npz (the generated motion, as generate.py's) and out/sitdown_ends.npz (our two poses as SOMA
 poses, for the round-trip check).
 """
@@ -25,6 +26,8 @@ from motionbricks.utils.space_conversion_utils import FacingDirectionType, Space
 
 OUT = Path(__file__).resolve().parents[2] / "motionbricks_test" / "offline" / "out"
 SEED = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else 0
+POSES = sys.argv[sys.argv.index("--poses") + 1] if "--poses" in sys.argv else "our_sitdown"
+NAME = sys.argv[sys.argv.index("--name") + 1] if "--name" in sys.argv else "sitdown"
 TOKENS = tuple(int(x) for x in sys.argv[sys.argv.index("--tokens") + 1].split(",")) if "--tokens" in sys.argv else None
 
 
@@ -121,7 +124,7 @@ def main():
     names = list(skel.joint_names) if hasattr(skel, "joint_names") else [skel.joint_name(i) for i in range(skel.num_joints)]
     parents = skel.parent_indices.numpy()
     ref = skel.reference_local_transforms.numpy()
-    our = np.load(OUT / "our_sitdown.npz")
+    our = np.load(OUT / f"{POSES}.npz")
     scale = float(our["rest_head"][list(our["names"]).index("pelvis")][2]) / soma_fk(ref, parents)[0][0][1]
     to_rt = SpaceConverter(FacingDirectionType.MUJOCO).convert_transform(wp.transform_identity())
     poses = {}
@@ -133,7 +136,7 @@ def main():
         rt[0, :3] = np.array(wp.transform_get_translation(r2))
         rt[0, 3:7] = np.array(wp.transform_get_rotation(r2))
         poses[tag] = (loc, rt)
-    np.savez(OUT / "sitdown_ends.npz", names=np.array(names), parents=parents, reference=ref, scale=scale,
+    np.savez(OUT / f"{NAME}_ends.npz", names=np.array(names), parents=parents, reference=ref, scale=scale,
              start=poses["start"][1], end=poses["end"][1])
     eng = MotionBricksSOMAEngine(SOMA_N1_FP16_ONNX_PATH, model_to_runtime=to_rt, bake_cuda_graph=False)
     ctx_tok = eng.create_input(skel)
@@ -149,10 +152,10 @@ def main():
     eng.generate_animation(ctx_tok, tgt_tok, out, config=cfg)
     frames = out.num_frames
     print("SITDOWN %d frames (%.2f s) in %.0f ms; scale %.3f" % (frames, frames / 30.0, (time.perf_counter() - t) * 1000, scale))
-    np.savez(OUT / "sitdown_mb.npz", names=np.array(names), parents=parents, poses=out.poses[:frames].numpy(),
+    np.savez(OUT / f"{NAME}_mb.npz", names=np.array(names), parents=parents, poses=out.poses[:frames].numpy(),
              contacts=out.foot_contacts[:frames].numpy(), reference=ref, context=ctx.numpy(), target=tgt.numpy())
     # (the two ends alone as a 2-frame "motion", for the round trip back onto our rig)
-    np.savez(OUT / "sitdown_ends_motion.npz", names=np.array(names), parents=parents, reference=ref,
+    np.savez(OUT / f"{NAME}_ends_motion.npz", names=np.array(names), parents=parents, reference=ref,
              poses=np.stack([poses["start"][1], poses["end"][1]]).astype(np.float32), contacts=np.zeros((2, 4)))
 
 

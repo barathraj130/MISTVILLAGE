@@ -9,8 +9,9 @@ const SRC := {"m": "res://assets/people/crowd_clips_m.glb", "w": "res://assets/p
 ## Clips made another way that take the place of the ones above of the same name (--oldsitdown: the old ones, to
 ## compare). SitDown (2026-12-03): made with MotionBricks between SitDown's own first and last poses, the feet pinned
 ## (tools/motionbricks/README.md): the hips hinge, the knees come over the feet,
-## the hands go to the thighs as he lowers himself.
-const OVERRIDE := {"m": ["res://assets/people/crowd_sitdown_mb_m.glb"]}
+## the hands go to the thighs as he lowers himself. StandUp the same way, from StandUp's own poses: he leans over his
+## feet and pushes off his thighs. The women's keep theirs: made this way, the saree tore open at the knees.
+const OVERRIDE := {"m": ["res://assets/people/crowd_sitdown_mb_m.glb", "res://assets/people/crowd_standup_mb_m.glb"]}
 const Kit := preload("res://scripts/story/food_kit.gd")
 const AnimLod := preload("res://scripts/people/anim_lod.gd")
 
