@@ -1157,6 +1157,10 @@ func _traffic_test() -> void:
 							v["kind"], v["speed"], o["kind"], o["speed"], (v["fwd"] as Vector3).dot(o["fwd"]), str(v["road"] == o["road"]),
 							int(v["i"]), int(o["i"]), float(v["t"]), float(o["t"]), float(v["stunned"]), float(o["stunned"]),
 							float(v.get("pass", 0.0)), float(o.get("pass", 0.0)), str((v["pos"] as Vector3).snapped(Vector3.ONE * 0.1))])
+						for w in [v, o]:                     # (each one's piece: a junction's way across, a T-junction's cut, its way)
+							print("TRAFFICTEST   %s: dir %d, %d points, %s%s%s, waiting %.1f s, U-turn %s" % [w["kind"], int(w["dir"]),
+								(w["road"]["p"] as PackedFloat32Array).size() / 3, w["road"]["c"], " bridge" if w["road"].get("bridge", false) else "",
+								" cut" if w["road"].has("tee_of") else "", float(w.get("wait", 0.0)), str(w.has("uturn"))])
 			for sg in traffic.signals:                      # (past a red head facing it, moving)
 				var rel2: Vector3 = (sg[0] as Vector3) - (v["pos"] as Vector3)
 				var face := Vector3(sin(float(sg[1])), 0, cos(float(sg[1])))

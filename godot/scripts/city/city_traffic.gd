@@ -285,8 +285,8 @@ static func _near(grid: Dictionary, p: Vector3) -> Array:
 
 func _index() -> void:
 	var _ti0 := Time.get_ticks_usec()
-	ends.clear()
 	signals.clear()
+	var base: Array = []
 	for k in streamer.loaded:
 		var node: Node3D = streamer.loaded[k]
 		for r in node.get_meta("roads", []):
@@ -295,16 +295,8 @@ func _index() -> void:
 			var p: PackedFloat32Array = r["p"]
 			if p.size() < 6:
 				continue
-			if not r.has("_rid"):                         # (a small id: road pieces compared and kept by it, not by
-				r["_rid"] = _rid_next                     #  their whole contents, which Godot compares point by point)
-				_rid_next += 1
 			r["node"] = node
-			for at_end in [false, true]:
-				var i: int = (p.size() / 3 - 1) if at_end else 0
-				var key := Vector2i(roundi(p[i * 3]), roundi(p[i * 3 + 2]))
-				if not ends.has(key):
-					ends[key] = []
-				ends[key].append([r, at_end])
+			base.append(r)
 		signals.append_array(node.get_meta("signals", []))
 	sig_grid.clear()
 	for sg in signals:
@@ -313,9 +305,144 @@ func _index() -> void:
 			sig_grid[c] = []
 		sig_grid[c].append(sg)
 
-	_request_graph()                                       # (the route planner's graph and the junctions: on a worker)
+	_request_graph(base)                                   # (the pieces cut at T-junctions, their ends, the route
+	                                                       #  planner's graph and the junctions: on a worker)
 	if "--indexdebug" in OS.get_cmdline_user_args():
 		print("INDEXDEBUG main thread %.2f ms; %d ends" % [(Time.get_ticks_usec() - _ti0) / 1000.0, ends.size()])
+
+
+## T-junctions (2026-12-03): where a side street meets a road that goes on past it, the city has the side street's
+## piece end beside the middle of the other piece, not at an end of it, so joining ends alone (the junctions above)
+## left the side street a dead end: cars drove up to the main road and turned round in front of it. Each piece with
+## another's end within TEE of its middle (not near its own ends) is cut there into pieces of its own, a point put in
+## where the end meets it: the cut is then an ordinary junction, the side street's end joined to it. Kept on the tile's
+## piece (the same pieces each time, while the cuts don't change) so vehicles on them keep their place. On the graph's
+## worker (it reads the pieces, writes nothing to them: _apply_graph keeps the cuts).
+const TEE := 7.0                               # (a side street's end at most this far from the road it meets)
+const TEE_MARGIN := 5.0                        # (not within this of the road's own ends: those join as they are)
+
+
+static func _split_at_tees(base: Array) -> Array:
+	if "--notee" in OS.get_cmdline_user_args():             # (testing: as before, to compare)
+		return [base, {}]
+	var seg_grid := {}                                      # cell → [[road index, segment], ...]
+	for bi in base.size():
+		var p: PackedFloat32Array = base[bi]["p"]
+		for k in p.size() / 3 - 1:
+			var a := _pt(p, k)
+			var b := _pt(p, k + 1)
+			var c0 := Vector2i(floori((minf(a.x, b.x) - TEE) / GRID), floori((minf(a.z, b.z) - TEE) / GRID))
+			var c1 := Vector2i(floori((maxf(a.x, b.x) + TEE) / GRID), floori((maxf(a.z, b.z) + TEE) / GRID))
+			for cx in range(c0.x, c1.x + 1):
+				for cz in range(c0.y, c1.y + 1):
+					var key := Vector2i(cx, cz)
+					if not seg_grid.has(key):
+						seg_grid[key] = []
+					seg_grid[key].append([bi, k])
+	var cuts := {}                                          # road index → [[distance along it, point], ...]
+	for bi in base.size():
+		var p: PackedFloat32Array = base[bi]["p"]
+		var n := p.size() / 3
+		for at_end in [false, true]:
+			var e := _pt(p, n - 1 if at_end else 0)
+			var best := TEE
+			var hit: Array = []
+			for sk in seg_grid.get(Vector2i(floori(e.x / GRID), floori(e.z / GRID)), []):
+				if sk[0] == bi:
+					continue
+				var p2: PackedFloat32Array = base[sk[0]]["p"]
+				var a := _pt(p2, sk[1])
+				var b := _pt(p2, sk[1] + 1)
+				var ab := Vector2(b.x - a.x, b.z - a.z)
+				var t := clampf(Vector2(e.x - a.x, e.z - a.z).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+				var q := a.lerp(b, t)
+				var d := Vector2(e.x - q.x, e.z - q.z).length()
+				if d < best:
+					best = d
+					hit = [sk[0], sk[1], t, q]
+			if hit.is_empty():
+				continue
+			var p2: PackedFloat32Array = base[hit[0]]["p"]
+			var along := 0.0
+			var total := 0.0
+			for k in p2.size() / 3 - 1:
+				var sl := _pt(p2, k).distance_to(_pt(p2, k + 1))
+				if k < int(hit[1]):
+					along += sl
+				elif k == int(hit[1]):
+					along += sl * float(hit[2])
+				total += sl
+			if along < TEE_MARGIN or total - along < TEE_MARGIN:
+				continue                                        # (near its end: an ordinary junction already)
+			if not cuts.has(hit[0]):
+				cuts[hit[0]] = []
+			cuts[hit[0]].append([along, hit[1], hit[2], hit[3]])
+	var out: Array = []
+	var split := {}                                         # road index → [its cuts, its pieces]
+	for bi in base.size():
+		var r: Dictionary = base[bi]
+		if not cuts.has(bi):
+			out.append(r)
+			continue
+		var cl: Array = cuts[bi]
+		cl.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+		var keep: Array = []
+		for c in cl:                                            # (two ends at one place: one cut)
+			if keep.is_empty() or float(c[0]) - float(keep[keep.size() - 1][0]) > 3.0:
+				keep.append(c)
+		var sig := ""
+		for c in keep:
+			sig += "%d:%.2f;" % [int(c[1]), float(c[2])]
+		if r.get("_split_key", "") == sig:
+			out.append_array(r["_split"])
+			split[bi] = [sig, r["_split"]]
+			continue
+		var p: PackedFloat32Array = r["p"]
+		var n := p.size() / 3
+		var pts: Array = [_pt(p, 0)]                            # (its points with the cuts put in; where each cut is)
+		var at: Array = []
+		var ci := 0
+		for k in n - 1:
+			while ci < keep.size() and int(keep[ci][1]) == k:
+				var q: Vector3 = keep[ci][3]
+				if (pts[pts.size() - 1] as Vector3).distance_to(q) <= 0.3:
+					at.append(pts.size() - 1)
+				else:
+					pts.append(q)
+					at.append(pts.size() - 1)
+				ci += 1
+			var nx := _pt(p, k + 1)
+			if (pts[pts.size() - 1] as Vector3).distance_to(nx) > 0.3 or k == n - 2:
+				if (pts[pts.size() - 1] as Vector3).distance_to(nx) <= 0.3:
+					pts[pts.size() - 1] = nx                     # (a cut right on its last point: the point itself)
+				else:
+					pts.append(nx)
+		var bounds: Array = [0]
+		for i in at:
+			if i > int(bounds[bounds.size() - 1]) and i < pts.size() - 1:
+				bounds.append(i)
+		bounds.append(pts.size() - 1)
+		var parts: Array = []
+		for j in bounds.size() - 1:
+			var pp := PackedFloat32Array()
+			for i in range(int(bounds[j]), int(bounds[j + 1]) + 1):
+				var v3: Vector3 = pts[i]
+				pp.append_array(PackedFloat32Array([v3.x, v3.y, v3.z]))
+			parts.append(pp)
+		if parts.size() < 2:
+			out.append(r)
+			continue
+		var pieces: Array = []
+		for pp in parts:
+			var piece := r.duplicate()
+			for key in ["_rid", "_n0", "_n1", "_split", "_split_key"]:
+				piece.erase(key)
+			piece["p"] = pp
+			piece["tee_of"] = r.get("_rid", -1)
+			pieces.append(piece)
+		split[bi] = [sig, pieces]
+		out.append_array(pieces)
+	return [out, split]
 
 
 ## Build bus routes, taxi stands, and auto stands from city layout
@@ -649,24 +776,47 @@ var _gdirty := false
 var _gresult := {}
 
 
-func _request_graph() -> void:
+var _gbase: Array = []
+
+
+func _request_graph(base: Array) -> void:
+	_gbase = base
 	if _gtask >= 0:
 		_gdirty = true                                     # (one at a time: again when this one's done)
 		return
-	var items: Array = []                                  # [pos, road, at_end]
-	for key in ends:
-		for c in ends[key]:
-			var r: Dictionary = c[0]
-			var p: PackedFloat32Array = r["p"]
-			items.append([_pt(p, (p.size() / 3 - 1) if c[1] else 0), r, c[1]])
 	if "--syncgraph" in OS.get_cmdline_user_args():
-		_apply_graph(_compute_graph(items))
+		_apply_graph(_graph_of(base))
 		return
-	_gtask = WorkerThreadPool.add_task(_graph_task.bind(items), false, "traffic graph")
+	_gtask = WorkerThreadPool.add_task(_graph_task.bind(base), false, "traffic graph")
 
 
-func _graph_task(items: Array) -> void:
-	_gresult = _compute_graph(items)
+func _graph_task(base: Array) -> void:
+	_gresult = _graph_of(base)
+
+
+## The tile pieces cut at T-junctions, then the graph over what that leaves (on the worker).
+static func _graph_of(base: Array) -> Dictionary:
+	var t0 := Time.get_ticks_usec()
+	var sp: Array = _split_at_tees(base)
+	var items: Array = []                                  # [pos, road, at_end]
+	for r in sp[0]:
+		var p: PackedFloat32Array = r["p"]
+		items.append([_pt(p, 0), r, false])
+		items.append([_pt(p, p.size() / 3 - 1), r, true])
+	var g := _compute_graph(items)
+	var en := {}                                           # (the ends by the metre: _spawn, _choose before a graph)
+	for it in items:
+		var q: Vector3 = it[0]
+		var key := Vector2i(roundi(q.x), roundi(q.z))
+		if not en.has(key):
+			en[key] = []
+		en[key].append([it[1], it[2]])
+	g["ends"] = en
+	g["base"] = base
+	g["split"] = sp[1]
+	g["pieces"] = sp[0]
+	g["worker_ms"] = (Time.get_ticks_usec() - t0) / 1000.0
+	return g
 
 
 func _poll_graph() -> void:
@@ -680,7 +830,7 @@ func _poll_graph() -> void:
 	stats["graph_apply_ms_max"] = maxf(float(stats.get("graph_apply_ms_max", 0.0)), snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.01))
 	if _gdirty:
 		_gdirty = false
-		_request_graph()
+		_request_graph(_gbase)
 
 
 ## The graph from a snapshot of the ends (no scene, no writes to the pieces: safe on a worker).
@@ -726,7 +876,7 @@ static func _compute_graph(items: Array) -> Dictionary:
 		item_node[i] = id
 		(node_ends[id] as Array).append([items[i][1], items[i][2]])
 		gpos[id] = (gpos[id] as Vector3) + (items[i][0] as Vector3)
-		var rid: int = (items[i][1] as Dictionary)["_rid"]
+		var rid: int = i / 2                                 # (each piece's two ends, one after the other)
 		if not ends_of.has(rid):
 			ends_of[rid] = [-1, -1, items[i][1]]
 		ends_of[rid][1 if items[i][2] else 0] = id
@@ -774,6 +924,28 @@ static func _compute_graph(items: Array) -> Dictionary:
 func _apply_graph(g: Dictionary) -> void:
 	if g.is_empty():
 		return
+	var _tz := Time.get_ticks_usec()
+	var base: Array = g["base"]
+	var split: Dictionary = g["split"]
+	for bi in base.size():                                 # (the cuts kept on the tile's piece; a vehicle still on a
+		var r: Dictionary = base[bi]                       #  whole piece now cut finds its way on by the ends within a
+		if split.has(bi):                                  #  metre: the cut pieces' ends are there)
+			if r.get("_split_key", "") != split[bi][0]:
+				r["_split_key"] = split[bi][0]
+				r["_split"] = split[bi][1]
+				stats["tee_cuts"] = int(stats.get("tee_cuts", 0)) + (split[bi][1] as Array).size() - 1
+			r.erase("_n0")
+			r.erase("_n1")
+		elif r.has("_split"):
+			r.erase("_split")
+			r.erase("_split_key")
+	ends = g["ends"]
+	for r in g["pieces"]:
+		if not r.has("_rid"):                              # (a small id: road pieces compared and kept by it, not by
+			r["_rid"] = _rid_next                          #  their whole contents, which Godot compares point by point)
+			_rid_next += 1
+	var _ta := Time.get_ticks_usec()
+	stats["graph_worker_ms_max"] = maxf(float(stats.get("graph_worker_ms_max", 0.0)), snappedf(float(g.get("worker_ms", 0.0)), 0.1))
 	var items: Array = g["items"]
 	var item_node: PackedInt32Array = g["item_node"]
 	for i in items.size():
@@ -794,6 +966,8 @@ func _apply_graph(g: Dictionary) -> void:
 	var keys: Array = streamer.loaded.keys()
 	keys.sort()
 	var sig := str(keys)
+	if "--indexdebug" in OS.get_cmdline_user_args():
+		print("APPLYDEBUG ends %.2f ms, the rest %.2f ms" % [(_ta - _tz) / 1000.0, (Time.get_ticks_usec() - _ta) / 1000.0])
 	if sig != _tiles_sig:                                 # (stops and stands from the tiles now loaded: rebuilt as they
 		_tiles_sig = sig                                  #  change, not once before any had loaded)
 		_build_transport_routes()
@@ -1081,17 +1255,65 @@ func _start_uturn(v: Dictionary) -> bool:
 	var path := _uturn_path(lane, half_w, R, hl, hw)
 	if path.is_empty():
 		return false
-	stats["uturn_started"] += 1
 	var pts: Array = []
-	for s in path:
-		var heading: Vector3 = f * cos(float(s[2])) + left * sin(float(s[2]))
-		pts.append([here + f * float(s[0]) + left * float(s[1]) + Vector3(0, LIFT, 0), heading, bool(s[3])])
+	var backed := 0.0
+	for back in UT_BACK:                                     # (where it stopped; or backed straight up the road first)
+		pts.clear()
+		var lane_pt := here + left * lane + Vector3(0, LIFT, 0)
+		for k in int(back / UT_STEP):
+			pts.append([lane_pt - f * (k * UT_STEP), f, k > 0])
+		for s in path:
+			var heading: Vector3 = f * cos(float(s[2])) + left * sin(float(s[2]))
+			pts.append([here + f * (float(s[0]) - back) + left * float(s[1]) + Vector3(0, LIFT, 0), heading, bool(s[3]) or (back > 0.0 and pts.size() == int(back / UT_STEP))])
+		if _uturn_clear(v, pts):
+			backed = back
+			break
+		stats["uturn_parked_blocked"] = int(stats.get("uturn_parked_blocked", 0)) + 1
+		pts.clear()
+	if pts.is_empty():
+		return false                                         # (a parked car, a wall, wherever it could turn: it waits)
+	stats["uturn_started"] += 1
 	var sweep: Array = []                                    # (where its body will be: every ~0.5 m of the turn)
 	for k in range(0, pts.size(), 10):
 		sweep.append(pts[k][0])
-	v["uturn"] = {"pts": pts, "k": 0, "acc": 0.0, "pause": 0.6, "sweep": sweep, "end_idx": idx}
+	v["uturn"] = {"pts": pts, "k": 0, "acc": 0.0, "pause": 0.6, "sweep": sweep, "end_idx": idx, "back": backed}
 	v["turn"] = -1.0                                         # (the right indicator)
 	v["speed"] = 0.0
+	return true
+
+
+## Parked cars, walls and street furniture (2026-12-03): the turn was worked out on the road's width alone, so a car
+## turning round swung its tail into a car parked at the kerb. Each pose of the turn (every 0.25 m) is now tried as a box
+## the vehicle's size (from half a metre above the road, so the road and kerbs don't count) against what's solid and
+## still; where it touches, the turn is tried again after backing straight up the road 6, 12 or 18 m (a car backs to a
+## wider place). Moving vehicles are _check_uturn_gap's.
+const UT_BACK := [0.0, 6.0, 12.0, 18.0]
+var _ut_box: BoxShape3D
+var _ut_q: PhysicsShapeQueryParameters3D
+
+
+func _uturn_clear(v: Dictionary, pts: Array) -> bool:
+	if not is_inside_tree():
+		return true
+	if _ut_q == null:
+		_ut_box = BoxShape3D.new()
+		_ut_q = PhysicsShapeQueryParameters3D.new()
+		_ut_q.shape = _ut_box
+		_ut_q.collision_mask = 1 | 4
+		_ut_q.collide_with_areas = false
+	var dims: Vector3 = DIMS.get(v["kind"], Vector3(1.7, 1.5, 4.0))
+	_ut_box.size = Vector3(dims.x + 0.2, maxf(dims.y - 0.5, 0.6), dims.z + 0.2)
+	var space := get_world_3d().direct_space_state
+	for k in range(0, pts.size(), 5):
+		var fwd: Vector3 = pts[k][1]
+		var at: Vector3 = (pts[k][0] as Vector3) + Vector3(0, 0.5 + _ut_box.size.y * 0.5, 0)
+		_ut_q.transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), at)
+		for hit in space.intersect_shape(_ut_q, 6):
+			var col = hit.get("collider")
+			if col is StaticBody3D and not col is AnimatableBody3D:
+				if "--uturntest" in OS.get_cmdline_user_args():
+					print("UTURNTEST turn blocked by %s at %s" % [str((col as Node).name), str(at.snapped(Vector3.ONE * 0.1))])
+				return false
 	return true
 
 
@@ -1296,16 +1518,25 @@ func _route_stats(delta: float) -> void:
 
 ## Is the way the turn sweeps clear: no one (moving or stood) where its body will be? (A car stopped behind it was
 ## let through before: it backed into it, and the two waited on each other for ever.)
+## How far a vehicle turning round has still to back straight up the road before it turns (a follower stops that
+## much further off).
+static func _ut_backing(o: Dictionary) -> float:
+	var u: Dictionary = o["uturn"]
+	return maxf(float(u.get("back", 0.0)) - int(u["k"]) * UT_STEP, 0.0)
+
+
 func _check_uturn_gap(v: Dictionary) -> bool:
 	var pos: Vector3 = v["pos"]
 	var sweep: Array = v["uturn"]["sweep"] if v.has("uturn") else [pos]
-	for o in _near(_veh_grid, pos):
+	var from := (int(v["uturn"]["k"]) / 10) if v.has("uturn") else 0   # (only where it's still to go: not the way
+	for o in _near(_veh_grid, pos):                                      #  it has come, where one may now follow)
 		if o == v:
 			continue
 		var op: Vector3 = o["pos"]
 		var reach: float = float(o["half"]) + float(v["half"]) * 0.6 + 0.5
-		for q in sweep:
-			if Vector2(op.x - (q as Vector3).x, op.z - (q as Vector3).z).length() < reach:
+		for qi in range(mini(from, sweep.size() - 1), sweep.size()):
+			var q: Vector3 = sweep[qi]
+			if Vector2(op.x - q.x, op.z - q.z).length() < reach:
 				return false
 	return true
 
@@ -1657,8 +1888,12 @@ func _next(v: Dictionary) -> bool:
 		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 		var seen: bool = (cam == null or cam.is_position_in_frustum(v["pos"])) and (v["pos"] as Vector3).distance_to(me2) < 150.0
 		if seen or v.get("test_uturn", false):
-			if _start_uturn(v):
-				return false
+			var now_ms := Time.get_ticks_msec()
+			if now_ms >= int(v.get("ut_retry", 0)):         # (blocked: tried again each second, not each step)
+				if _start_uturn(v):
+					v.erase("ut_retry")
+					return false
+				v["ut_retry"] = now_ms + 1000
 			v["stuck_t"] = float(v.get("stuck_t", 0.0)) + 0.1   # (it doesn't fit: a while, then round when unseen)
 			if float(v["stuck_t"]) < 20.0:
 				return false
@@ -1940,7 +2175,7 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 		var along := rel.dot(fwd)
 		var tie := along > -0.5 and along <= 0.0 and (v["body"] as Object).get_instance_id() > (o["body"] as Object).get_instance_id()
 		if (along > 0.0 or tie) and along < 40.0 and absf(rel.dot(side)) < 1.2 + float(o.get("w", 0.9)) + float(v.get("w", 0.9)) * 0.3:
-			var g := along - float(o["half"]) - float(v["half"]) - (9.0 if o.has("uturn") else 0.0)   # (one turning round:
+			var g := along - float(o["half"]) - float(v["half"]) - (9.0 + _ut_backing(o) if o.has("uturn") else 0.0)   # (one turning round:
 			#  kept clear of where it will back into)
 			if g < gap:
 				gap = g
@@ -2424,12 +2659,14 @@ func _uturn_test() -> void:
 			continue
 		done[wide] = true
 		await _uturn_try(e, "wide" if wide else "narrow")
+		if not wide:
+			await _uturn_try(e, "parked", true)            # (again, a car parked where the plain turn would swing)
 		if done.size() == 2:
 			break
 	print("UTURNTEST done")
 
 
-func _uturn_try(e: int, label: String) -> void:
+func _uturn_try(e: int, label: String, stage := false) -> void:
 	var v: Dictionary = {}
 	for o in vehicles:
 		if o["kind"] in ["hatchback", "sedan", "taxi"] and not o.has("uturn") and not o.has("visit"):
@@ -2443,6 +2680,34 @@ func _uturn_try(e: int, label: String) -> void:
 	var p: PackedFloat32Array = r["p"]
 	var n := p.size() / 3
 	var last := n - 1 if dir > 0 else 0
+	var endp := _pt(p, last)                                 # (what's near this dead end: the nearest other junctions,
+	var near: Array = []                                     #  how far, and how far off straight on)
+	for id in _gpos.size():
+		if id == _e_to[e]:
+			continue
+		var d3: Vector3 = (_gpos[id] as Vector3) - endp
+		var dd := Vector2(d3.x, d3.z).length()
+		if dd < 30.0:
+			var ang := rad_to_deg(Vector2((_e_in[e] as Vector3).x, (_e_in[e] as Vector3).z).angle_to(Vector2(d3.x, d3.z)))
+			near.append("%.1f m at %.0f°" % [dd, ang])
+	print("UTURNTEST %s dead end at %s: other junctions within 30 m: %s" % [label, str(endp.snapped(Vector3.ONE * 0.1)), str(near)])
+	var passing: Array = []                                  # (any road piece passing close, of any kind)
+	for k in streamer.loaded:
+		for r3 in (streamer.loaded[k] as Node).get_meta("roads", []):
+			if is_same(r3, r):
+				continue
+			var p3: PackedFloat32Array = r3["p"]
+			var n3 := p3.size() / 3
+			var best := INF
+			var bi := -1
+			for q in n3:
+				var dq := Vector2(_pt(p3, q).x - endp.x, _pt(p3, q).z - endp.z).length()
+				if dq < best:
+					best = dq
+					bi = q
+			if best < 15.0:
+				passing.append("%s %.1f m (point %d of %d)%s%s" % [r3["c"], best, bi, n3, " fly" if r3.get("fly", false) else "", "" if r3["c"] in DRIVE else " NOT DRIVEN"])
+	print("UTURNTEST %s road pieces within 15 m: %s" % [label, str(passing)])
 	var i := last
 	var gone := 0.0
 	while i - dir >= 0 and i - dir < n and gone < 25.0:      # (25 m back from the end)
@@ -2461,6 +2726,41 @@ func _uturn_try(e: int, label: String) -> void:
 	v["test_uturn"] = true
 	_place(v)
 	var start_dir: Vector3 = _e_in[e]
+	var staged: StaticBody3D = null
+	var touched := 0
+	var car_q := PhysicsShapeQueryParameters3D.new()
+	if stage:                                                # (a parked car by the kerb where the turn, as it was,
+		var fe: Vector3 = _e_in[e]                           #  swings closest to it)
+		var lf := Vector3(fe.z, 0, -fe.x)
+		var hwid: float = float(r.get("w", 6.0)) * 0.5
+		var plain := _uturn_path(_lane(r), hwid, float(UTURN_TURNING_RADIUS.get(v["kind"], 5.5)), float(v["half"]), float(v["w"]))
+		var lowest := [0.0, 0.0]
+		for sp in plain:
+			if float(sp[1]) < float(lowest[1]):
+				lowest = [float(sp[0]), float(sp[1])]
+		var pd := Vector3(1.75, 1.45, 4.4)
+		staged = StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = pd
+		cs.shape = bs
+		staged.add_child(cs)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = pd
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.85, 0.1, 0.1)
+		bm.material = mat
+		mi.mesh = bm
+		staged.add_child(mi)
+		add_child(staged)
+		var at := endp + fe * float(lowest[0]) + lf * (-(hwid - pd.x * 0.5 + 0.2)) + Vector3(0, LIFT + pd.y * 0.5, 0)
+		staged.global_transform = Transform3D(Basis.looking_at(-fe, Vector3.UP), at)
+		print("UTURNTEST %s: a parked car staged by the right kerb %.1f m along from the end" % [label, float(lowest[0])])
+		var dims: Vector3 = DIMS[v["kind"]]
+		var cb := BoxShape3D.new()
+		cb.size = dims - Vector3(0.1, 0.1, 0.1)
+		car_q.shape = cb
 	await get_tree().create_timer(0.5).timeout              # (set down there: its body caught up, then measured)
 	var worst_move := 0.0
 	var worst_turn := 0.0
@@ -2470,6 +2770,22 @@ func _uturn_try(e: int, label: String) -> void:
 	var turned := false
 	var after := 0.0
 	var started_at := -1.0
+	var shots := ""                                          # (--uturnshots=DIR: a picture from above every 2 s)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--uturnshots="):
+			shots = a.get_slice("=", 1)
+	var cam: Camera3D = null
+	var end_w: Vector3 = _pt(p, last)
+	if shots != "":
+		cam = Camera3D.new()
+		cam.fov = 50.0
+		add_child(cam)
+		var back: Vector3 = -(_e_in[e] as Vector3)
+		cam.global_position = end_w + back * 14.0 + Vector3.UP * 26.0   # (the end and the 18 m it may back up)
+		cam.look_at(end_w + back * 9.0, Vector3.UP)
+		cam.make_current()
+	var shot_t := 0.0
+	var shot_n := 0
 	while t < 120.0:
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
@@ -2482,10 +2798,24 @@ func _uturn_try(e: int, label: String) -> void:
 		worst_turn = maxf(worst_turn, rad_to_deg(Vector2(prev_f.x, prev_f.z).angle_to(Vector2(bf.x, bf.z))) if t > 0.05 else 0.0)
 		prev_p = bp
 		prev_f = bf
+		if staged != null:                                   # (its body against the staged car, each step)
+			car_q.transform = Transform3D((v["body"] as Node3D).global_basis, bp + Vector3(0, DIMS[v["kind"]].y * 0.5 + 0.25, 0))
+			for hit in get_world_3d().direct_space_state.intersect_shape(car_q, 8):
+				if hit.get("collider") == staged:
+					touched += 1
 		if v.has("uturn") and started_at < 0.0:
 			started_at = t
 		if started_at >= 0.0 and not v.has("uturn"):
 			turned = true
+		if cam != null and (started_at >= 0.0 or t > 1.0):
+			shot_t -= 1.0 / 60.0
+			if shot_t <= 0.0 and (not turned or after < 2.5):
+				shot_t = 2.0
+				await RenderingServer.frame_post_draw
+				var img := get_viewport().get_texture().get_image()
+				img.resize(img.get_width() / 2, img.get_height() / 2)
+				img.save_jpg(shots.path_join("uturn_%s_%02d.jpg" % [label, shot_n]), 0.85)
+				shot_n += 1
 		if turned:
 			after += 1.0 / 60.0
 			if after > 4.0:
@@ -2502,3 +2832,6 @@ func _uturn_try(e: int, label: String) -> void:
 		rad_to_deg(Vector2(start_dir.x, start_dir.z).angle_to(Vector2(fwd.x, fwd.z))) * -1.0 if false else rad_to_deg(acos(clampf(start_dir.dot(fwd), -1.0, 1.0))),
 		"left (its own lane)" if rel.dot(left_of_new) > 0.0 else "right (the wrong lane)", rel.dot(left_of_new),
 		worst_move, worst_turn, float(v["speed"])])
+	if staged != null:
+		print("UTURNTEST %s: steps touching the parked car %d" % [label, touched])
+		staged.queue_free()
