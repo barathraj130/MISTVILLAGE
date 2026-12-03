@@ -40,21 +40,13 @@ var _lamp_on: StandardMaterial3D           # an indicator lit (amber), a brake l
 var _brake_on: StandardMaterial3D
 
 # Route following constants
-const ROUTE_REASSIGN_DIST := 80.0          # re-route when this far from planned route polyline
-const ROUTE_WAYPOINT_BASE_RADIUS := 15.0   # base waypoint radius, scaled by speed
 const RECALC_COOLDOWN := 10.0              # seconds between A* recalculations
 
 # U-turn constants
-const UTURN_COOLDOWN := 30.0                 # minimum seconds between U-turns
-const UTURN_APPROACH_SPEED := 3.0            # m/s when approaching turn point
-const UTURN_GAP_TIME := 8.0                  # minimum gap in oncoming traffic (seconds)
 const UTURN_MAX_WAIT := 30.0                 # max wait time before aborting
-const UTURN_MIN_ROAD_WIDTH := 6.0            # minimum road width for single-sweep U-turn
 const UTURN_TURNING_RADIUS := {"hatchback": 5.5, "sedan": 5.5, "taxi": 5.5, "auto": 4.0, "bus": 11.0, "lorry": 10.0}
 
 # Route assignment constants
-const ROUTE_MIN_LENGTH := 100.0            # minimum route length to accept (metres)
-const ROUTE_MAX_ATTEMPTS := 3              # max A* attempts per spawn
 const DESTINATION_REACHED_RADIUS := 20.0   # distance to consider destination reached
 
 # Bus/Taxi/Auto route constants
@@ -1222,7 +1214,6 @@ func _uturn_finish(v: Dictionary) -> void:
 	v["t"] = clampf(t, 0.0, 0.999)
 	v["turn"] = 0.0
 	v["speed"] = 0.0
-	v["last_uturn_time"] = Time.get_ticks_msec() / 1000.0
 	_place(v)
 	v["ease"] = end_pos - (v["pos"] as Vector3)              # (what's left between the turn's end and the lane: eased)
 	_place(v)
