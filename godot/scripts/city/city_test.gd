@@ -315,6 +315,10 @@ func _ready() -> void:
 		var ga = load("res://scripts/city/gfx_audit.gd").new()
 		ga.city = self
 		add_child.call_deferred(ga)
+	if "--womansit" in " ".join(OS.get_cmdline_user_args()):   # (a woman sits down on a bench: woman_sit_scene.gd)
+		var ws = load("res://scripts/people/woman_sit_scene.gd").new()
+		ws.city = self
+		add_child.call_deferred(ws)
 	if " ".join(OS.get_cmdline_user_args()).contains("--forestshots"):   # (testing: forest_shots.gd)
 		var fs = load("res://scripts/city/forest_shots.gd").new()
 		fs.city = self
@@ -460,7 +464,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--routestats"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--routestats", "--womansit"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -1760,7 +1764,7 @@ var _stuck_said := false
 func _unstick(dt: float) -> void:
 	if "--unsticktest" in OS.get_cmdline_user_args():   # (testing: tipped onto a kerb off the road, then G)
 		_unstick_test(dt)
-	if ("--falltest" in OS.get_cmdline_user_args() or "--gaittest" in OS.get_cmdline_user_args() or "--sittest" in OS.get_cmdline_user_args() or "--gangtest" in OS.get_cmdline_user_args() or " ".join(OS.get_cmdline_user_args()).contains("--standtest")) and walker == null and not has_meta("falltest") and Time.get_ticks_msec() > 9000 \
+	if ("--falltest" in OS.get_cmdline_user_args() or "--gaittest" in OS.get_cmdline_user_args() or "--sittest" in OS.get_cmdline_user_args() or "--womansit" in " ".join(OS.get_cmdline_user_args()) or "--gangtest" in OS.get_cmdline_user_args() or " ".join(OS.get_cmdline_user_args()).contains("--standtest")) and walker == null and not has_meta("falltest") and Time.get_ticks_msec() > 9000 \
 			and not car.freeze and car.global_position.y < 590.0 and absf(car.speed) < 0.5 and Time.get_ticks_msec() > 12000:
 		set_meta("falltest", true)                      # (testing: out of the car; player.gd does the rest)
 		print("FALLTEST car at %s, ground %.1f" % [str(car.global_position), streamer.height_at(car.global_position.x, car.global_position.z)])
