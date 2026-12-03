@@ -1088,6 +1088,10 @@ func _sit_test() -> void:
 	cam.look_at(seat + fwd * 0.2 + Vector3.UP * 0.6, Vector3.UP)
 	cam.make_current()
 	sit_down_at.call_deferred(seat, my - PI, "Sit")       # (the sitting runs; the pictures are taken as it goes)
+	if "--sitshots" in OS.get_cmdline_user_args():        # (--sitshots: a picture every quarter second through it,
+		for k in 14:                                       #  sitshot_00.jpg ... in user://)
+			await tree.create_timer(0.25).timeout
+			await _fall_snap("sitshot_%02d" % k)
 	await tree.create_timer(1.55).timeout
 	await _fall_snap("sit_1_going_down")
 	await tree.create_timer(1.6).timeout

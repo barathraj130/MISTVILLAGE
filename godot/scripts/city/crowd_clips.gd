@@ -6,6 +6,11 @@ extends RefCounted
 ##   hold(person, what)      "phone", "bag" or "" (nothing)
 
 const SRC := {"m": "res://assets/people/crowd_clips_m.glb", "w": "res://assets/people/crowd_clips_w.glb"}
+## Clips made another way that take the place of the ones above of the same name (--oldsitdown: the old ones, to
+## compare). SitDown (2026-12-03): made with MotionBricks between SitDown's own first and last poses, the feet pinned
+## (tools/motionbricks/README.md): the hips hinge, the knees come over the feet,
+## the hands go to the thighs as he lowers himself.
+const OVERRIDE := {"m": ["res://assets/people/crowd_sitdown_mb_m.glb"]}
 const Kit := preload("res://scripts/story/food_kit.gd")
 const AnimLod := preload("res://scripts/people/anim_lod.gd")
 
@@ -22,6 +27,23 @@ static func _source(sex: String) -> Array:
 		for n in ap.get_animation_list():
 			out.append([n, ap.get_animation(n).duplicate(true)])
 		src.free()
+	if not "--oldsitdown" in OS.get_cmdline_user_args():
+		for path in OVERRIDE.get(sex, []):
+			if not ResourceLoader.exists(path):
+				continue
+			var o := (load(path) as PackedScene).instantiate()
+			var oap := o.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+			for n in oap.get_animation_list():
+				var a := oap.get_animation(n).duplicate(true)
+				var i := -1
+				for k in out.size():
+					if str(out[k][0]) == str(n):
+						i = k
+				if i >= 0:
+					out[i] = [out[i][0], a]
+				else:
+					out.append([n, a])
+			o.free()
 	_libs[sex] = out
 	return out
 
