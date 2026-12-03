@@ -39,8 +39,12 @@ sc.render.resolution_x, sc.render.resolution_y = 420, 600
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
 sc.collection.objects.link(cam)
 sc.camera = cam
-cam.location = (4.2, 0.2, 0.95)
-cam.rotation_euler = (np.radians(90), 0, np.radians(90))
+if "--front" in A:                               # (three-quarters from the front: the hands on the thighs)
+    cam.location = (2.6, -3.0, 1.2)
+    cam.rotation_euler = (np.radians(84), 0, np.radians(41))
+else:
+    cam.location = (4.2, 0.2, 0.95)
+    cam.rotation_euler = (np.radians(90), 0, np.radians(90))
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0.62, 0.22), scale=(0.45, 0.4, 0.44))   # (a seat behind him)
 bpy.ops.mesh.primitive_plane_add(size=8)
 arm.animation_data_create()

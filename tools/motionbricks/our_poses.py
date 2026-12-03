@@ -1,4 +1,5 @@
-"""Our own poses out of a clip: each bone's posed head, tail and matrix (armature space) at its first and last frame.
+"""Our own poses out of a clip: each bone's posed head, tail and matrix (armature space) at its first and last frame,
+and every frame's matrices (all_mat).
 
     Blender -b --factory-startup --python motionbricks_test/offline/our_poses.py -- <glb> <clip> <out.npz>
 """
@@ -23,6 +24,11 @@ for tag, f in (("start", f0), ("end", f1)):
     data[tag + "_head"] = np.array([list(arm.pose.bones[n].head) for n in names])
     data[tag + "_tail"] = np.array([list(arm.pose.bones[n].tail) for n in names])
     data[tag + "_mat"] = np.array([np.array(arm.pose.bones[n].matrix) for n in names])
+all_m = []                                             # (every frame: a hybrid keeps some bones as our clip moves them)
+for f in range(f0, f1 + 1):
+    bpy.context.scene.frame_set(f)
+    all_m.append([np.array(arm.pose.bones[n].matrix) for n in names])
+data["all_mat"] = np.array(all_m)
 data["rest_head"] = np.array([list(arm.data.bones[n].head_local) for n in names])
 data["rest_tail"] = np.array([list(arm.data.bones[n].tail_local) for n in names])
 data["rest_mat"] = np.array([np.array(arm.data.bones[n].matrix_local) for n in names])

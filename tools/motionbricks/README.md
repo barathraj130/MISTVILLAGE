@@ -38,10 +38,23 @@ Any other clip of ours, on any crowd body (the men's StandUp; tried for the wome
     Blender -b --factory-startup --python tools/motionbricks/make_sitdown.py -- --name standup_m --poses our_standup_m --clip StandUp --out godot/assets/people/crowd_standup_mb_m.glb
     Blender -b --factory-startup --python tools/motionbricks/compare.py -- motionbricks_test/offline/cmp3/standup_m --clip StandUp --old godot/assets/people/crowd_clips_m.glb --new godot/assets/people/crowd_standup_mb_m.glb
 
-**The women's SitDown and StandUp were made this way and NOT used** (2026-12-03): the saree is a skirt moved by the
-leg bones, and the model's knees-forward bend and hands pressing on the thighs tore it open at the knees and sank the
-hands into it; their own clips keep the legs together and the hands clear. Their seated pose also draws the feet ~10 cm
-back, so pinned feet glide (11.6 cm/s). A saree needs a motion made for it (or legs kept from the old clip).
+**The women's (in a saree): a hybrid** (`make_sitdown.py --hybrid`). Made wholly by MotionBricks the saree tore
+open at the knees and the hands sank into it (the saree is a skirt moved by the leg bones). So the hips and legs are
+their own clip's (the knees together, our_poses.py's every frame), the lean from the hips is MotionBricks' (spine_01's
+turn on our hips), and where its hands come onto its thighs ours rest on top of hers (two-bone arm IK, 55-85 % down
+the thigh, 9 cm over the bone: the thigh and the cloth), as in the reference picture of a woman sitting in a saree.
+
+    Blender -b --factory-startup --python tools/motionbricks/our_poses.py -- godot/assets/people/crowd_clips_w.glb SitDown motionbricks_test/offline/out/our_sitdown_w.npz
+    motionbricks_test/.venv/bin/python tools/motionbricks/sitdown.py --tokens 11 --poses our_sitdown_w --name sitdown_w
+    Blender -b --factory-startup --python tools/motionbricks/retarget.py -- motionbricks_test/offline/out/sitdown_w_mb.npz motionbricks_test/offline/rig --rig godot/assets/people/crowd_w1.glb
+    Blender -b --factory-startup --python tools/motionbricks/make_sitdown.py -- --name sitdown_w --poses our_sitdown_w --clip SitDown --hybrid --out godot/assets/people/crowd_sitdown_mb_w.glb
+    Blender -b --factory-startup --python tools/motionbricks/compare.py -- motionbricks_test/offline/cmp6/sitdown_w --clip SitDown --old godot/assets/people/crowd_clips_w.glb --new godot/assets/people/crowd_sitdown_mb_w.glb --rig godot/assets/people/crowd_w1.glb --front
+
+(StandUp the same with standup_w / StandUp.) Nothing in the game sits a woman down yet (only Karthik plays SitDown and
+StandUp, player.gd); the clips are on every woman's "crowd" set, ready.
+
+Tracks: Godot's importer drops a bone's track that never changes; those bones (the women's pelvis and feet, the men's
+toes) are at rest throughout, as in the old clips, so nothing differs.
 
 Measured 2026-12-03: the walk it makes from a standing start is a lunge, not a walk (our clips are better there); the
 sit-down hinges at the hips with the hands to the thighs. NVIDIA's sample BVH clips are for evaluation only: never as
