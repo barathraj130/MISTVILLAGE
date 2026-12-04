@@ -315,6 +315,10 @@ func _ready() -> void:
 		var ga = load("res://scripts/city/gfx_audit.gd").new()
 		ga.city = self
 		add_child.call_deferred(ga)
+	if "--spikelog" in OS.get_cmdline_user_args():       # (testing: where a long frame went: spike_log.gd)
+		var sl = load("res://scripts/city/spike_log.gd").new()
+		sl.city = self
+		add_child.call_deferred(sl)
 	if "--womansit" in " ".join(OS.get_cmdline_user_args()):   # (a woman sits down on a bench: woman_sit_scene.gd)
 		var ws = load("res://scripts/people/woman_sit_scene.gd").new()
 		ws.city = self

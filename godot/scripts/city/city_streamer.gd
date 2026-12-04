@@ -502,6 +502,8 @@ func _build(k: Vector2i) -> void:
 	_potholes(roads, out)
 	_wires(wires, out)
 	out["roads_raw"] = roads
+	if lm_prep:
+		_prepare_landmarks(k)                              # (their models and collision, here off the main thread)
 	_mutex.lock()
 	ready_q.append([k, out])
 	_mutex.unlock()
@@ -2441,6 +2443,7 @@ class _MM:
 		custom[i] = c
 
 
+
 ## The tile's parked vehicles you can take, each with its MultiMesh instance and its collision
 ## shape (the same order as parked_list), forgotten when the tile goes.
 func _note_takeable(node: Node3D, parked_list: Array) -> void:
@@ -2495,9 +2498,9 @@ func _real(x) -> MultiMesh:
 		mm.use_custom_data = m.use_custom_data
 		mm.mesh = m.mesh
 		mm.instance_count = m.instance_count
-		for i in m.instance_count:
-			mm.set_instance_transform(i, m.xforms[i])
-			if m.use_custom_data:
+		for i in m.instance_count:                     # (one at a time: the whole buffer in one call, packed on the
+			mm.set_instance_transform(i, m.xforms[i])  #  worker, was tried 2026-12-04 and loaded tiles 2-4x slower,
+			if m.use_custom_data:                      #  with longer frames: the renderer spreads these)
 				mm.set_instance_custom_data(i, m.custom[i])
 		m.real = mm
 	return m.real
@@ -2511,12 +2514,28 @@ const TILE_BUDGET := 5000                  # µs of a frame for setting tiles up
 var _budget_from := 0
 
 
-func _due(node: Node3D) -> bool:
+## (measuring, 2026-12-04) each stretch of a tile's setup between two pauses, by what it builds: its main-thread time
+## into Prof ("tile_<what>") and the longest one seen (stats "seg_max"), so a spike can be traced to its stretch.
+var _seg_from := 0
+
+
+func _seg(label: String) -> void:
+	var us := Time.get_ticks_usec() - _seg_from
+	Prof.totals["tile_" + label] = Prof.totals.get("tile_" + label, 0) + us
+	var mx: Dictionary = stats.get("seg_max", {})
+	if us > int(mx.get(label, 0)):
+		mx[label] = us
+		stats["seg_max"] = mx
+
+
+func _due(node: Node3D, label := "?") -> bool:
 	if not is_inside_tree():
 		return true                                        # (the city is going: stop)
+	_seg(label)
 	if Time.get_ticks_usec() - _budget_from > TILE_BUDGET:
 		await get_tree().process_frame
 		_budget_from = Time.get_ticks_usec()
+	_seg_from = Time.get_ticks_usec()
 	return not is_instance_valid(node) or not node.is_inside_tree()
 
 
@@ -2524,6 +2543,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 	if loaded.has(k) or d.is_empty():
 		queued.erase(k)
 		return
+	_seg_from = Time.get_ticks_usec()
 	var node := Node3D.new()
 	node.name = "CBE_%d_%d" % [k.x, k.y]
 	add_child(node)
@@ -2557,7 +2577,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 		var scs := CollisionShape3D.new()
 		scs.shape = rr[2]
 		_shape(node, scs, {"earth": "earth", "gravel": "gravel", "concrete": "concrete"}[rr[0]])
-	if await _due(node):
+	if await _due(node, "ground_roads"):
 		queued.erase(k)
 		return
 	if d.has("near_mesh"):
@@ -2572,7 +2592,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 		fmi.visibility_range_begin = KIT_RANGE - 10.0
 		node.add_child(fmi)
 	for km in ([] if "--nokits" in OS.get_cmdline_user_args() else d.get("kits", [])):
-		if await _due(node):
+		if await _due(node, "buildings_kits"):
 			queued.erase(k)
 			return
 		var mmi := MultiMeshInstance3D.new()
@@ -2611,7 +2631,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 		jcs.shape = d["junc_shape"]
 		_shape(node, jcs, "asphalt")
 	for pm in d.get("props", []):
-		if await _due(node):
+		if await _due(node, "walks_props"):
 			queued.erase(k)
 			return
 		var pmi := MultiMeshInstance3D.new()
@@ -2634,7 +2654,13 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 		ycs.shape = d["yard_shape"]
 		_shape(node, ycs, "ground")
 	var skip := OS.get_cmdline_user_args()
+	if forest_pause and await _due(node, "yards"):    # (a pause before the forest, and between its pieces: all
+		queued.erase(k)                                    #  of it in one go was 130-580 ms of a frame, --spikelog)
+		return
 	for tr in ([] if "--notrees" in skip else d.get("forest", [])):   # (the forest pockets: their own, shorter ranges)
+		if forest_pause and await _due(node, "forest"):
+			queued.erase(k)
+			return
 		var fmi := MultiMeshInstance3D.new()
 		fmi.multimesh = _real(tr[0])
 		var cr := FOREST_CELL * 0.71
@@ -2657,7 +2683,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
 	for tr in ([] if "--notrees" in skip else d.get("trees", [])):
-		if await _due(node):
+		if await _due(node, "trees"):
 			queued.erase(k)
 			return
 		var tmi := MultiMeshInstance3D.new()
@@ -2708,7 +2734,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 		mpi.multimesh = _real(d["median_plants"])
 		mpi.visibility_range_end = 250.0
 		node.add_child(mpi)
-	if await _due(node):
+	if await _due(node, "plants"):
 		queued.erase(k)
 		return
 	var no_parked := "--nolife" in OS.get_cmdline_user_args() or "--noparked" in OS.get_cmdline_user_args()
@@ -2773,7 +2799,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 			for sh3 in sshapes:
 				PhysicsServer3D.free_rid(sh3))
 	for lm in ([] if "--nolife" in OS.get_cmdline_user_args() else d.get("life", [])):
-		if await _due(node):
+		if await _due(node, "furniture_life"):
 			queued.erase(k)
 			return
 		var lmi2 := MultiMeshInstance3D.new()
@@ -2852,10 +2878,11 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 	node.set_meta("shelters", d.get("shelters", []))
 	node.set_meta("signals", d.get("signals", []))
 	node.set_meta("bldinfo", d.get("bldinfo", []))
-	if await _due(node):
+	if await _due(node, "bldcollision_meta"):
 		queued.erase(k)
 		return
 	_landmarks(k, node)
+	_seg("landmarks")
 	loaded[k] = node
 	queued.erase(k)
 	stats["built"] += 1
@@ -3449,22 +3476,88 @@ static func use_baked_ao(root: Node) -> void:
 
 
 ## The landmarks standing in tile k (godot/assets/landmarks/landmarks.json), solid like the rest of the city.
+## A landmark's model and its collision, made once on a tile's worker thread and kept (2026-12-04): loading one and
+## building its triangle collision on the main thread was a 420-570 ms frame each time its tile loaded (the central
+## bus stand: 89,316 triangles; --spikelog). path → {"scene": PackedScene, "shapes": [[Shape3D, transform in the
+## model], ...]}; shared by the workers (_lm_mutex), read by the main thread once its tile is in.
+var _lm_cache := {}
+var _lm_mutex := Mutex.new()
+## --oldstreaming: today's tile-loading changes off (landmarks made on the worker, the pauses in the forest), to
+## compare like with like on the same machine and settings.
+var old_streaming := "--oldstreaming" in OS.get_cmdline_user_args()
+## Each of them on its own, to test one at a time: --nolmprep (landmarks made on the main thread, as before),
+## --noforestpause (the forest in one go).
+var lm_prep := not old_streaming and not "--nolmprep" in OS.get_cmdline_user_args()
+var forest_pause := not old_streaming and not "--noforestpause" in OS.get_cmdline_user_args()
+
+
+func _prepare_landmarks(k: Vector2i) -> void:
+	for lm in landmarks:
+		if floori(float(lm["x"]) / tile) != k.x or floori(float(lm["z"]) / tile) != k.y or not ResourceLoader.exists(lm["glb"]):
+			continue
+		var lp := baked(lm["glb"])
+		_lm_mutex.lock()
+		var have := _lm_cache.has(lp)
+		_lm_mutex.unlock()
+		if have:
+			continue
+		var ps := load(lp) as PackedScene
+		if ps == null:
+			continue
+		var tmp := ps.instantiate() as Node3D           # (not in the tree: only read, then freed)
+		var shapes: Array = []
+		for mi in tmp.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			if m.mesh == null:
+				continue
+			var xf := Transform3D()
+			var cur: Node = m
+			while cur != null and cur != tmp:
+				if cur is Node3D:
+					xf = (cur as Node3D).transform * xf
+				cur = cur.get_parent()
+			shapes.append([m.mesh.create_trimesh_shape(), xf])
+		tmp.free()
+		_lm_mutex.lock()
+		_lm_cache[lp] = {"scene": ps, "shapes": shapes}
+		_lm_mutex.unlock()
+
+
 func _landmarks(k: Vector2i, node: Node3D) -> void:
 	for lm in landmarks:
 		if floori(float(lm["x"]) / tile) != k.x or floori(float(lm["z"]) / tile) != k.y or not ResourceLoader.exists(lm["glb"]):
 			continue
 		var lp := baked(lm["glb"])
-		var sc := (load(lp) as PackedScene).instantiate() as Node3D
+		_lm_mutex.lock()
+		var pre: Dictionary = _lm_cache.get(lp, {})
+		_lm_mutex.unlock()
+		var _l0 := Time.get_ticks_usec()
+		var ps: PackedScene = pre.get("scene", null) if not pre.is_empty() else load(lp) as PackedScene
+		Prof.add("lm_load", _l0)
+		_l0 = Time.get_ticks_usec()
+		var sc := ps.instantiate() as Node3D
 		if lp.ends_with("_ao.glb"):
 			use_baked_ao(sc)
 		node.add_child(sc)
 		sc.global_position = Vector3(lm["x"], lm["y"], lm["z"])
 		sc.rotation.y = float(lm["yaw"])
-		for mi in sc.find_children("*", "MeshInstance3D", true, false):
-			var cs := CollisionShape3D.new()
-			cs.shape = (mi as MeshInstance3D).mesh.create_trimesh_shape()
-			cs.transform = (mi as MeshInstance3D).global_transform
-			_shape(node, cs)
+		Prof.add("lm_instance", _l0)
+		_l0 = Time.get_ticks_usec()
+		if not pre.is_empty():                           # (made on the worker: only placed)
+			for sp in pre["shapes"]:
+				var cs := CollisionShape3D.new()
+				cs.shape = sp[0]
+				cs.transform = sc.global_transform * (sp[1] as Transform3D)
+				_shape(node, cs)
+		else:                                            # (not ready: made here, as before)
+			for mi in sc.find_children("*", "MeshInstance3D", true, false):
+				var cs := CollisionShape3D.new()
+				cs.shape = (mi as MeshInstance3D).mesh.create_trimesh_shape()
+				cs.transform = (mi as MeshInstance3D).global_transform
+				_shape(node, cs)
+		Prof.add("lm_collision", _l0)
+		if "--spikelog" in OS.get_cmdline_user_args():
+			print("LANDMARK %s: %s" % [String(lm.get("name", lp)), "from the worker" if not pre.is_empty() else "made on the main thread"])
 		for lb in lm.get("labels", []):                  # at [x, y, z] of the design (Blender: z up, front -y)
 			var l := Label3D.new()
 			l.text = lb["text"]
@@ -3482,7 +3575,9 @@ func _landmarks(k: Vector2i, node: Node3D) -> void:
 ## (its "surface" meta: asphalt, concrete, ground): jeep.gd feels it under its wheels.
 func _shape(node: Node3D, cs: CollisionShape3D, surface := "concrete") -> void:
 	cs.set_meta("surface", surface)
+	var _s0 := Time.get_ticks_usec()
 	body.add_child(cs)
+	Prof.add("shape_add", _s0)
 	node.tree_exiting.connect(func() -> void:
 		if is_instance_valid(cs):
 			cs.queue_free())

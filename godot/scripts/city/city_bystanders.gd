@@ -27,9 +27,27 @@ var _said := 0.0
 var _doomed := {}                             # "id:i" → true: noticed too late, the hit is coming
 
 
+## Once or twice a frame, not once a physics step (as city_traffic.gd: at 15 frames a second the steps between frames
+## were never seen); steps of 1/30 s at most, two a frame. --trafficeverytick: every step, as before.
+var _every_tick := "--trafficeverytick" in OS.get_cmdline_user_args()
+var _owed := 0.0
+var _frame_seen := -1
+
+
 func _physics_process(delta: float) -> void:
+	_owed += delta
+	var fr := Engine.get_process_frames()
+	if fr == _frame_seen and not _every_tick:
+		return
+	_frame_seen = fr
 	var _p0 := Time.get_ticks_usec()
-	_physics_process_timed(delta)
+	var n := 0
+	while _owed > 0.0001 and n < 2:                        # (steps of 1/30 s at most, two a frame)
+		var step := minf(_owed, 1.0 / 30.0)
+		_owed -= step
+		n += 1
+		_physics_process_timed(step)
+	_owed = 0.0
 	Prof.add("bystanders_phys", _p0)
 
 

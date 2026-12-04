@@ -479,6 +479,113 @@ func configure(kind: String, paint := Color(0, 0, 0, 0)) -> void:
 	_build_lights()
 	set_lights(lights_on)
 	_apply_grip()
+	if sp.has("glb") and not two_wheeler and not "--nomerge" in OS.get_cmdline_user_args():
+		_merge_model()
+
+
+## The model's parts that never move, merged into one mesh a material (2026-12-04): the Luxury SUV came as 270 mesh
+## nodes, 615 draw calls of the city's ~3,500 a frame (the graphics audit's --gfxsplit). What the car moves or finds
+## by name stays as it was (wheels, the steering, needles, indicators, the cluster and screens, mirrors, the glass,
+## the driver's marks), and so do hidden and skinned parts. The lamps keep their materials, so they still switch.
+## --nomerge: as before, to compare.
+const MERGE_MAX_TRIS := 1500                             # (parts bigger than this stay whole: their own LODs)
+const KEEP_PARTS := ["Wheel_", "Steering", "INT_SteeringRim", "Needle", "Indicator_", "Grip", "Bars", "Eye", "Driver",
+	"Foot", "INT_Cluster", "INT_CenterScreen", "Mirror", "Cluster"]
+
+
+func _merge_model() -> void:
+	var model := get_node_or_null("Model") as Node3D
+	if model == null:
+		return
+	var by_mat := {}                                       # material → SurfaceTool
+	var merged: Array = []
+	var kept_under := {}                                   # node → true: something kept hangs under it
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var keep := m == _glass or m.mesh == null or m.skin != null or not m.visible
+		var xf := Transform3D()
+		var cur: Node = m
+		while cur != null and cur != model:
+			var nm := String(cur.name)
+			for k in KEEP_PARTS:
+				if nm.begins_with(k):
+					keep = true
+			if cur is Node3D:
+				if not (cur as Node3D).visible:
+					keep = true
+				xf = (cur as Node3D).transform * xf
+			cur = cur.get_parent()
+		if not keep:
+			var tris := 0
+			for si in m.mesh.get_surface_count():
+				if m.mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+					keep = true
+				var ix: int = m.mesh.surface_get_array_index_len(si)
+				tris += (ix if ix > 0 else m.mesh.surface_get_array_len(si)) / 3
+			if tris > MERGE_MAX_TRIS:                      # (a big part keeps its own distance LODs, Godot's: merged,
+				keep = true                                #  it would be drawn at full detail at any distance)
+		if keep:
+			var up: Node = m.get_parent()
+			while up != null and up != model:
+				kept_under[up] = true
+				up = up.get_parent()
+			continue
+		for si in m.mesh.get_surface_count():
+			var mat: Material = m.material_override
+			if mat == null:
+				mat = m.get_surface_override_material(si)
+			if mat == null:
+				mat = m.mesh.surface_get_material(si)
+			var mk = [m.cast_shadow, _mat_key(mat)]        # (copies alike in every setting: one surface; and a part
+			if not by_mat.has(mk):                         #  that casts no shadow, the cabin's, stays so: merged in
+				var st := SurfaceTool.new()                 #  with the rest it put the whole interior into the shadow
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)          #  maps, +0.5-0.7 M triangles a frame)
+				by_mat[mk] = [st, mat]
+			(by_mat[mk][0] as SurfaceTool).append_from(m.mesh, si, xf)
+		merged.append(m)
+	if merged.size() < 8:
+		return
+	var meshes := {}                                       # shadow setting → its merged mesh
+	for mk in by_mat:
+		var am: ArrayMesh = meshes.get(mk[0], ArrayMesh.new())
+		am = (by_mat[mk][0] as SurfaceTool).commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, by_mat[mk][1])
+		meshes[mk[0]] = am
+	var surfaces := 0
+	for sh in meshes:
+		var one := MeshInstance3D.new()
+		one.name = "Merged"
+		one.mesh = meshes[sh]
+		one.cast_shadow = sh
+		model.add_child(one)
+		surfaces += (meshes[sh] as ArrayMesh).get_surface_count()
+	for m in merged:                                       # (a part with something kept under it stays, empty)
+		if kept_under.has(m):
+			(m as MeshInstance3D).mesh = null
+		else:
+			m.get_parent().remove_child(m)
+			m.queue_free()
+	if "--mergelog" in OS.get_cmdline_user_args():
+		print("JEEP merged %d parts into %d surfaces in %d meshes (%s)" % [merged.size(), surfaces, meshes.size(), vehicle])
+
+
+## What makes two materials look the same: a StandardMaterial3D by its settings and textures (the import and the paint
+## pass give each part its own copy); our lamp and glass materials, and any other kind, by the object itself.
+const MAT_PROPS := ["albedo_color", "albedo_texture", "metallic", "metallic_texture", "roughness", "roughness_texture",
+	"normal_enabled", "normal_texture", "transparency", "cull_mode", "emission_enabled", "emission", "emission_energy_multiplier",
+	"emission_texture", "shading_mode", "vertex_color_use_as_albedo", "uv1_scale", "uv1_offset", "clearcoat_enabled",
+	"ao_enabled", "ao_texture", "specular_mode", "metallic_specular", "texture_filter", "depth_draw_mode", "no_depth_test",
+	"alpha_scissor_threshold", "billboard_mode"]
+
+
+func _mat_key(mat: Material):
+	if mat == null or not mat is StandardMaterial3D or mat == _lamp_mat or mat == _tail_mat or mat == _rev_mat:
+		return mat
+	var parts := PackedStringArray()
+	for pr in MAT_PROPS:
+		var v = mat.get(pr)
+		parts.append(str(v.get_rid().get_id()) if v is Texture2D else str(v))
+	return "|".join(parts)
 
 
 const CABINS := "res://assets/vehicles/interior_%s.glb"

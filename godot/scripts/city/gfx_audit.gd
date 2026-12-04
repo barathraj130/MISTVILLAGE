@@ -26,6 +26,7 @@ const HOURS := ["07:15", "13:00", "18:10", "21:30", "21:30r"]
 
 var city
 var lines: Array = []
+var _visits := {}                                          # (place → visits so far: --gfxrevisit goes round twice)
 
 
 func _ready() -> void:
@@ -43,6 +44,8 @@ func _run() -> void:
 		if a.begins_with("--gfxhours="):
 			hours = Array(a.get_slice("=", 1).split(","))
 	await tree.create_timer(6.0).timeout
+	city.set("_free_clock", true)                         # (the sky by the clock set below: without it the sun stayed at
+	                                                      #  noon in free roam and every hour was measured by day)
 	print("GFX adapter %s · %s · window %s · preset %s" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(),
 		str(DisplayServer.window_get_size()), str(load("res://scripts/graphics.gd").preset())])
 	var places: Array = PLACES.duplicate()
@@ -57,18 +60,36 @@ func _run() -> void:
 						var fz := float(lm["z"]) + cos(float(lm["yaw"])) * dd
 						places.append({"id": "lm_" + nm, "en": nm, "x": fx, "z": fz, "lm": nm, "dist": dd, "up": 25.0 + dd * 0.25, "cam": true})
 						only.append("lm_" + nm)
+	if "--gfxrevisit" in OS.get_cmdline_user_args():       # (each place twice: the first visit cold, the second warm)
+		places = places + places
 	for p in places:
 		if (not only.is_empty() and not str(p["id"]) in only) or (only.is_empty() and p.has("cam")):
 			continue
 		var car = city.car
 		car.freeze = true
 		car.global_position = Vector3(float(p["x"]), 500.0, float(p["z"]))
-		await tree.create_timer(1.0).timeout
+		var arr: Array = []                                # (arriving: every frame's time until the tiles are in)
+		var built0: int = int(city.streamer.stats.get("built", 0))
+		var a_last := Time.get_ticks_usec()
+		var a_start := a_last
 		var t0 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < 25000:            # (the tiles round it in)
-			if city.streamer.loaded.size() >= 9 and city.streamer.pending.is_empty():
+		while Time.get_ticks_msec() - t0 < 26000:            # (the tiles round it in)
+			await tree.process_frame
+			var nu := Time.get_ticks_usec()
+			arr.append((nu - a_last) / 1000.0)
+			a_last = nu
+			if Time.get_ticks_msec() - t0 > 1000 and city.streamer.loaded.size() >= 9 and city.streamer.pending.is_empty() \
+					and city.streamer.queued.is_empty():
 				break
-			await tree.create_timer(0.5).timeout
+		arr.sort()
+		var an := arr.size()
+		if an > 0:
+			var aline := "GFXARRIVE %-14s visit %d · %.1f s to load %d tiles · %d frames · frame p50 %.1f p95 %.1f p99 %.1f max %.1f ms · over 100 ms: %d" % [
+				str(p["id"]), int(_visits.get(p["id"], 0)) + 1, (a_last - a_start) / 1e6, int(city.streamer.stats.get("built", 0)) - built0, an,
+				arr[an / 2], arr[mini(int(an * 0.95), an - 1)], arr[mini(int(an * 0.99), an - 1)], arr[an - 1], arr.filter(func(x): return x > 100.0).size()]
+			print(aline)
+			lines.append(aline)
+		_visits[p["id"]] = int(_visits.get(p["id"], 0)) + 1
 		var g: float = city.streamer.height_at(float(p["x"]), float(p["z"]))
 		car.global_position = Vector3(float(p["x"]), (g if not is_nan(g) else 400.0) + 0.6, float(p["z"]))
 		car.linear_velocity = Vector3.ZERO
@@ -114,16 +135,18 @@ func _run() -> void:
 				city.weather.set_weather("rain" if rain else "clear")
 			await tree.create_timer(2.5).timeout
 			var m := await _measure(3.0)
-			var name := "%s_%s" % [p["id"], str(h).replace(":", "")]
+			var name := "%s_%s%s" % [p["id"], str(h).replace(":", ""), "_v%d" % int(_visits.get(p["id"], 1)) if "--gfxrevisit" in OS.get_cmdline_user_args() else ""]
 			for f in 2:
 				await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://gfx/%s.jpg" % name), 0.85)
 			if fixed:
 				fixed.make_current()
-			var line := "GFX %-22s %5.1f fps · CPU %5.1f ms · GPU %5.1f ms · %5d draws · %5d objects · %6.0f k prims · VRAM %4.0f MB · RAM %4.0f MB" % [name,
-				m["fps"], m["cpu"], m["gpu"], m["draws"], m["objects"], m["prims"] / 1000.0, m["vram"], m["ram"]]
+			var line := "GFX %-22s %5.1f fps · frame p50 %5.1f p95 %5.1f p99 %5.1f max %5.1f ms · CPU %5.1f ms · GPU %5.1f ms · %5d draws · %5d objects · %6.0f k prims · VRAM %4.0f MB (textures %4.0f, buffers %4.0f) · RAM %4.0f MB" % [name,
+				m["fps"], m["p50"], m["p95"], m["p99"], m["fmax"], m["cpu"], m["gpu"], m["draws"], m["objects"], m["prims"] / 1000.0, m["vram"], m["tex"], m["buf"], m["ram"]]
 			print(line)
 			lines.append(line)
+		if "--gfxsplit" in OS.get_cmdline_user_args():
+			await _split()
 		if fixed:
 			fixed.queue_free()
 	print("GFX done: %d captures" % lines.size())
@@ -133,6 +156,7 @@ func _run() -> void:
 func _measure(secs: float) -> Dictionary:
 	var tree := get_tree()
 	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)   # (else the GPU's time reads 0)
 	var cpu: Array = []
 	var gpu: Array = []
 	var draws := 0.0
@@ -142,8 +166,13 @@ func _measure(secs: float) -> Dictionary:
 	var frames0 := Engine.get_frames_drawn()
 	var t0 := Time.get_ticks_usec()
 	var t_end := Time.get_ticks_msec() + int(secs * 1000.0)
+	var ft: Array = []                                     # (each frame's wall time: the percentiles)
+	var last := Time.get_ticks_usec()
 	while Time.get_ticks_msec() < t_end:
 		await tree.process_frame
+		var nu := Time.get_ticks_usec()
+		ft.append((nu - last) / 1000.0)
+		last = nu
 		cpu.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
 		draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
@@ -153,7 +182,77 @@ func _measure(secs: float) -> Dictionary:
 	var fps := float(Engine.get_frames_drawn() - frames0) / (float(Time.get_ticks_usec() - t0) / 1e6)
 	cpu.sort()
 	gpu.sort()
-	return {"fps": fps, "cpu": cpu[cpu.size() / 2] if not cpu.is_empty() else 0.0, "gpu": gpu[gpu.size() / 2] if not gpu.is_empty() else 0.0,
+	ft.sort()
+	var fn := ft.size()
+	var pct := func(q: float) -> float: return ft[mini(int(fn * q), fn - 1)] if fn > 0 else 0.0
+	return {"p50": pct.call(0.5), "p95": pct.call(0.95), "p99": pct.call(0.99), "fmax": ft[fn - 1] if fn > 0 else 0.0,"fps": fps, "cpu": cpu[cpu.size() / 2] if not cpu.is_empty() else 0.0, "gpu": gpu[gpu.size() / 2] if not gpu.is_empty() else 0.0,
 		"draws": int(draws / maxi(n, 1)), "objects": int(objs / maxi(n, 1)), "prims": prims / maxi(n, 1),
 		"vram": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		"tex": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+		"buf": Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0,
 		"ram": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0}
+
+
+## --gfxsplit: what the frame is made of, here. Everything drawn is grouped (a MultiMesh by its mesh, an imported model
+## by its file, the rest by its parent's name), the biggest groups listed, then each hidden in turn and the frame
+## measured without it: "GFXSPLIT group: N nodes (M instances) · without it: draws -d, objects -o, CPU -c ms, GPU -g ms".
+func _group_of(n: Node) -> String:
+	if n is MultiMeshInstance3D:
+		var mm := (n as MultiMeshInstance3D).multimesh
+		var mn := mm.mesh.resource_name if mm and mm.mesh and mm.mesh.resource_name != "" else ""
+		if mn == "" and mm and mm.mesh:                    # (no name: by its file, its first material, its parent)
+			mn = mm.mesh.resource_path.get_file()
+			if mn == "" and mm.mesh.get_surface_count() > 0 and mm.mesh.surface_get_material(0):
+				var mat := mm.mesh.surface_get_material(0)
+				mn = "mat " + (mat.resource_name if mat.resource_name != "" else mat.resource_path.get_file())
+			mn += " in " + (str(n.get_parent().name).rstrip("0123456789@") if n.get_parent() else "?")
+		return "mm:" + mn
+	var p: Node = n
+	while p != null and p != city:
+		if p.scene_file_path != "":
+			var f := p.scene_file_path.get_file().get_basename()
+			for pre in ["crowd_", "story_", "person_", "sf_"]:
+				if f.begins_with(pre):
+					return "people:" + pre.trim_suffix("_")
+			return "scene:" + f
+		p = p.get_parent()
+	var par := n.get_parent()
+	return "node:" + (str(par.name).rstrip("0123456789@") if par else "?") + "/" + n.get_class()
+
+
+func _split() -> void:
+	var groups := {}                                       # key → [nodes, instances]
+	var stack: Array = [city]
+	while not stack.is_empty():
+		var nd: Node = stack.pop_back()
+		for c in nd.get_children():
+			stack.append(c)
+		if nd is GeometryInstance3D and (nd as GeometryInstance3D).is_visible_in_tree():
+			var k := _group_of(nd)
+			if not groups.has(k):
+				groups[k] = [[], 0]
+			groups[k][0].append(nd)
+			groups[k][1] += (nd as MultiMeshInstance3D).multimesh.visible_instance_count if nd is MultiMeshInstance3D and (nd as MultiMeshInstance3D).multimesh and (nd as MultiMeshInstance3D).multimesh.visible_instance_count >= 0 else ((nd as MultiMeshInstance3D).multimesh.instance_count if nd is MultiMeshInstance3D and (nd as MultiMeshInstance3D).multimesh else 1)
+	var keys := groups.keys()
+	keys.sort_custom(func(a, b): return (groups[a][0] as Array).size() > (groups[b][0] as Array).size())
+	var base := await _measure(3.0)
+	print("GFXSPLIT all: %d groups · %d draws · %d objects · CPU %.1f ms · GPU %.1f ms · %.1f fps" % [keys.size(), base["draws"], base["objects"], base["cpu"], base["gpu"], base["fps"]])
+	var tried := 0
+	for k in keys:
+		if tried >= 18:
+			break
+		tried += 1
+		var nodes: Array = groups[k][0]
+		for nd in nodes:
+			if is_instance_valid(nd):
+				(nd as Node3D).visible = false
+		var m := await _measure(2.0)
+		for nd in nodes:
+			if is_instance_valid(nd):
+				(nd as Node3D).visible = true
+		print("GFXSPLIT %-40s %5d nodes %7d inst · without it: draws -%d, objects -%d, CPU -%.1f ms, GPU -%.1f ms" % [k, nodes.size(), groups[k][1],
+			base["draws"] - m["draws"], base["objects"] - m["objects"], base["cpu"] - m["cpu"], base["gpu"] - m["gpu"]])
+	var mmk := keys.filter(func(k): return str(k).begins_with("mm:"))   # (and the MultiMesh groups by instances)
+	mmk.sort_custom(func(a, b): return int(groups[a][1]) > int(groups[b][1]))
+	for k in mmk.slice(0, 8):
+		print("GFXSPLIT-MM %-40s %5d nodes %7d instances" % [k, (groups[k][0] as Array).size(), groups[k][1]])

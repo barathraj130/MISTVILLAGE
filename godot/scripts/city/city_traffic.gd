@@ -131,10 +131,33 @@ var optimise := true                       # (the far bodies moved less often, l
 var _ab := {}                              # (testing --trafficab: the cost per tick, optimised and not, in turns)
 
 
-func _physics_process(delta: float) -> void:
+## Once or twice a frame, not once a physics step (2026-12-04): the physics steps 60 times a second, so at 15 frames
+## a second the traffic was worked out four times a frame and only the last was ever drawn (~21 ms of a 60 ms frame,
+## 29 vehicles: the audit's PROF). Now the first physics step of each frame moves it by the time since the last, in
+## steps of no more than 1/30 s (following and braking stay as close as before), two at most: below 15 frames a second
+## the traffic runs a little slow rather than in coarse steps. At 60 frames a second and over, as before.
+## --trafficeverytick: every step, as before, to compare.
+const STEP_MAX := 1.0 / 30.0
+const STEPS_MAX := 2
+var _every_tick := "--trafficeverytick" in OS.get_cmdline_user_args()
+var _owed := 0.0
+var _frame_seen := -1
 
+
+func _physics_process(delta: float) -> void:
+	_owed += delta
+	var fr := Engine.get_process_frames()
+	if fr == _frame_seen and not _every_tick:
+		return
+	_frame_seen = fr
 	var _p0 := Time.get_ticks_usec()
-	_physics_process_timed(delta)
+	var n := 0
+	while _owed > 0.0001 and n < STEPS_MAX:
+		var step := minf(_owed, STEP_MAX)
+		_owed -= step
+		n += 1
+		_physics_process_timed(step)
+	_owed = 0.0                                            # (what's left over, below 15 frames a second: let go)
 	Prof.add("traffic_phys", _p0)
 	if _ab_on:
 		_ab_tick(Time.get_ticks_usec() - _p0)
@@ -198,7 +221,7 @@ func _physics_process_timed(delta: float) -> void:
 		want = int(lerpf(float(busy), float(count), smoothstep(CENTRE_R * 0.5, CENTRE_R, cd)))
 	want = maxi(4, int(round(want * _hour_k())))
 	var tries := 0
-	while vehicles.size() < want and tries < 8:
+	while vehicles.size() < want and tries < 2:            # (two a step at most: each is a model built, ~2-3 ms)
 		tries += 1
 		_spawn(me)
 	Prof.add("tr_spawn", _q)
