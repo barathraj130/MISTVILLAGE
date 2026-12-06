@@ -1,0 +1,120 @@
+{
+ "_about": "Ordinary things at the story's own places, part of the scene while the story is on the part where that evidence is found (2026-12-06; first made by Codex as glowing clues collected with E, 2026-12-04). No glow, no prompt, nothing collected from them: the evidence is still found the story's own way there (the talk, the recording, the monitor, the hand-over), so the evidence wall, a bought word's one leg and the doubts all stand. 'prop': which thing (investigation_clues.gd builds it); 'mount': on the nearest building's wall at 'height' m, or on the ground in front of it (never on the road). The window: from the step matched by 'from' (or found going back from 'anchor' with 'from_back') to the step matched by 'until' (or the 'anchor'); steps matched by their fields (do, at, to, tag, who; 'item': a give step's item id; 'text': words in a line), never by number. Kept 6 of Codex's 10: E02 (the police's own camera, a place he never goes), E04 (shown the night of the murder: it gave the mystery away), E06 (indoors: unseen in the street) and E13 (it comes by message) were dropped.",
+ "clues": [
+  {
+   "id": "clue_ashwin_doorbell",
+   "tag": "E05",
+   "place": "ashwin",
+   "label": {
+    "en": "Ashwin's doorbell camera",
+    "ta": "அஷ்வின் டோர்பெல் கேமரா"
+   },
+   "anchor": {
+    "do": "evidence",
+    "tag": "E05"
+   },
+   "from_back": {
+    "do": "drive",
+    "to": "ashwin"
+   },
+   "prop": "doorbell_camera",
+   "mount": "wall",
+   "height": 1.45
+  },
+  {
+   "id": "clue_lobby_camera",
+   "tag": "E07",
+   "place": "drop_saibaba_colony",
+   "label": {
+    "en": "Lobby camera footage",
+    "ta": "லாபி கேமரா வீடியோ"
+   },
+   "anchor": {
+    "do": "give",
+    "item": "E07"
+   },
+   "from_back": {
+    "do": "drive",
+    "to": "drop_saibaba_colony"
+   },
+   "prop": "cctv_camera",
+   "mount": "wall",
+   "height": 2.7
+  },
+  {
+   "id": "clue_sekar_stall",
+   "tag": "E08",
+   "place": "sekar",
+   "label": {
+    "en": "Sekar's tea stall witness",
+    "ta": "சேகர் டீ கடை சாட்சி"
+   },
+   "anchor": {
+    "do": "evidence",
+    "tag": "E08"
+   },
+   "from_back": {
+    "do": "drive",
+    "to": "sekar"
+   },
+   "prop": "tea_bench",
+   "mount": "ground"
+  },
+  {
+   "id": "clue_postmortem",
+   "tag": "E17",
+   "place": "gov_hospital",
+   "label": {
+    "en": "Post-mortem report",
+    "ta": "போஸ்ட்மார்ட்டம் அறிக்கை"
+   },
+   "from": {
+    "do": "drive",
+    "to": "gov_hospital"
+   },
+   "until": {
+    "do": "give"
+   },
+   "prop": "report_table",
+   "mount": "ground"
+  },
+  {
+   "id": "clue_bus_ticket",
+   "tag": "E19",
+   "place": "bus_stand",
+   "label": {
+    "en": "Bus ticket receipt",
+    "ta": "பஸ் டிக்கெட் ரசீது"
+   },
+   "anchor": {
+    "do": "evidence",
+    "tag": "E19"
+   },
+   "from_back": {
+    "do": "drive",
+    "to": "bus_stand"
+   },
+   "prop": "ticket_bench",
+   "mount": "ground"
+  },
+  {
+   "id": "clue_lender_ledger",
+   "tag": "E15",
+   "place": "pudhur_vayal",
+   "label": {
+    "en": "Moneylender's ledger",
+    "ta": "அடக்காட்சியின் கணக்குப் புத்தகம்"
+   },
+   "anchor": {
+    "do": "evidence",
+    "tag": "E15"
+   },
+   "from_back": {
+    "do": "drive",
+    "to": "pudhur_vayal"
+   },
+   "prop": "ledger_stool",
+   "mount": "ground"
+  }
+ ]
+}

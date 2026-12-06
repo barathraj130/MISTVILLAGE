@@ -35,6 +35,7 @@ const Life := preload("res://scripts/city/life.gd")
 const Story := preload("res://scripts/story/story.gd")
 const Phone := preload("res://scripts/story/phone.gd")
 const Bail := preload("res://scripts/city/bail.gd")
+const InvestigationClues := preload("res://scripts/city/investigation_clues.gd")
 const Money := preload("res://scripts/city/money.gd")
 const Garage := preload("res://scripts/city/garage.gd")
 const FuelBunks := preload("res://scripts/city/fuel_bunks.gd")
@@ -49,6 +50,7 @@ const Walker := preload("res://scripts/player.gd")
 var streamer
 var water                                   # tanks, ponds and lakes (city_water.gd)
 var cam: Camera3D
+var investigation_clues: InvestigationClues = null  # the story's evidence, ordinary things at its places (investigation_clues.gd)
 var t := 0.0
 var auto := false
 var shots_dir := ""
@@ -377,6 +379,12 @@ func _ready() -> void:
 	water.name = "Water"
 	water.streamer = streamer
 	add_child(water)
+	investigation_clues = InvestigationClues.new()
+	investigation_clues.name = "InvestigationClues"
+	investigation_clues.city = self
+	add_child(investigation_clues)
+	if " --cluetour" in " " + " ".join(OS.get_cmdline_user_args()):       # (testing: each clue's thing pictured at its place)
+		investigation_clues.tour.call_deferred()
 	var bm := ShaderMaterial.new()
 	bm.shader = preload("res://shaders/building.gdshader")
 	var walk := StandardMaterial3D.new()
@@ -468,7 +476,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--routestats", "--womansit"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--routestats", "--womansit", "--cluetest", "--cluetour"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
