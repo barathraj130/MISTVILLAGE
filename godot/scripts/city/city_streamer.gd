@@ -347,6 +347,9 @@ func _exit_tree() -> void:
 	for k in pending.keys():
 		WorkerThreadPool.wait_for_task_completion(pending[k])
 	pending.clear()
+	var surf = load("res://scripts/surfaces.gd")         # (our forest_at off its static: see city_water.gd _exit_tree)
+	if surf.where.is_valid() and surf.where.get_object() == self:
+		surf.where = Callable()
 
 
 func _process(_dt: float) -> void:

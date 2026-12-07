@@ -55,6 +55,12 @@ var sig_cross := 0
 var _avoid := not "--noavoid" in OS.get_cmdline_user_args()   # (testing: the old way, to compare what it costs)
 
 
+
+## Our lambda off AnimLod's static as we go (a static holding a lambda past its owner crashed every quit on macOS:
+## see city_water.gd _exit_tree).
+func _exit_tree() -> void:
+	AnimLod.ground_fn = Callable()
+
 func _ready() -> void:
 	if "--strucktest" in OS.get_cmdline_user_args():
 		_struck_test.call_deferred()

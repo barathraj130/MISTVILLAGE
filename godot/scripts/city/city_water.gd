@@ -27,6 +27,13 @@ var mats := {}
 var _t := 0.0
 
 
+## Off the water physics' static list as we go: it holds a function of ours (the bed's height), and a static
+## holding a lambda past its owner crashed every quit on macOS ("recursive_mutex lock failed", exit 134: Godot
+## destroying the orphaned lambda after its lock was gone). Found by bisecting city_test.gd --quitstage.
+func _exit_tree() -> void:
+	WaterPhysics.clear()
+
+
 func _ready() -> void:
 	var f := FileAccess.open("res://assets/city/water.bin", FileAccess.READ)
 	if f == null:
