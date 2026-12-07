@@ -1,6 +1,9 @@
 # Road classification (docs/CBE_MAP_PIPELINE.md §5). Widths are generous on purpose (Euro Truck / GTA feel
 # from the driver's seat): residential 6.5 m, two 3.25 m lanes; trunk 14 m, four 3.5 m lanes. OSM tags listed in tag_overrides win over these.
 # width = carriageway metres; sidewalk / shoulder per side; lights per 100 m; traffic weight 0..1.
+# Every road's width (the class's, or OSM's width tag) times this; footways stay as they are. The user, 2026-12-07:
+# all roads about a quarter wider than the real city's, for driving ("broad the road for better driving").
+width_scale: 1.25
 classes:
   motorway:      {width: 14.0, lanes: 4, divided: true,  sidewalk: 0.0, shoulder: 2.5, marking: highway,  speed: 100, lights: 2.0, traffic: 1.0,  material: asphalt_new}
   trunk:         {width: 14.0, lanes: 4, divided: false, sidewalk: 2.0, shoulder: 1.5, marking: centre_edge, speed: 80, lights: 3.0, traffic: 1.0, material: asphalt}

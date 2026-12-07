@@ -18,7 +18,7 @@ const RANK := {"trunk": 0.03, "primary": 0.03, "secondary": 0.03, "tertiary": 0.
 	"residential": 0.03, "living_street": 0.03, "service": 0.03, "track": 0.03, "footway": 0.03}   # = chunk.py LIFT: one height, no steps
 const FLOOR := 3.2
 const KIT_NEAR := 120.0                    # full designs out to here, then their far versions
-const KIT_RANGE := 900.0                   # far versions out to here; beyond, plain stand-ins (in the haze)
+const KIT_RANGE := 900.0                   # far versions out to here at most; beyond, plain stand-ins (in the haze)
 const KERB := 0.2
 const EDGE_W := {4: 1.25, 5: 1.05, 6: 1.6, 7: 1.2}     # street-edge strips' widths by street type (_street_edge)
 const LAMP_STEP := 32.0
@@ -72,6 +72,8 @@ var landmarks: Array = []                  # {glb, x, y, z, yaw, lots: [[x, z]..
 										   # on its lots, its Tamil / Hindi lettering drawn here (labels)
 var kit_meshes: Array = []                 # variant index → Mesh (or null)
 var kit_near := KIT_NEAR                   # (--kitnear=N overrides, for comparing near and far versions)
+var kit_range := KIT_RANGE                 # the preset's (graphics.gd "kit_range": Low 400 m: the far houses are 1,500
+                                           #  triangles each, ~3 000 in view to 900 m were half the frame's, --tricensus)
 var kit_far_meshes: Array = []             # variant index → its far version (tools/kit_far.py) or null
 var kit_boxes: Array = []                  # variant index → AABB of the design (far stand-in and collision)
 var tree_meshes: Array = []                # [near Mesh, far LOD Mesh] per tree kind
@@ -84,7 +86,7 @@ var forest_meshes: Array = []              # [near Mesh, far Mesh, crown card Me
 var under_meshes: Array = []               # [near Mesh, far Mesh]: the under-storey (shrubs)
 const FOREST_GRID := 8.0                   # canopy trees on a jittered world grid (no seams where tiles meet)
 const UNDER_GRID := 3.5
-const FOREST_CELL := 64.0                  # their MultiMeshes by 64 m cells (fewer draw calls), the near versions only close by
+static var FOREST_CELL := 64.0                   # their MultiMeshes by 64 m cells (fewer draw calls), the near versions only close by
 const FOREST_NEAR := 12.0                  # full trees within this of their cell (the light version beyond, to FOREST_FAR)
 const FOREST_MID := 110.0                  # the far version to here, the crown cards (~300-800 triangles) beyond
 const FOREST_FAR := 900.0
@@ -100,7 +102,9 @@ var water_polys: Array = []                # [PackedVector2Array, Rect2]: tanks 
 var story_spots: Array = []                # Vector2: the story's places (slice.json, prologue.json "places"): kept clear
 var bike_meshes: Array = []                # parked scooters and motorcycles
 var bike_boxes: Array = []                 # their AABBs (read once here: workers mustn't touch meshes)
-const LIFE_CELL := 64.0
+static var LIFE_CELL := 64.0                # (street life, trees and designed buildings: their MultiMeshes by these cells. Measured
+                                            #  2026-12-07: 128 and 256 m draw far more triangles, slower; 64 m stays)
+static var BLD_CELL := 64.0
 const TREE_NEAR := 70.0                     # full trees this near (from their 64 m cell's centre), the far version beyond
 var life_far: Array = []                    # life kind → far Mesh or null (trees and bushes: veg_*_far)
 var life_meshes: Array = []                # life kind → Mesh (index.json life_kinds)
@@ -153,6 +157,12 @@ var stats := {"loaded": 0, "built": 0, "unloaded": 0, "buildings": 0, "designed"
 
 
 func _ready() -> void:
+	kit_range = float(load("res://scripts/graphics.gd").value("kit_range"))
+	for a in OS.get_cmdline_user_args():                # (testing: --batchcell=64 the old cells, 256 a tile's)
+		if a.begins_with("--batchcell="):
+			LIFE_CELL = float(a.get_slice("=", 1))
+			FOREST_CELL = LIFE_CELL
+			BLD_CELL = LIFE_CELL
 	index = JSON.parse_string(FileAccess.get_file_as_string(DIR + "index.json"))
 	if FileAccess.file_exists(DIR + "surfaces.json"):        # what the roads that aren't asphalt are made of
 		var sj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "surfaces.json"))
@@ -181,6 +191,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--kitnear="):
 			kit_near = float(a.get_slice("=", 1))
+		if a.begins_with("--kitrange="):
+			kit_range = float(a.get_slice("=", 1))
 	if FileAccess.file_exists(LANDMARKS):
 		landmarks = JSON.parse_string(FileAccess.get_file_as_string(LANDMARKS))
 	lamp_mesh = _lamp()
@@ -1145,7 +1157,7 @@ func _buildings(blds: Array, out: Dictionary) -> void:
 				Vector3(poly[tris[q + 2]].x, roof_y, poly[tris[q + 2]].y), Color(0.55, 0.54, 0.52, 0.0))
 		if designed:
 			# grouped per variant and per 64 m cell, so each group gets its own distance LOD and culling
-			var gk := Vector3i(variant, floori(kd[0] / 64.0), floori(kd[2] / 64.0))
+			var gk := Vector3i(variant, floori(kd[0] / BLD_CELL), floori(kd[2] / BLD_CELL))
 			if not kits.has(gk):
 				kits[gk] = []
 			kits[gk].append(xf)
@@ -2592,7 +2604,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 		var fmi := MeshInstance3D.new()
 		fmi.mesh = d["far_mesh"]
 		fmi.material_override = building_mat
-		fmi.visibility_range_begin = KIT_RANGE - 10.0
+		fmi.visibility_range_begin = kit_range - 10.0
 		node.add_child(fmi)
 	for km in ([] if "--nokits" in OS.get_cmdline_user_args() else d.get("kits", [])):
 		if await _due(node, "buildings_kits"):
@@ -2604,7 +2616,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 			mmi.visibility_range_end = kit_near + 10.0
 		else:
 			mmi.visibility_range_begin = kit_near
-			mmi.visibility_range_end = KIT_RANGE + 10.0
+			mmi.visibility_range_end = kit_range + 10.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mmi)
 	if d.has("walk_mesh"):

@@ -4005,7 +4005,7 @@ func _deal_start() -> void:
 		await get_tree().create_timer(1.0).timeout
 		if pick == 1 and city.money and city.money.frozen and fines.sim.money >= price:
 			_deal_note(price)                            # (frozen: the cash, at once)
-		elif pick == 1:
+		elif pick == 1 and str(cur.get("do", "")) == "deal":   # (still the deal after the wait: not the next step's)
 			_deal_pay()
 		if str(cur.get("do", "")) == "deal":
 			_deal_end("walked")
@@ -4060,7 +4060,7 @@ func _deal_note(amount: int) -> void:
 
 
 func _deal_pay() -> void:
-	var price := int(cur["price"])
+	var price := int(cur.get("price", 0))
 	if city.money and city.money.frozen:
 		city.money.pay_online(price, tr_(cur.get("payee", {"en": "merchant"})))
 		_say({"who": str(cur["who"]), "en": "Frozen? Then cash. Five thousand, in my hand.", "ta": "முடக்கமா? அப்போ கேஷ். அஞ்சாயிரம், என் கையில."}, false)

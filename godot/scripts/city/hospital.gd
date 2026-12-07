@@ -181,8 +181,15 @@ func admit(why: String, how_bad := 0.5) -> void:
 	# the nearest hospital; he's inside, on his feet, the days gone by
 	var h: Dictionary = _nearest(at)
 	if city.walker == null:
-		city.toggle_on_foot()
+		await city.toggle_on_foot()                     # (getting out takes a moment: wait for him on foot)
+	var on_foot_wait := 0.0
+	while city.walker == null and on_foot_wait < 4.0:    # (a getting-off already under way: up to 4 s for it)
+		await get_tree().process_frame
+		on_foot_wait += get_process_delta_time()
 	w = city.walker
+	if w == null:                                      # (still not on foot: a crash's admit can't place him; say so)
+		push_warning("hospital: admit with nobody on foot")
+		return
 	if w.get("model"):
 		w.model.rotation = Vector3.ZERO
 		w.model.position = Vector3.ZERO

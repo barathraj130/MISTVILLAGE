@@ -43,7 +43,9 @@ def run(cfg, roads_cfg):
     roads = roads[roads["cls"] != ""].copy()
     prof = roads["cls"].map(classes)
     roads["lanes_n"] = [int(_num(l, p["lanes"])) for l, p in zip(roads.get("lanes", pd.Series([None] * len(roads))), prof)]
-    roads["width_m"] = [max(_num(w, p["width"]), p["width"]) for w, p in zip(roads.get("width", pd.Series([None] * len(roads))), prof)]
+    ws = float(roads_cfg.get("width_scale", 1.0))      # (roads.yaml: every road wider than real by this, footways not)
+    roads["width_m"] = [max(_num(w, p["width"]), p["width"]) * (1.0 if c == "footway" else ws)
+                        for w, p, c in zip(roads.get("width", pd.Series([None] * len(roads))), prof, roads["cls"])]
     roads["oneway_b"] = roads.get("oneway", pd.Series([""] * len(roads))).fillna("").isin(["yes", "1", "true", "-1"]) | \
         roads.get("junction", pd.Series([""] * len(roads))).fillna("").isin(["roundabout", "circular"])
     roads["bridge_b"] = roads.get("bridge", pd.Series([""] * len(roads))).fillna("").ne("") & \

@@ -232,6 +232,26 @@ def run(cfg, roads_cfg):
                                np.array(road_w) * 0.5 + FOOTPATH + 0.3, cap_style="flat")
     ctree = STRtree(corridors)
     line_tree = STRtree(np.array(road_geoms, dtype=object))
+    rl_tree = STRtree(np.array([q[0] for q in road_lines], dtype=object))
+
+    def floor_at(ext):
+        """A building's ground floor: level with the nearest road's surface (within 30 m), as the street meets its
+        door, when that is within 1.5 m of the ground under it (the user, 2026-12-07: "building basement and road
+        should be equal"); otherwise, as before, the lowest ground under it. The walls' base is 0.3 m under it."""
+        gmin = float(height(ext[:, 0], ext[:, 1]).min())
+        P = shapely.Point(float(ext[:, 0].mean()), float(ext[:, 1].mean()))
+        best, bd = None, 30.0
+        for qi in rl_tree.query(P.buffer(30.0), predicate="intersects"):
+            d = road_lines[qi][0].distance(P)
+            if d < bd:
+                best, bd = qi, d
+        if best is None:
+            return gmin
+        l2, l3 = road_lines[best][0], road_lines[best][1]
+        c2 = np.asarray(l2.coords)
+        cum = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(c2[:, 0]), np.diff(c2[:, 1])))])
+        ry = float(np.interp(l2.project(P), cum, np.asarray(l3.coords)[:, 2]))
+        return ry if abs(ry - gmin) <= 1.5 else gmin
     main = {"trunk", "primary", "secondary"}
     b = gpd.read_file(os.path.join(bdir, "cache", "osm.gpkg"), layer="buildings").to_crs(cfg["crs"])
     b = b[b.intersects(area_utm(cfg))]
@@ -300,7 +320,7 @@ def run(cfg, roads_cfg):
             floors = lo + seed % (hi - lo + 1)
             gen_h = True
         floors = max(1, min(floors, 12))
-        base = float(height(ext[:, 0], ext[:, 1]).min()) - 0.3
+        base = floor_at(ext) - 0.3
         rnd = (seed >> 8) % 1000 / 1000.0
         col = cols[seed % len(cols)]
         # every footprint gets a designed building, faced towards its nearest street: shop rows on the main
@@ -451,7 +471,7 @@ def run(cfg, roads_cfg):
                     t += 4.0
                     continue
                 ext = np.asarray(R.exterior.coords)[:-1]
-                base = float(height(ext[:, 0], ext[:, 1]).min()) - 0.3
+                base = floor_at(ext) - 0.3
                 ox = C[0] - (nx[0] * sx * ecx + nz[0] * sz * ecz)
                 oz = C[1] - (nx[1] * sx * ecx + nz[1] * sz * ecz)
                 kd = [ox, base + 0.3, oz, nz[0], nz[1], sx, sz]

@@ -13,6 +13,9 @@ const PLACES := [
 	{"id": "police", "en": "Nagar police station", "x": 262.0, "z": -101.0},
 	{"id": "hospital", "en": "Government hospital", "x": 236.0, "z": 2400.0},
 	{"id": "race_course", "en": "Race Course: trees", "x": 962.0, "z": 1987.0},
+	# on the street itself (story drive targets, which are road points): for the road widths (only with --gfxonly)
+	{"id": "st_saibaba", "en": "Saibaba Colony street (Kathir's)", "x": -2769.4, "z": -676.9, "only": true},
+	{"id": "st_ashwin", "en": "Saravanampatti street (Ashwin's)", "x": 3234.6, "z": -6648.6, "only": true},
 	# fixed cameras on the baked-AO test landmarks (tools/bake/bake_ao.py): the camera 8 m up over a road spot, looking
 	# at the landmark ("at"), the same every run (only with --gfxonly naming them)
 	# "lm": in front of that landmark (its door side, local -Z), "dist" m off; "bld": the generated building nearest
@@ -63,7 +66,7 @@ func _run() -> void:
 	if "--gfxrevisit" in OS.get_cmdline_user_args():       # (each place twice: the first visit cold, the second warm)
 		places = places + places
 	for p in places:
-		if (not only.is_empty() and not str(p["id"]) in only) or (only.is_empty() and p.has("cam")):
+		if (not only.is_empty() and not str(p["id"]) in only) or (only.is_empty() and (p.has("cam") or p.has("only"))):
 			continue
 		var car = city.car
 		car.freeze = true
