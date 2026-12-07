@@ -9,15 +9,16 @@ extends Node
 ## First made by Codex (2026-12-04) as glowing clues collected with E; rebuilt 2026-12-06 (those were under the
 ## ground and away from the story's places, handed evidence over out of order, and broke the game's scene).
 ##   Which story steps: worked out once from the story's own data (slice.json), by the steps' fields, not numbers.
-##   Where: the story place's x, z is a point on the road; the thing goes against the nearest building's wall there
-##          (on it at "height", or on the ground in front of it), never on the road; the ground's height under it.
+##   Where: in the scene itself, by what the story sets out there ("at_scene"): beside Lakshmi's door (on the wall
+##          behind her), on the wall behind Kathir's counter in his shop, by Sekar's tea stall, beside the mortuary
+##          attendant at the hospital's side gate, by the Salem counter where Pandi queues, beside Joseph in the
+##          godown. Put out once that person, stall or room is there; gone with it, or when the story moves on.
 ##   Saved: nothing of its own; it follows the story's step, which the story's save keeps.
-##   --cluetest  (testing) each one's window and place printed, and a picture when one is put out (user://clue_*.jpg)
-##   --cluetour  (testing) without the story: the car to each place in turn, its thing put out, a picture of it in
-##               daylight, where it went (wall or not, how far from the place, its height against the ground)
+##   --cluetest  (testing) each one's window printed, and where each went and a picture of it when it's put out
+##               (user://clue_*.jpg): run the story over a window, e.g. --story --storyskip --storyfrom=193
+##               --storystop=205 --cluetest
 
 const CLUES_PATH := "res://story/investigation_clues.json"
-const WALL_SEARCH := 14.0                          # m round the place's point to find a building's wall
 const CHAPTER := "res://story/slice.json"         # (the markers are this chapter's: not the prologue's)
 const CHECK_EVERY := 0.5
 
@@ -27,7 +28,7 @@ var _ready_for := ""                               # (the chapter the windows we
 var _shown := {}                                   # tag → its marker (Node3D)
 var _t := 0.0
 var _shot := {}                                    # (testing: the tags pictured)
-var _touring := false
+var _testing := "--cluetest" in OS.get_cmdline_user_args()
 
 
 func _ready() -> void:
@@ -41,12 +42,10 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
-	if _touring:
-		return
 	_t -= dt
 	if _t > 0.0:
 		return
-	_t = CHECK_EVERY
+	_t = CHECK_EVERY if not _testing else 0.1
 	var story = city.get("story") if city else null
 	if story == null or story.data.is_empty() or str(story.chapter_path) != CHAPTER:
 		_hide_all()
@@ -57,13 +56,13 @@ func _process(dt: float) -> void:
 	for c in clues:
 		var tag := str(c["tag"])
 		var want: bool = c.has("lo") and step >= int(c["lo"]) and step <= int(c["hi"])
-		if _shown.has(tag) and not is_instance_valid(_shown[tag]):
-			_shown.erase(tag)                            # (its tile went with it: put out again when the tile's back)
-		if want and not _shown.has(tag) and not c.get("no_wall", false):
-			_show(c)
+		if _shown.has(tag) and (not is_instance_valid(_shown[tag]) or not _anchor_still(story, c)):
+			_hide(tag)                                   # (its tile, its room or what it was beside went)
+		if want and not _shown.has(tag) and not c.get("no_room", false):
+			_show(story, c)
 		elif not want and _shown.has(tag):
 			_hide(tag)
-	if "--cluetest" in OS.get_cmdline_user_args():
+	if _testing:
 		_test_pictures()
 
 
@@ -119,91 +118,190 @@ static func _matches(st: Dictionary, m: Dictionary) -> bool:
 	return true
 
 
-func _show(c: Dictionary) -> bool:
-	var streamer = city.get("streamer")
-	if streamer == null:
+## What the thing goes beside, if the story has set it out yet: the cast person (there and seen), the prop, the room.
+func _anchor(story, c: Dictionary) -> Node3D:
+	var sc: Dictionary = c.get("at_scene", {})
+	match str(sc.get("by", "")):
+		"cast":
+			var a = story.cast.get(str(sc["who"]))
+			return a if a != null and is_instance_valid(a) and (a as Node3D).visible else null
+		"prop":
+			for pr in story._props:
+				if is_instance_valid(pr) and pr.scene_file_path.get_file().get_basename() == str(sc["prop"]):
+					return pr
+		"room":
+			var r = story.room
+			if r != null and is_instance_valid(r) and str(r.get_meta("room", "")) == str(sc["room"]):
+				return story._mark(str(sc["mark"]))
+	return null
+
+
+## Still beside it? (a person who's only stepped out of sight still counts; a prop taken away or a room left doesn't)
+func _anchor_still(story, c: Dictionary) -> bool:
+	var an = c.get("_anchor")
+	if an == null or not is_instance_valid(an):
 		return false
-	var p: Vector3 = c["pos"]
-	var k := Vector2i(floori(p.x / float(streamer.tile)), floori(p.z / float(streamer.tile)))
-	if not streamer.loaded.has(k):                      # (its tile not in yet: tried again at the next check)
+	var sc: Dictionary = c.get("at_scene", {})
+	if str(sc.get("by", "")) == "room":
+		return story.room != null and is_instance_valid(story.room) and (story.room as Node).is_ancestor_of(an)
+	return true
+
+
+func _show(story, c: Dictionary) -> bool:
+	var an := _anchor(story, c)
+	if an == null:                                       # (not there yet: tried again at the next check)
 		return false
-	var g: float = streamer.height_at(p.x, p.z)
-	if is_nan(g):
+	var sc: Dictionary = c["at_scene"]
+	var room: Node3D = story.room if str(sc.get("by", "")) == "room" else null
+	var base := an.global_position
+	var at := Vector3.INF
+	var face := Vector3.ZERO                             # (the way its front, +Z, looks)
+	if sc.has("wall"):                                   # on a wall: behind the person, or away from another mark
+		var dir := Vector3.ZERO
+		if str(sc["wall"]) == "behind":
+			dir = base - story._o
+		else:
+			var other: Node3D = story._mark(str(sc.get("away_from", "")))
+			dir = base - other.global_position if other else -an.global_basis.z
+		dir.y = 0.0
+		dir = dir.normalized()
+		var h := float(sc.get("height", 1.5))
+		var floor_y := _floor_y(base, room)
+		var w := _wall_from(Vector3(base.x, floor_y + h, base.z), dir, float(sc.get("within", 4.0)), room)
+		if w.is_empty():
+			if _testing:
+				print("CLUETEST %s: no wall %s %s" % [c["tag"], sc["wall"], an.name])
+			return false
+		var n: Vector3 = w["normal"]
+		var along := n.cross(Vector3.UP).normalized() * float(sc.get("along", 0.0))
+		var hit: Vector3 = w["at"] + along
+		at = Vector3(hit.x, (floor_y if room != null else _floor_y(hit + n * 0.5, room)) + h, hit.z) + n * 0.03
+		face = n
+	else:                                                # on the ground: where the scene says, or beside the person
+		var cands: Array = []
+		if sc.has("frame"):
+			cands.append([story._w2(sc["frame"]), story._w2(sc["face_frame"])])
+		elif sc.has("worlds"):                           # (the first of these that's open ground on their level)
+			for wv in sc["worlds"]:
+				cands.append([Vector3(float(wv[0]), 0, float(wv[1])), Vector3(float(wv[2]), 0, float(wv[3]))])
+		elif sc.has("room_at"):
+			var rt: Transform3D = room.global_transform
+			cands.append([rt * Vector3(float(sc["room_at"][0]), 0, float(sc["room_at"][1])), rt * Vector3(float(sc["face_room"][0]), 0, float(sc["face_room"][1]))])
+		elif sc.has("side"):                             # (either side of them, facing the way they face)
+			for sd: float in [1.0, -1.0]:
+				var q := base + an.global_basis.x * float(sc["side"]) * sd
+				cands.append([q, q - an.global_basis.z])
+		var best := []
+		for cd in cands:
+			var q: Vector3 = cd[0]
+			if room == null and _surface_under(q) in ["asphalt", "earth", "gravel", ""]:
+				continue                                 # (never on the road)
+			var f: Vector3 = cd[1] - q
+			f.y = 0.0
+			var pick := [q, f.normalized(), INF]
+			if room == null and (_roofed(q) or absf(_floor_y(q, null) - _floor_y(base, null)) > 0.7):
+				continue                                 # (inside a building, or up on a roof or a wall's top)
+			if sc.has("within"):                         # (against a wall if one's that near, and still in the open)
+				var w := _wall_from(Vector3(q.x, _floor_y(q, room) + 0.6, q.z), Vector3.ZERO, float(sc["within"]), room)
+				if not w.is_empty():
+					var n: Vector3 = w["normal"]
+					var wq: Vector3 = w["at"] + n * 0.45
+					if room != null or not (_roofed(wq) or _surface_under(wq) in ["asphalt", "earth", "gravel", ""]
+							or absf(_floor_y(wq, null) - _floor_y(base, null)) > 0.7):
+						pick = [wq, n, (w["at"] - q).length()]
+			if best.is_empty() or float(pick[2]) < float(best[2]):
+				best = pick
+			if sc.has("worlds"):
+				break
+		if best.is_empty():
+			if _testing:
+				print("CLUETEST %s: no ground off the road beside %s" % [c["tag"], an.name])
+				if sc.has("worlds") and not c.has("_mapped"):  # (round them: rows +z, columns +x, 2 m apart; level vs theirs)
+					c["_mapped"] = true
+					for dz in range(6, -6, -1):
+						var row := "z%6.1f " % (base.z + dz * 2.0)
+						for dx in range(-9, 8):
+							var q := base + Vector3(dx * 2.0, 0, dz * 2.0)
+							var lv := _floor_y(q, null) - base.y
+							row += "%s%s " % [_surface_under(q).substr(0, 2), "^" if lv > 0.7 else ("v" if lv < -0.7 else ("R" if _roofed(q) else "."))]
+						print("CLUEMAP %s (x %.0f..%.0f)" % [row, base.x - 18, base.x + 14])
+				if sc.has("frame") and not c.has("_mapped"):   # (what's round the scene: rows forward, columns right)
+					c["_mapped"] = true
+					for fz in range(10, -3, -1):
+						var row := "f%3d " % fz
+						for rx in range(-9, 3):
+							row += "%-4s" % _surface_under(story._w2([float(rx), float(fz)])).substr(0, 3)
+						print("CLUEMAP %s (r -9..2)" % row)
+			return false
+		at = best[0]
+		at.y = _floor_y(at, room)
+		face = best[1]
+	if face.length() < 0.01 or is_nan(at.y):
 		return false
-	var on_wall := str(c.get("mount", "ground")) == "wall"
-	var wall := _wall_near(Vector3(p.x, g, p.z))
-	if wall.is_empty() and not on_wall:                  # (out of town, no wall by the road: the open ground beside it)
-		wall = _open_ground_near(Vector3(p.x, g, p.z))
-	if wall.is_empty():
-		push_warning("investigation_clues: %s: no wall or open ground within %d m of %s" % [c["tag"], int(WALL_SEARCH), c["place"]])
-		c["no_wall"] = true
-		return false
-	var n: Vector3 = wall["normal"]
+	var parent: Node3D = room
+	if parent == null:
+		var st = city.streamer
+		var k := Vector2i(floori(at.x / float(st.tile)), floori(at.z / float(st.tile)))
+		if not st.loaded.has(k):
+			return false
+		parent = st.loaded[k]                            # (goes with its tile)
 	var thing := _build(str(c.get("prop", "")))
 	if thing == null:
 		return false
 	thing.name = "Clue_%s" % c["tag"]
-	(streamer.loaded[k] as Node3D).add_child(thing)    # (goes with its tile)
-	var hit: Vector3 = wall["at"]
-	var at: Vector3
-	if wall.get("open", false):                          # (on the open ground itself, its front to the road)
-		at = Vector3(hit.x, hit.y, hit.z)
-	elif on_wall:
-		var gw: float = streamer.height_at(hit.x + n.x * 0.6, hit.z + n.z * 0.6)
-		at = Vector3(hit.x, (g if is_nan(gw) else gw) + float(c.get("height", 1.5)), hit.z) + n * 0.03
-	else:
-		var fp := hit + n * 0.75                         # (on the ground in front of the wall: the footpath)
-		var gf: float = streamer.height_at(fp.x, fp.z)
-		at = Vector3(fp.x, g if is_nan(gf) else gf, fp.z)
-	thing.global_transform = Transform3D(Basis.looking_at(-n, Vector3.UP), at)   # (its front, +Z, out from the wall)
+	parent.add_child(thing)
+	thing.global_transform = Transform3D(Basis.looking_at(-face, Vector3.UP), at)
 	thing.set_meta("clue", c)
+	c["_anchor"] = an
+	c["placed"] = {"wall": sc.has("wall"), "at": at, "beside": str(an.name), "from_anchor": Vector2(at.x - base.x, at.z - base.z).length()}
 	_shown[str(c["tag"])] = thing
-	c["placed"] = {"wall": not wall.get("open", false), "at": at, "from_place": Vector2(at.x - p.x, at.z - p.z).length(), "ground": g}
 	return true
 
 
-## The nearest building wall round `p` (rays out at 1 m up, every 15°): {"at", "normal"} or {}.
-func _wall_near(p: Vector3) -> Dictionary:
+## A roof (or anything of the city's) over q, up to 40 m: under it is inside.
+func _roofed(q: Vector3) -> bool:
+	var g: float = city.streamer.height_at(q.x, q.z)
+	var from := Vector3(q.x, (q.y if is_nan(g) else g) + 0.5, q.z)
+	var hit := get_viewport().get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 40.0))
+	return not hit.is_empty() and hit["collider"] == city.streamer.get("body")
+
+
+## The floor under q: the room's (a ray down inside it), or the city's ground.
+func _floor_y(q: Vector3, room: Node3D) -> float:
+	if room == null:
+		return city.streamer.height_at(q.x, q.z)
+	var space := get_viewport().get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(q.x, room.global_position.y + 1.2, q.z), Vector3(q.x, room.global_position.y - 1.0, q.z)))
+	return float(hit["position"].y) if not hit.is_empty() and room.is_ancestor_of(hit["collider"]) else room.global_position.y
+
+
+## The nearest wall from `from` (a room's, or the city's buildings): straight along `dir` first (and 60° either side),
+## all round if `dir` is zero; {"at" (at the ray's height), "normal"} or {}.
+func _wall_from(from: Vector3, dir: Vector3, within: float, room: Node3D) -> Dictionary:
 	var space := get_viewport().get_world_3d().direct_space_state
 	var body = city.streamer.get("body")
-	var best := {}
-	var bd := WALL_SEARCH
-	for i in 24:
-		var dir := Vector3(sin(i * TAU / 24.0), 0.0, cos(i * TAU / 24.0))
-		var from := p + Vector3.UP * 1.0
-		var q := PhysicsRayQueryParameters3D.create(from, from + dir * WALL_SEARCH)
-		var hit := space.intersect_ray(q)
-		if hit.is_empty() or hit["collider"] != body:
-			continue
-		var nn: Vector3 = hit["normal"]
-		if absf(nn.y) > 0.3:                            # (a wall, not a kerb's top or a slope)
-			continue
-		var d := from.distance_to(hit["position"])
-		if d < bd:
-			bd = d
-			best = {"at": hit["position"] - Vector3.UP * 1.0, "normal": Vector3(nn.x, 0.0, nn.z).normalized()}
-	return best
-
-
-## The nearest open ground off the road round `p` (the terrain itself, nothing built and no road surface within 1.8 m
-## of it), 4–14 m out: {"at", "normal" (towards the road), "open"} or {}.
-func _open_ground_near(p: Vector3) -> Dictionary:
-	for r: float in [4.0, 6.0, 8.0, 10.0, 12.0, 14.0]:
+	var dirs: Array = []
+	if dir == Vector3.ZERO:
 		for i in 24:
-			var dir := Vector3(sin(i * TAU / 24.0), 0.0, cos(i * TAU / 24.0))
-			var q := p + dir * r
-			var ok := _surface_under(q) == "ground"
-			for j in 8:
-				if not ok:
-					break
-				var o := Vector3(sin(j * TAU / 8.0), 0.0, cos(j * TAU / 8.0)) * 1.8
-				ok = _surface_under(q + o) == "ground"
-			if ok:
-				var gy: float = city.streamer.height_at(q.x, q.z)
-				if is_nan(gy):
-					continue
-				return {"at": Vector3(q.x, gy, q.z), "normal": -dir, "open": true}
-	return {}
+			dirs.append(Vector3(sin(i * TAU / 24.0), 0.0, cos(i * TAU / 24.0)))
+	else:
+		for i in range(-4, 5):
+			dirs.append(dir.rotated(Vector3.UP, i * PI / 12.0))
+	var best := {}
+	var bd := within
+	for d in dirs:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (d as Vector3) * within))
+		if hit.is_empty():
+			continue
+		var ok: bool = room.is_ancestor_of(hit["collider"]) if room != null else hit["collider"] == body
+		var nn: Vector3 = hit["normal"]
+		if not ok or absf(nn.y) > 0.3:                   # (a wall, not a step's top, a slope or a passer-by)
+			continue
+		var dd := from.distance_to(hit["position"])
+		if dd < bd:
+			bd = dd
+			best = {"at": hit["position"], "normal": Vector3(nn.x, 0.0, nn.z).normalized()}
+	return best
 
 
 ## What the city is made of straight under (x, z): "ground", "asphalt", "earth", ... or "" (nothing, or not the city).
@@ -324,94 +422,64 @@ func _hide_all() -> void:
 		_hide(tag)
 
 
-## (testing) a marker that's out: a picture of it from 9 m off, 3 m up, and how it stands against the ground.
+## (testing) one that's just been put out: where it went, and a picture of it (raised: the city's people have no
+## collision, so a lower camera can have one standing in front of it).
 func _test_pictures() -> void:
-	for tag in _shown:
+	for tag in _shown.keys():
 		var m = _shown[tag]
-		if not is_instance_valid(m):
-			_shown.erase(tag)                           # (its tile went: shown again when it's back)
-			return
-		if _shot.has(tag):
+		if not is_instance_valid(m) or _shot.has(tag):
 			continue
 		_shot[tag] = true
+		var c: Dictionary = (m as Node3D).get_meta("clue")
+		var pd: Dictionary = c["placed"]
+		var room: Node3D = city.story.room if str(c["at_scene"].get("by", "")) == "room" else null
 		var at: Vector3 = (m as Node3D).global_position
-		var g: float = city.streamer.height_at(at.x, at.z)
-		print("CLUETEST %s put out at %s, the ground there %.2f, %.1f m from the place's point, story step %d" % [tag, str(at.snapped(Vector3.ONE * 0.1)), g, float((m as Node3D).get_meta("clue")["placed"]["from_place"]), int(city.story.step)])
+		var fl := _floor_y((c["_anchor"] as Node3D).global_position, room)
+		if room == null:
+			var an: Node3D = c["_anchor"]
+			print("CLUETEST %s: %s stands at %s, %s; height_at there %.2f, the thing %s" % [tag, an.name, str(an.global_position.snapped(Vector3.ONE * 0.1)),
+				"under a roof" if _roofed(an.global_position) else "in the open", city.streamer.height_at(an.global_position.x, an.global_position.z),
+				"under a roof" if _roofed(at) else "in the open"])
+		print("CLUETEST %s %s put out at %s beside %s (%.1f m from them), %s, %.2f m over the floor, story step %d" % [tag, c["prop"],
+			str(at.snapped(Vector3.ONE * 0.1)), pd["beside"], float(pd["from_anchor"]), "on a wall" if pd["wall"] else "on the ground",
+			at.y - fl, int(city.story.step)])
 		var cam := Camera3D.new()
 		cam.fov = 55.0
 		city.add_child(cam)
 		var fwd: Vector3 = (m as Node3D).global_basis.z
-		cam.global_position = at + fwd * 2.6 + Vector3.UP * 1.1 + (m as Node3D).global_basis.x * 0.8
-		cam.look_at(at + Vector3.UP * 0.3, Vector3.UP)
+		var side: Vector3 = (m as Node3D).global_basis.x
+		if pd["wall"]:
+			cam.global_position = at + fwd * 1.6 + side * 0.5 + Vector3.UP * (0.1 if room == null else -0.4)
+		elif room != null:
+			cam.global_position = at + fwd * 1.6 + side * 0.6 + Vector3.UP * 1.4
+		else:
+			cam.global_position = at + fwd * 2.4 + side * 1.0 + Vector3.UP * 2.3
+		var look := at + Vector3.UP * (0.0 if pd["wall"] else 0.35)
+		var hit := get_viewport().get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(look, cam.global_position))
+		if not hit.is_empty():                           # (a wall between: in front of it instead, in a narrow lane)
+			cam.global_position = look + (hit["position"] - look) * 0.85
+		cam.look_at(look, Vector3.UP)
 		var was = get_viewport().get_camera_3d()
 		cam.make_current()
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://clue_%s.jpg" % tag), 0.85)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://clue_%s.jpg" % tag), 0.88)
+		if room == null:                                 # (and from straight above: what's round it)
+			cam.global_position = at + Vector3.UP * 22.0
+			cam.look_at(at, Vector3.FORWARD)
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://clue_%s_top.jpg" % tag), 0.85)
+			var an: Node3D = c["_anchor"]                # (and the scene as he comes to it: from in front of them)
+			var fr := -an.global_basis.z
+			fr.y = 0.0
+			cam.global_position = an.global_position + fr.normalized() * 5.0 + Vector3.UP * 1.7
+			cam.look_at((an.global_position + at) * 0.5 + Vector3.UP * 0.8, Vector3.UP)
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://clue_%s_scene.jpg" % tag), 0.85)
 		if was and is_instance_valid(was):
 			was.make_current()
 		cam.queue_free()
 		return
-
-
-## (testing) --cluetour: the car to each place in turn, its thing put out by day, a picture of it (user://clue_*.jpg).
-func tour() -> void:
-	_touring = true
-	var tree := get_tree()
-	await tree.create_timer(6.0).timeout
-	var story_data := {}
-	var f := FileAccess.open(CHAPTER, FileAccess.READ)
-	if f:
-		story_data = JSON.parse_string(f.get_as_text())
-	city.set("_free_clock", true)
-	city.fines.sim.minute = 11.0 * 60.0
-	var only := ""
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--cluetour="):
-			only = a.substr(11)                           # (testing: just this one, --cluetour=E19)
-	for c in clues:
-		if only != "" and str(c["tag"]) != only:
-			continue
-		var pl: Dictionary = story_data["places"].get(str(c["place"]), {})
-		if pl.is_empty():
-			continue
-		c["pos"] = Vector3(float(pl["x"]), 0.0, float(pl["z"]))
-		var car = city.car
-		car.freeze = true
-		car.global_position = Vector3(float(pl["x"]), 500.0, float(pl["z"]))
-		var t0 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < 30000:
-			await tree.create_timer(0.5).timeout
-			if city.streamer.loaded.size() >= 9 and city.streamer.pending.is_empty() and city.streamer.queued.is_empty():
-				break
-		var g: float = city.streamer.height_at(float(pl["x"]), float(pl["z"]))
-		car.global_position = Vector3(float(pl["x"]), (g if not is_nan(g) else 450.0) + 30.0, float(pl["z"]))   # (out of the way)
-		await tree.create_timer(1.0).timeout
-		var ok := _show(c)
-		if not ok:
-			print("CLUETOUR %s at %s: not put out (%s)" % [c["tag"], c["place"], "no wall near" if c.get("no_wall", false) else "tile or ground not in"])
-			continue
-		var m: Node3D = _shown[str(c["tag"])]
-		var pd: Dictionary = c["placed"]
-		print("CLUETOUR %s %s at %s: %s, %.1f m from the place's point, %.2f m over the ground under it" % [c["tag"], c["prop"], c["place"], "against a wall" if pd["wall"] else "on open ground off the road",
-			float(pd["from_place"]), m.global_position.y - float(city.streamer.height_at(m.global_position.x, m.global_position.z))])
-		var cam := Camera3D.new()
-		cam.fov = 50.0
-		city.add_child(cam)
-		var fwd := m.global_basis.z
-		var close := str(c.get("mount", "")) == "wall"
-		var look := m.global_position + Vector3.UP * (0.0 if close else 0.35)
-		var space := get_viewport().get_world_3d().direct_space_state
-		for side: float in [0.9, -0.9, 0.0, 1.8, -1.8]:          # (a view with nobody and nothing in front of it)
-			cam.global_position = m.global_position + fwd * (1.2 if close else 2.2) + Vector3.UP * (0.15 if close else 2.3) + m.global_basis.x * (side * (0.4 if close else 1.0))
-			if space.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, look)).is_empty():
-				break
-		cam.look_at(look, Vector3.UP)
-		cam.make_current()
-		await tree.create_timer(1.5).timeout
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://clue_%s.jpg" % c["tag"]), 0.88)
-		cam.queue_free()
-		_hide(str(c["tag"]))
-	print("CLUETOUR done")
-	tree.quit()

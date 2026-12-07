@@ -1,5 +1,5 @@
 {
- "_about": "Ordinary things at the story's own places, part of the scene while the story is on the part where that evidence is found (2026-12-06; first made by Codex as glowing clues collected with E, 2026-12-04). No glow, no prompt, nothing collected from them: the evidence is still found the story's own way there (the talk, the recording, the monitor, the hand-over), so the evidence wall, a bought word's one leg and the doubts all stand. 'prop': which thing (investigation_clues.gd builds it); 'mount': on the nearest building's wall at 'height' m, or on the ground in front of it (never on the road). The window: from the step matched by 'from' (or found going back from 'anchor' with 'from_back') to the step matched by 'until' (or the 'anchor'); steps matched by their fields (do, at, to, tag, who; 'item': a give step's item id; 'text': words in a line), never by number. Kept 6 of Codex's 10: E02 (the police's own camera, a place he never goes), E04 (shown the night of the murder: it gave the mystery away), E06 (indoors: unseen in the street) and E13 (it comes by message) were dropped.",
+ "_about": "Ordinary things at the story's own places, part of the scene while the story is on the part where that evidence is found (2026-12-06; first made by Codex as glowing clues collected with E, 2026-12-04). No glow, no prompt, nothing collected from them: the evidence is still found the story's own way there (the talk, the recording, the monitor, the hand-over), so the evidence wall, a bought word's one leg and the doubts all stand. 'prop': which thing (investigation_clues.gd builds it); 'at_scene': where in the scene it goes, by what the story sets out there: 'by' a person of the cast ('who'), a prop the story put down ('prop', with 'frame' [right, forward] in the scene's frame) or a room ('room', 'mark'; 'room_at' [x, z] in the room); 'wall' (behind the person, or away from another mark) with 'height' m and 'along' m beside it; or on the ground, against a wall within 'within' m if there is one, facing 'face_*'. The window: from the step matched by 'from' (or found going back from 'anchor' with 'from_back') to the step matched by 'until' (or the 'anchor'); steps matched by their fields (do, at, to, tag, who; 'item': a give step's item id; 'text': words in a line), never by number. Kept 6 of Codex's 10: E02 (the police's own camera, a place he never goes), E04 (shown the night of the murder: it gave the mystery away), E06 (indoors: unseen in the street) and E13 (it comes by message) were dropped.",
  "clues": [
   {
    "id": "clue_ashwin_doorbell",
@@ -18,8 +18,14 @@
     "to": "ashwin"
    },
    "prop": "doorbell_camera",
-   "mount": "wall",
-   "height": 1.45
+   "at_scene": {
+    "by": "cast",
+    "who": "lakshmi",
+    "wall": "behind",
+    "within": 5.0,
+    "height": 1.45,
+    "along": 0.7
+   }
   },
   {
    "id": "clue_lobby_camera",
@@ -38,8 +44,15 @@
     "to": "drop_saibaba_colony"
    },
    "prop": "cctv_camera",
-   "mount": "wall",
-   "height": 2.7
+   "at_scene": {
+    "by": "room",
+    "room": "cctv_shop",
+    "mark": "kathir",
+    "wall": "away",
+    "away_from": "karthik",
+    "within": 4.0,
+    "height": 2.75
+   }
   },
   {
    "id": "clue_sekar_stall",
@@ -58,7 +71,18 @@
     "to": "sekar"
    },
    "prop": "tea_bench",
-   "mount": "ground"
+   "at_scene": {
+    "by": "prop",
+    "prop": "market_teakadai",
+    "frame": [
+     -4.2,
+     6.8
+    ],
+    "face_frame": [
+     0.0,
+     6.8
+    ]
+   }
   },
   {
    "id": "clue_postmortem",
@@ -76,7 +100,30 @@
     "do": "give"
    },
    "prop": "report_table",
-   "mount": "ground"
+   "at_scene": {
+    "by": "cast",
+    "who": "attendant",
+    "worlds": [
+     [
+      238.5,
+      2416.8,
+      236.3,
+      2409.0
+     ],
+     [
+      233.0,
+      2416.8,
+      236.3,
+      2409.0
+     ],
+     [
+      238.0,
+      2411.0,
+      236.3,
+      2409.0
+     ]
+    ]
+   }
   },
   {
    "id": "clue_bus_ticket",
@@ -95,7 +142,24 @@
     "to": "bus_stand"
    },
    "prop": "ticket_bench",
-   "mount": "ground"
+   "at_scene": {
+    "by": "cast",
+    "who": "pandi",
+    "worlds": [
+     [
+      -81.2,
+      411.3,
+      -81.2,
+      405.0
+     ],
+     [
+      -73.5,
+      411.0,
+      -73.5,
+      405.0
+     ]
+    ]
+   }
   },
   {
    "id": "clue_lender_ledger",
@@ -114,7 +178,19 @@
     "to": "pudhur_vayal"
    },
    "prop": "ledger_stool",
-   "mount": "ground"
+   "at_scene": {
+    "by": "room",
+    "room": "godown",
+    "mark": "joseph",
+    "room_at": [
+     6.4,
+     -3.3
+    ],
+    "face_room": [
+     5.6,
+     -4.1
+    ]
+   }
   }
  ]
 }
