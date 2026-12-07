@@ -842,6 +842,12 @@ static func _graph_of(base: Array) -> Dictionary:
 	return g
 
 
+func _exit_tree() -> void:
+	if _gtask >= 0:                                       # (the road graph still building on a worker: let it finish,
+		WorkerThreadPool.wait_for_task_completion(_gtask)  #  or quitting tears down what it is using)
+		_gtask = -1
+
+
 func _poll_graph() -> void:
 	if _gtask < 0 or not WorkerThreadPool.is_task_completed(_gtask):
 		return

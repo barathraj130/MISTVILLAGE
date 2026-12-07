@@ -122,6 +122,7 @@ var _display: Array = []              # dealer: [[the vehicle on its podium, its
 var picks := {}                       # dealer: "bike" / "scooter" → the model chosen (saved with the story)
 var _looking := {}                    # dealer: the model whose card is open
 var _outfit := {}                      # what he bought and has on ({"top": colour}), until he's home again
+var day_top := ""                      # the shirt he put on this morning (dress3d.gd), under anything bought
 var keypad: Control                   # a thing with a PIN, worked up close: Bala's key programmer (keypad.gd)
 var _kp := {}                          # a "keypad" step as it goes: tries, opened, the skip's own steps
 var _act := {}                         # an "act" step as it goes: which way he went, the skip's time
@@ -305,9 +306,9 @@ func _process_timed(dt: float) -> void:
 		return
 	t_step += dt
 	_keys()
-	if not _outfit.is_empty() and city.walker and city.walker.model and not city.walker.model.get_meta("dressed", false):
+	if (not _outfit.is_empty() or day_top != "") and city.walker and city.walker.model and not city.walker.model.get_meta("dressed", false):
 		city.walker.model.set_meta("dressed", true)                # (a new body each time he gets off: dress it)
-		_tint(city.walker.model, "top", Color.html(str(_outfit["top"])))
+		_tint(city.walker.model, "top", Color.html(str(_outfit.get("top", day_top))))
 	if _park != "" and str(cur.get("do", "")) != "ride" and _place_at(place_pos(_park)):
 		_park = ""
 	match str(cur["do"]):
@@ -4639,6 +4640,14 @@ func _build_ui() -> void:
 		b3.shots = _shots
 		add_child(b3)
 		tasks.scene_chore = b3
+	if not "--nodress3d" in OS.get_cmdline_user_args():   # getting dressed at his wardrobe in 3D (dress3d.gd; --nodress3d:
+		var dr := preload("res://scripts/story/dress3d.gd").new()   # the old shirts on a card)
+		dr.city = city
+		dr.story = self
+		dr.tasks = tasks
+		dr.shots = _shots
+		add_child(dr)
+		tasks.scene_chores.append(dr)
 	if not "--nodine3d" in OS.get_cmdline_user_args():   # meals at home at the table in 3D (dine3d.gd; --nodine3d: the
 		var d3 := preload("res://scripts/story/dine3d.gd").new()   # old leaf picture)
 		d3.city = city

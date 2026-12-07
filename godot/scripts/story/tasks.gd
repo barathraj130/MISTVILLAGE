@@ -84,6 +84,7 @@ var _meal_pick := -1                            # the dish chosen (-1: still rea
 var _eaten := {}
 var groom := preload("res://scripts/story/groom.gd").new()   # brushing and bathing as touch play
 var scene_chore: Node = null                    # a chore done in the 3D room instead (brush3d.gd): its can(), begin()
+var scene_chores: Array = []                    # more of them (dress3d.gd): the first whose can() says yes takes it
 var _away := false                              # …while it is: the panel hidden, the mouse the room's
 var scene_meal: Node = null                     # a meal at home eaten at the table in 3D (dine3d.gd): no menu
 var scene_order: Control = null                 # ordering at an eatery (order_screen.gd): the menu, the food, the bill
@@ -1338,17 +1339,24 @@ func _next_chore() -> void:
 
 ## The chore now, done in the room in 3D if the scene can: the panel steps aside until it's finished.
 func _hand_over() -> void:
-	if kind != "ready" or chore >= chores.size() or scene_chore == null or not scene_chore.can(chores[chore]):
+	if kind != "ready" or chore >= chores.size():
+		return
+	var sc: Node = null
+	for c in ([scene_chore] if scene_chore != null else []) + scene_chores:
+		if c != null and c.can(chores[chore]):
+			sc = c
+			break
+	if sc == null:
 		return
 	_away = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	scene_chore.lang = lang
-	scene_chore.skip = skip
-	scene_chore.finished.connect(func():
+	sc.lang = lang
+	sc.skip = skip
+	sc.finished.connect(func():
 		_away = false
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		_next_chore(), CONNECT_ONE_SHOT)
-	scene_chore.begin(chores[chore])
+	sc.begin(chores[chore])
 	queue_redraw()
 
 
