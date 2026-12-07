@@ -17,7 +17,8 @@ const TINT := "res://assets/people/sfa_%s_t%d.jpg"
 
 ## The crowd women who wear a saree (crowd_cast.py w1, w2, w3, w6): wherever one of them would be made, one of the real
 ## saree women is made instead (saree_woman), in one of her colours; in a crowd, her lighter copy (sfa_<name>_lo.glb).
-const SAREE_CROWD := ["w1", "w2", "w3", "w6"]
+const SAREE_CROWD := []                                  # (none since 2026-12-07: those four wear the churidar now,
+                                                          #  the user's "change all saree women to chutidar")
 const SAREE := ["woman_saree_yellow", "woman_saree_pink", "woman_saree_green"]
 
 static var _scenes := {}

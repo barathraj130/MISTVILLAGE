@@ -13,6 +13,7 @@ Writes godot/assets/people/crowd_<key>.glb (crowd.gd picks among them). Reads st
 quality.py without changing them.
 """
 import os
+import random
 import sys
 
 import bpy
@@ -40,17 +41,17 @@ CROWD = [
      (0.5, 0.12, 0.15), 1105),
     ("m6", 1.0, 55, 0.6, 0.45, 0.5, "mindfront_skin_male_african_middleage", "short01", "eyebrow004", "trousers",
      (0.8, 0.72, 0.55), 1106),
-    ("w1", 0.0, 40, 0.6, 0.4, 0.42, "cutoff3d_indian_female_enhanced", "braid01", "mindfront_eyebrows_08", "saree",
+    ("w1", 0.0, 40, 0.6, 0.4, 0.42, "cutoff3d_indian_female_enhanced", "braid01", "mindfront_eyebrows_08", "churidar",
      (0.1, 0.45, 0.25), 1201),
-    ("w2", 0.0, 27, 0.48, 0.38, 0.46, "cutoff3d_indian_female_enhanced", "braid01", "mindfront_eyebrows_10", "saree",
+    ("w2", 0.0, 27, 0.48, 0.38, 0.46, "cutoff3d_indian_female_enhanced", "braid01", "mindfront_eyebrows_10", "churidar",
      (0.6, 0.08, 0.15), 1202),
-    ("w3", 0.0, 61, 0.6, 0.35, 0.38, "old_african_female", "bob02", "mindfront_eyebrows_08", "saree",
+    ("w3", 0.0, 61, 0.6, 0.35, 0.38, "old_african_female", "bob02", "mindfront_eyebrows_08", "churidar",
      (0.2, 0.3, 0.65), 1203),
     ("w4", 0.0, 21, 0.44, 0.35, 0.47, "young_african_female", "ponytail01", "mindfront_eyebrows_10", "modern_f",
      (0.85, 0.45, 0.6), 1204),
     ("w5", 0.0, 34, 0.55, 0.38, 0.44, "middleage_african_female", "long01", "mindfront_eyebrows_08", "modern_f",
      (0.9, 0.75, 0.25), 1205),
-    ("w6", 0.0, 48, 0.62, 0.38, 0.42, "middleage_african_female", "braid01", "mindfront_eyebrows_08", "saree",
+    ("w6", 0.0, 48, 0.62, 0.38, 0.42, "middleage_african_female", "braid01", "mindfront_eyebrows_08", "churidar",
      (0.85, 0.4, 0.1), 1206),
 ]
 
@@ -114,6 +115,9 @@ def main():
         SC.clear()
         SC.stride = SC.STRIDE.get(c[9], 1.0)
         arm, objs = SC.build(c)
+        if c[9] == "churidar":                             # (the churidar suit: tools/humans/churidar.py)
+            from churidar import churidar as dress_churidar
+            objs += dress_churidar(objs[0], arm, objs, c[10], random.Random(c[11]))
         if "--walkstrip" in args:
             SC.walk_strip(arm, objs, os.path.join(os.path.abspath(args[args.index("--walkstrip") + 1]), c[0]))
             continue

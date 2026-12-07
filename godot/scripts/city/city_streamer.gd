@@ -135,9 +135,7 @@ var bhel_kind := -1                        # the snack cart (life_bhel.glb): it 
 ## Near Karthik the same person comes alive (city_living.gd, sf_living.gd). "@i": in her colour i (sfa_<name>_t<i-1>.jpg).
 const SF_PEOPLE := {"men": ["sf_man_kurta_blue", "sf_man_kurta_red", "sf_man_suit", "sf_man_office", "sf_man_old_coat",
 		"sf_man_veshti", "sf_man_dhoti"],
-	"women": ["sf_woman_saree_green", "sf_woman_office", "sf_woman_office2", "sf_woman_saree_yellow",
-		"sf_woman_saree_yellow@1", "sf_woman_saree_yellow@2", "sf_woman_saree_yellow@3", "sf_woman_saree_pink",
-		"sf_woman_saree_pink@1", "sf_woman_saree_pink@2"]}
+	"women": ["sf_woman_office", "sf_woman_office2"]}     # (the saree women taken out 2026-12-07: churidar now)
 const SF_STANDS_FOR := {"street_man_shirt_stand": "men", "street_man_veshti": "men", "street_man_lungi": "men",
 	"street_woman_saree_red": "women", "street_woman_saree_green": "women", "street_woman_saree_blue": "women"}
 var sf_kinds := {}                         # "men" / "women" → their life kind indices

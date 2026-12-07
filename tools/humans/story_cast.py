@@ -34,7 +34,7 @@ CAST = [
      (0.95, 0.95, 0.92), 303),
     ("suresh", 1.0, 46, 0.68, 0.5, 0.55, "middleage_asian_male", "short04", "eyebrow004", "trousers",
      (0.82, 0.76, 0.62), 909),
-    ("amma", 0.0, 52, 0.62, 0.4, 0.4, "cutoff3d_indian_female_skin", "bob02", "mindfront_eyebrows_08", "saree",
+    ("amma", 0.0, 57, 0.68, 0.36, 0.4, "cutoff3d_indian_female_skin", "rehmanpolanski_hair_bun_brown", "mindfront_eyebrows_08", "churidar",
      (0.55, 0.1, 0.15), 505),
     ("divya", 0.0, 19, 0.45, 0.35, 0.45, "young_asian_female", "braid01", "mindfront_eyebrows_10",
      "modern_f", (0.2, 0.55, 0.55), 606),
@@ -111,12 +111,12 @@ def build(c):
                 hair_colour(o, (0.05, 0.04, 0.035) if yrs < 55 else (0.45, 0.44, 0.42))
             objs.append(o)
     top = {"trousers": "male_casualsuit03", "veshti": "male_casualsuit03", "saree": "female_casualsuit02",
-           "modern_f": "female_casualsuit01"}[outfit]
+           "modern_f": "female_casualsuit01", "churidar": "female_casualsuit01"}[outfit]
     p = SP.asset(top + ".mhclo", "clothes")
     if p:
         cl = SP.HS.add_mhclo_asset(p, h, asset_type="Clothes", subdiv_levels=0, material_type="MAKESKIN")
         shirt = {"trousers": colour, "veshti": (0.92, 0.92, 0.88),
-                 "saree": (colour[0] * 0.6 + 0.25, colour[1] * 0.6 + 0.2, colour[2] * 0.6 + 0.15), "modern_f": colour}[outfit]
+                 "saree": (colour[0] * 0.6 + 0.25, colour[1] * 0.6 + 0.2, colour[2] * 0.6 + 0.15), "modern_f": colour, "churidar": colour}[outfit]
         SP.plain_clothes(cl, shirt, outfit)
         if key == "divya" or key in UNIFORM:               # navy jeans; the police's khaki trousers
             for m in cl.data.materials:
@@ -1785,6 +1785,9 @@ def main():
         clear()
         stride = STRIDE.get(c[9], 1.0)
         arm, objs = build(c)
+        if c[9] == "churidar":                             # (the churidar suit: tools/humans/churidar.py)
+            from churidar import churidar as dress_churidar
+            objs += dress_churidar(objs[0], arm, objs, c[10], random.Random(c[11]))
         if "--walkstrip" in args:                          # (look at the walk first, export nothing)
             walk_strip(arm, objs, os.path.abspath(args[args.index("--walkstrip") + 1]))
             continue

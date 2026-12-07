@@ -590,8 +590,12 @@ func _start() -> void:
 		var jt := jeep.global_transform
 		var lat: float = (best[0] - route.pts[pi]).dot(route.left(pi))
 		jeep.global_transform = Transform3D(jt.basis, jt.origin + route.left(pi) * (lat - Route.LANE))
-	if not _finale.is_empty() and Jeep._available("karthik_scooter"):   # his own scooter, up the hills
-		jeep.configure("karthik_scooter")
+	var ride := str(_finale.get("vehicle", "karthik_scooter"))   # (what he chose: the gifted SUV, appa's car, his scooter)
+	if not _finale.is_empty() and not Jeep._available(ride):
+		ride = "karthik_scooter"
+	if not _finale.is_empty() and Jeep._available(ride):
+		jeep.configure(ride)
+		print("FINALE riding up in: %s" % ride)
 		_place_jeep(start_d)
 		jeep.set_lights(true)
 		_message("Dawn. The Kotagiri ghat." if str(_finale.get("lang", "en")) == "en" else "விடியற்காலை. கோத்தகிரி மலைப்பாதை.", 5.0)

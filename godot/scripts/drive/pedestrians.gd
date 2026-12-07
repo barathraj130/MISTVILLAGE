@@ -8,7 +8,7 @@ extends Node3D
 const Prof := preload("res://scripts/drive/prof.gd")
 const DIR := "res://assets/people/person_"
 ## our own Blender-made people (tools/people.py); weights = how often you meet them in town
-const MODELS := {"man_shirt": 26, "man_lungi": 20, "elder": 9, "woman_saree": 20, "woman_kurta": 16, "schoolkid": 9}
+const MODELS := {"man_shirt": 26, "man_lungi": 20, "elder": 9, "woman_kurta": 36, "schoolkid": 9}
 const POOL := 48
 const NEAR := 120.0
 const SPAWN_MIN := 35.0

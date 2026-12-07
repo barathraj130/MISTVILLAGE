@@ -32,6 +32,8 @@ const KINDS := {
 	"karthik_scooter": {"tank_l": 5.0, "kmpl": 38.0},     # ten years old: thirstier
 	"scooter": {"tank_l": 5.3, "kmpl": 50.0},
 	"bike": {"tank_l": 11.0, "kmpl": 62.0},
+	"sedan": {"tank_l": 37.0, "kmpl": 13.0},          # (appa's old car: a small family sedan, twenty years on)
+	"luxury_suv": {"tank_l": 70.0, "kmpl": 9.0},      # (Raghavan's, the family's gift after the verdict)
 }
 
 

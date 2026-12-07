@@ -122,7 +122,7 @@ func enter(d: Dictionary, walker: Node3D) -> void:
 	_exit = ex.global_position if ex else _room.global_position
 	var staff := _room.find_child("Staff", true, false) as Node3D
 	if staff:
-		var who: String = ["man_shirt", "woman_kurta", "man_lungi", "woman_saree"][hash(d["name"]) % 4]
+		var who: String = ["man_shirt", "woman_kurta", "man_lungi", "woman_kurta"][hash(d["name"]) % 4]
 		if ResourceLoader.exists(STAFF % who):
 			var npc := (load(STAFF % who) as PackedScene).instantiate() as Node3D
 			_room.add_child(npc)

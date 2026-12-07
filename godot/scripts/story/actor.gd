@@ -6,7 +6,7 @@ extends Node3D
 
 const PEOPLE := "res://assets/people/%s.glb"
 const NpcLoco := preload("res://scripts/people/npc_loco.gd")
-const WALK_STRIDE := {"story_amma": 0.85, "story_raghavan": 1.0}  # m a Walk cycle: shorter steps in a saree, a veshti
+const WALK_STRIDE := {"story_raghavan": 1.0}  # m a Walk cycle: shorter steps in a veshti (Amma wears a churidar now: her own stride)
 
 var model: Node3D
 var anim: AnimationPlayer

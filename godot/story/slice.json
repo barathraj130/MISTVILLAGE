@@ -312,6 +312,14 @@
    "z": 2044.3,
    "en": "Combined Court Complex, Coimbatore",
    "ta": "ஒருங்கிணைந்த நீதிமன்ற வளாகம், கோவை"
+  },
+  "prison": {
+   "lat": 11.01379,
+   "lon": 76.97217,
+   "x": 480.9,
+   "z": 495.6,
+   "en": "Coimbatore Central Jail",
+   "ta": "கோவை மத்திய சிறை"
   }
  },
  "people": {
@@ -738,6 +746,15 @@
    "colour": "#c0c0c0",
    "model": "crowd_w4",
    "hair": "#141110"
+  },
+  "warder": {
+   "en": "Warder",
+   "ta": "வார்டர்",
+   "colour": "#c8b890",
+   "model": "crowd_m2",
+   "hair": "#141110",
+   "top": "#8e7343",
+   "pants": "#7d6540"
   }
  },
  "standing": {
@@ -1523,7 +1540,7 @@
      }
     ]
    },
-   "vehicle": "sedan",
+   "vehicle": "luxury_suv",
    "hide": [
     "raghavan"
    ]
@@ -3028,6 +3045,18 @@
      "emotion": "confident",
      "intensity": "medium",
      "gesture": "point"
+    },
+    {
+     "who": "murugesan",
+     "en": "And Raghavan sir's white SUV. It's case property now: seized. It stays in our yard until the court is done with it.",
+     "ta": "ராகவன் சாரோட வெள்ள எஸ்யூவியும். அது இப்போ கேஸ் சொத்து: பறிமுதல். கோர்ட் முடியற வரைக்கும் எங்க யார்டுலதான் நிக்கும்.",
+     "emotion": "confident",
+     "intensity": "low"
+    },
+    {
+     "who": "karthik",
+     "en": "(Six years I washed that car every morning. Now it's evidence against me.)",
+     "ta": "(ஆறு வருஷம் தினமும் காலைல அந்த கார கழுவினேன். இப்போ அது எனக்கு எதிரான சாட்சி.)"
     }
    ]
   },
@@ -15386,6 +15415,173 @@
    "do": "card",
    "when": "convicted",
    "big": {
+    "en": "Coimbatore Central Jail",
+    "ta": "கோவை மத்திய சிறை"
+   },
+   "small": {
+    "en": "Convict number 4471.",
+    "ta": "கைதி எண் 4471."
+   }
+  },
+  {
+   "do": "room",
+   "room": "prison",
+   "at": "prison",
+   "keep_room": true,
+   "when": "convicted",
+   "cast": {
+    "karthik": {
+     "mark": "mat",
+     "anim": "Sit"
+    }
+   },
+   "shots": [
+    {
+     "cam": "wide",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(Life. The judge said it the way you'd read out a date.)",
+      "ta": "(ஆயுள். தேதிய படிக்கற மாதிரி நீதிபதி அத சொன்னாரு.)"
+     }
+    },
+    {
+     "cam": "wide",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(Forty men in a barrack built for fifteen. I learn to sleep with my knees up.)",
+      "ta": "(பதினஞ்சு பேருக்கு கட்டின பாரக்ல நாப்பது பேரு. முட்டிய மடக்கிட்டு தூங்க கத்துக்கறேன்.)"
+     }
+    }
+   ]
+  },
+  {
+   "do": "room",
+   "room": "prison",
+   "at": "prison",
+   "keep_room": true,
+   "when": "convicted",
+   "cast": {
+    "karthik": {
+     "mark": "count",
+     "anim": "Idle"
+    },
+    "warder": {
+     "mark": "count_warder",
+     "anim": "Idle"
+    }
+   },
+   "shots": [
+    {
+     "cam": "wide",
+     "fixed_cam": true,
+     "line": {
+      "who": "warder",
+      "en": "Four-four-seven-one. Count.",
+      "ta": "நாலு நாலு ஏழு ஒண்ணு. எண்ணிக்கை."
+     }
+    },
+    {
+     "cam": "wide",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(Every morning at six. The same number. After a while it is the only name anyone uses.)",
+      "ta": "(தினமும் காலைல ஆறு மணிக்கு. அதே எண். கொஞ்ச நாள்ல, அதுதான் யாரும் கூப்பிடற ஒரே பேரு.)"
+     }
+    }
+   ]
+  },
+  {
+   "do": "room",
+   "room": "prison",
+   "at": "prison",
+   "keep_room": true,
+   "when": "convicted",
+   "cast": {
+    "karthik": {
+     "mark": "sweep0",
+     "anim": "Idle"
+    }
+   },
+   "shots": [
+    {
+     "cam": "wide",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(The months take the same shape. The count, the kanji, the broom, the count.)",
+      "ta": "(மாசங்கள் ஒரே மாதிரி போகுது. எண்ணிக்கை, கஞ்சி, துடைப்பம், எண்ணிக்கை.)"
+     }
+    }
+   ]
+  },
+  {
+   "do": "room",
+   "room": "prison",
+   "at": "prison",
+   "keep_room": true,
+   "when": "convicted",
+   "cast": {
+    "karthik": {
+     "mark": "mulaqat",
+     "anim": "Idle"
+    },
+    "amma": {
+     "mark": "amma",
+     "anim": "Idle"
+    }
+   },
+   "shots": [
+    {
+     "cam": "mulaqat",
+     "fixed_cam": true,
+     "line": {
+      "who": "amma",
+      "en": "(Through the mesh she looks older every visit.) Divya left college, kanna. She sells sarees at the textile shop now. Don't worry about us.",
+      "ta": "(ஒவ்வொரு தடவையும் வலைக்கு அந்தப் பக்கம் இன்னும் வயசானவங்களா தெரியறாங்க.) திவ்யா காலேஜ விட்டுட்டா, கண்ணா. இப்போ ஜவுளிக்கடைல புடவை விக்கறா. எங்கள பத்தி கவலப்படாத."
+     }
+    },
+    {
+     "cam": "mulaqat",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(I worried. It was the only thing left that I could still do for them.)",
+      "ta": "(கவலப்பட்டேன். அவங்களுக்காக நான் இன்னும் செய்ய முடிஞ்ச ஒரே விஷயம் அதுதான்.)"
+     }
+    }
+   ]
+  },
+  {
+   "do": "room",
+   "room": "prison",
+   "at": "prison",
+   "keep_room": true,
+   "when": "convicted",
+   "cast": {
+    "karthik": {
+     "mark": "mat",
+     "anim": "Sit"
+    }
+   },
+   "shots": [
+    {
+     "cam": "wide",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(At night I count the hairpins to Kotagiri in the dark, the way sir did. I never get to nine.)",
+      "ta": "(ராத்திரி இருட்டுல கோத்தகிரி கொண்டை ஊசி வளைவுகள எண்ணுவேன், சார் எண்ணின மாதிரி. ஒன்பது வரைக்கும் போனதே இல்ல.)"
+     }
+    }
+   ]
+  },
+  {
+   "do": "card",
+   "when": "convicted",
+   "big": {
     "en": "Life imprisonment",
     "ta": "ஆயுள் தண்டனை"
    },
@@ -15622,26 +15818,20 @@
    "end": true
   },
   {
-   "do": "drive",
-   "to": "home",
-   "radius": 45,
-   "goal": {
-    "en": "Home. No station tonight",
-    "ta": "வீடு. இன்னைக்கு ஸ்டேஷன் இல்ல"
-   }
-  },
-  {
-   "do": "home",
+   "do": "room",
    "room": "home",
    "at": "home",
-   "start": "door",
-   "knock": 3.0,
+   "keep_room": true,
    "cast": {
     "amma": {
      "mark": "amma",
      "anim": "Idle"
     },
     "divya": {
+     "mark": "kitchen",
+     "anim": "Idle"
+    },
+    "karthik": {
      "mark": "divya",
      "anim": "Idle"
     },
@@ -15649,20 +15839,21 @@
      "mark": "door",
      "anim": "Idle",
      "turn": 3.14159
+    },
+    "priya": {
+     "mark": "door_shelf",
+     "anim": "Idle",
+     "turn": 3.14159
     }
    },
-   "keep": true,
-   "visits": [
+   "shots": [
     {
-     "to": "meenakshi",
-     "reach": 1.8,
-     "goal": {
-      "en": "Evening. Someone at the door",
-      "ta": "சாயங்காலம். வாசல்ல யாரோ"
-     },
-     "prompt": {
-      "en": "open the door",
-      "ta": "கதவ திறங்க"
+     "cam": "karthik",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(Home. No station tonight. In the evening, a knock: Meenakshi madam, and Priya behind her.)",
+      "ta": "(வீடு. இன்னைக்கு ஸ்டேஷன் இல்ல. சாயங்காலம், கதவு தட்டுற சத்தம்: மீனாட்சி மேடம், பின்னாடி பிரியா.)"
      }
     }
    ]
@@ -15719,73 +15910,195 @@
    ]
   },
   {
-   "do": "home",
-   "room": "home",
-   "at": "home",
-   "start": "here",
-   "cast": {
-    "amma": {
-     "mark": "amma",
-     "anim": "Sit"
-    }
-   },
-   "keep": true,
-   "visits": [
+   "do": "talk",
+   "lines": [
     {
-     "to": "karthik_room",
-     "sleep_until": "05:30",
-     "goal": {
-      "en": "Sleep. Tomorrow, the hills",
-      "ta": "தூங்குங்க. நாளைக்கு, மலை"
-     },
-     "prompt": {
-      "en": "lie down",
-      "ta": "படுங்க"
-     }
+     "who": "meenakshi",
+     "en": "(A second key, heavy, with a chip in it.) And the car. The court released it this morning. Priya can't look at it. He'd want you at its wheel, not a stranger.",
+     "ta": "(இன்னொரு சாவி, கனமா, சிப்போட.) காரும். இன்னைக்கு காலைல கோர்ட் விடுவிச்சுது. பிரியாவால அத பாக்க முடியல. அதோட ஸ்டீயரிங்ல ஒரு வெளியாள் இல்ல, நீ இருக்கணும்னு அவர் நினைப்பாரு.",
+     "emotion": "sad",
+     "intensity": "low",
+     "gesture": "give"
+    },
+    {
+     "who": "karthik",
+     "en": "(The white SUV. Out of the police yard, and mine.)",
+     "ta": "(அந்த வெள்ள எஸ்யூவி. போலீஸ் யார்டுல இருந்து வெளிய, இப்போ என்னுது.)"
     }
    ]
   },
   {
-   "do": "home",
-   "room": "home",
-   "at": "home",
-   "start": "here",
-   "visits": [
-    {
-     "to": "door",
-     "auto": true,
-     "reach": 1.4,
-     "goal": {
-      "en": "Dawn. Out to the road",
-      "ta": "விடியற்காலை. ரோட்டுக்கு"
-     }
-    }
-   ]
-  },
-  {
-   "do": "drive",
-   "to": "kotagiri_check",
-   "radius": 60,
-   "vehicle": "karthik_scooter",
-   "goal": {
-    "en": "North, through Mettupalayam, to the Kotagiri ghat",
-    "ta": "வடக்கே, மேட்டுப்பாளையம் வழியா, கோத்தகிரி மலைப்பாதைக்கு"
+   "do": "money",
+   "vehicle_state": {
+    "id": "raghavan_suv",
+    "kind": "luxury_suv",
+    "name": {
+     "en": "Sir's white SUV",
+     "ta": "சாரோட வெள்ள எஸ்யூவி"
+    },
+    "plate": "TN 37 RG 0001",
+    "condition": 96.0,
+    "fuel_l": 40.0
    }
   },
   {
    "do": "talk",
    "lines": [
     {
-     "who": "karthik",
-     "en": "(The checkpost. The same constable who turned me back once. He looks at his list, and at me, and lifts the barrier.)",
-     "ta": "(சோதனைச் சாவடி. ஒரு தடவ என்ன திருப்பி அனுப்பின அதே கான்ஸ்டபிள். லிஸ்ட பாக்கறாரு, என்ன பாக்கறாரு, தடுப்ப தூக்கறாரு.)"
+     "who": "amma",
+     "en": "(When they've gone, she looks out at the back, at the shape under the old sheet.) Kanna. Your appa's car. Six years under that sheet. He'd want it running again.",
+     "ta": "(அவங்க போனதும், பின்னாடி பழைய போர்வைக்குக் கீழ இருக்கற உருவத்த பாக்கறாங்க.) கண்ணா. உங்கப்பாவோட கார். ஆறு வருஷமா அந்த போர்வைக்குக் கீழ. அது திரும்ப ஓடணும்னு அவர் நினைப்பாரு.",
+     "emotion": "sad",
+     "intensity": "low"
     },
     {
      "who": "karthik",
-     "en": "(The road climbs into the mist. Nine hairpins to Kotagiri, sir used to say. He counted them every time.)",
-     "ta": "(ரோடு பனிக்குள்ள ஏறுது. கோத்தகிரிக்கு ஒன்பது கொண்டை ஊசி வளைவு, சார் சொல்லுவாரு. ஒவ்வொரு தடவையும் எண்ணுவாரு.)"
+     "en": "(Bala. He'll make anything with an engine run.)",
+     "ta": "(பாலா. எஞ்சின் இருக்கற எதையும் ஓட வச்சுடுவான்.)"
     }
    ]
+  },
+  {
+   "do": "room",
+   "room": "home",
+   "at": "home",
+   "keep_room": true,
+   "cast": {
+    "amma": {
+     "mark": "amma",
+     "anim": "Idle"
+    },
+    "karthik": {
+     "mark": "divya",
+     "anim": "Idle"
+    },
+    "bala": {
+     "mark": "door",
+     "anim": "Idle",
+     "turn": 3.14159
+    }
+   },
+   "shots": [
+    {
+     "cam": "karthik",
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(An hour later, Bala, with his toolbox. Amma had called him before I could.)",
+      "ta": "(ஒரு மணி நேரம் கழிச்சு, பாலா, டூல்பாக்ஸோட. நான் கூப்பிடறதுக்குள்ள அம்மா கூப்பிட்டுட்டாங்க.)"
+     }
+    }
+   ],
+   "hide": [
+    "meenakshi",
+    "priya",
+    "divya"
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "bala",
+     "en": "(He lifts the sheet, opens the bonnet and whistles.) Battery's dead. Plugs, brake pads, four tyres, the hoses. Twelve thousand, and it's on the road by dawn.",
+     "ta": "(போர்வைய தூக்கி, பானட்ட திறந்து, விசில் அடிக்கறான்.) பேட்டரி செத்துப்போச்சு. பிளக், பிரேக் பேட், நாலு டயர், ஹோஸ். பன்னெண்டாயிரம், விடியறதுக்குள்ள ரோட்டுல இருக்கும்.",
+     "emotion": "relaxed",
+     "intensity": "medium"
+    },
+    {
+     "who": "karthik",
+     "en": "Do it. For appa.",
+     "ta": "பண்ணு. அப்பாவுக்காக.",
+     "emotion": "respectful",
+     "intensity": "low"
+    },
+    {
+     "who": "bala",
+     "en": "Give what you have now. The rest when the hills start paying you.",
+     "ta": "இப்போ இருக்கறத குடு. மீதி, மலை உனக்கு சம்பாதிச்சு குடுக்கும்போது.",
+     "emotion": "happy",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "money",
+   "pay": 12000,
+   "tab": "bala",
+   "to": {
+    "en": "Bala Motors",
+    "ta": "பாலா மோட்டார்ஸ்"
+   },
+   "receipt": {
+    "en": "Bala Motors: battery, plugs, brake pads, four tyres, hoses: ₹12,000. Appa's car, TN 37 A 1984.",
+    "ta": "பாலா மோட்டார்ஸ்: பேட்டரி, பிளக், பிரேக் பேட், நாலு டயர், ஹோஸ்: ₹12,000. அப்பாவோட கார், TN 37 A 1984."
+   },
+   "vehicle_state": {
+    "id": "appa_car",
+    "kind": "sedan",
+    "name": {
+     "en": "Appa's car",
+     "ta": "அப்பாவோட கார்"
+    },
+    "plate": "TN 37 A 1984",
+    "condition": 85.0,
+    "engine_k": 1.0,
+    "paint": "#e9e4d6",
+    "odo_km": 148200.0,
+    "fuel_l": 20.0
+   }
+  },
+  {
+   "do": "card",
+   "big": {
+    "en": "The next morning",
+    "ta": "மறுநாள் காலை"
+   },
+   "small": {
+    "en": "Before dawn, the car stands outside, washed, running.",
+    "ta": "விடியறதுக்கு முன்னாடி, கார் வெளியே நிக்குது, கழுவி, ஓடிக்கிட்டு."
+   }
+  },
+  {
+   "do": "choose",
+   "prompt": {
+    "en": "Dawn. Three sets of keys by the door.",
+    "ta": "விடியற்காலை. வாசல்ல மூணு சாவி."
+   },
+   "options": [
+    {
+     "text": {
+      "en": "Sir's white SUV: he'd want it to go up to the hills",
+      "ta": "சாரோட வெள்ள எஸ்யூவி: அது மலைக்குப் போகணும்னு அவர் நினைப்பாரு"
+     },
+     "set": "ride_suv"
+    },
+    {
+     "text": {
+      "en": "Appa's car, running again",
+      "ta": "அப்பாவோட கார், திரும்ப ஓடுது"
+     },
+     "set": "ride_appa"
+    },
+    {
+     "text": {
+      "en": "My own scooter, as I've always gone",
+      "ta": "என் ஸ்கூட்டர், எப்பவும் போற மாதிரி"
+     },
+     "set": "ride_scooter"
+    }
+   ]
+  },
+  {
+   "do": "card",
+   "big": {
+    "en": "North, to the hills",
+    "ta": "வடக்கே, மலைக்கு"
+   },
+   "small": {
+    "en": "Through Mettupalayam to the Kotagiri ghat. Nine hairpins, sir used to say. He counted them every time.",
+    "ta": "மேட்டுப்பாளையம் வழியா கோத்தகிரி மலைப்பாதைக்கு. ஒன்பது கொண்டை ஊசி வளைவு, சார் சொல்லுவாரு. ஒவ்வொரு தடவையும் எண்ணுவாரு."
+   }
   },
   {
    "do": "finale"

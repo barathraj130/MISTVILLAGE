@@ -121,6 +121,7 @@ var dealer: Control                   # the dealership's cards and finance desk 
 var _display: Array = []              # dealer: [[the vehicle on its podium, its model]]
 var picks := {}                       # dealer: "bike" / "scooter" → the model chosen (saved with the story)
 var _looking := {}                    # dealer: the model whose card is open
+const APPA_CAR := "sedan"               # appa's old car (the jeep.gd kind; the Kovira Heritage when it's built)
 var _outfit := {}                      # what he bought and has on ({"top": colour}), until he's home again
 var day_top := ""                      # the shirt he put on this morning (dress3d.gd), under anything bought
 var keypad: Control                   # a thing with a PIN, worked up close: Bala's key programmer (keypad.gd)
@@ -665,7 +666,13 @@ func _next() -> void:
 			return
 		"money":                                         # the account frozen ("freeze": bank, "wallet"), bills due ("bills")
 			if cur.has("pay") and fines:                 # (paid on the spot: the mechanic; "receipt" on his phone)
-				fines.sim.money -= int(cur["pay"])
+				var due := int(cur["pay"])
+				if str(cur.get("tab", "")) == "bala" and city.money:   # (what he hasn't got goes on Bala's tab)
+					var now := clampi(fines.sim.money, 0, due)
+					city.money.owes_bala += due - now
+					print("STORY paid %d of %d, %d on Bala's tab (owed to him %d)" % [now, due, due - now, city.money.owes_bala])
+					due = now
+				fines.sim.money -= due
 				if cur.has("receipt"):
 					city.phone.message(cur.get("to", {"en": "Payment", "ta": "பணம்"}), cur["receipt"])
 			if cur.has("earn") and city.money:           # (pay in: the month's salary)
@@ -675,6 +682,8 @@ func _next() -> void:
 			if cur.has("vehicle_state") and city.get("garage") != null:   # (a repair: its condition, its engine)
 				var vs: Dictionary = cur["vehicle_state"]
 				var vv: Dictionary = city.garage.vehicle(str(vs["id"]))
+				if vv.is_empty() and vs.has("kind"):       # (one the family had all along: appa's car, into the garage)
+					vv = city.garage.add_vehicle(vs)
 				if not vv.is_empty():
 					for vk in vs:
 						if vk != "id":
@@ -809,7 +818,12 @@ func _next() -> void:
 			flags["part1_done"] = true
 			_story_save()
 			print("STORY finale: to the ghat (%s)" % _clock12())
-			Engine.set_meta("finale", {"lang": lang, "minute": 6.0 * 60.0 + 5.0})   # (the climb is at dawn, as written)
+			var ride := "karthik_scooter"                     # (what he chose at dawn: the gifted SUV, appa's car, his scooter)
+			if flags.get("ride_suv", false):
+				ride = "luxury_suv"
+			elif flags.get("ride_appa", false):
+				ride = APPA_CAR
+			Engine.set_meta("finale", {"lang": lang, "minute": 6.0 * 60.0 + 5.0, "vehicle": ride})   # (the climb is at dawn)
 			get_tree().change_scene_to_file.call_deferred("res://scenes/drive.tscn")
 		"breakdown":                                     # the old scooter dying in traffic (the prologue's first morning)
 			var bp := place_pos(str(cur["toward"]))
