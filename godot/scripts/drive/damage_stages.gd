@@ -127,18 +127,41 @@ uniform float amount = 0.5;
 uniform float rust = 0.0;
 varying vec3 wp;
 varying vec3 lp;
+varying vec3 ln;
 float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float n3(vec3 p) {
 	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
 		mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
-void vertex() { lp = VERTEX; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() { lp = VERTEX; ln = NORMAL; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+// short thin scratches at random angles: one per cell (of "size" metres), on the panel's own plane
+float scratches(vec2 uv, float size, float seed) {
+	vec2 c = floor(uv / size);
+	float best = 0.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		vec2 cc = c + vec2(float(x), float(y));
+		float r = h(vec3(cc, seed));
+		if (r > 0.75) continue;                                          // (not every cell has one)
+		float ang = h(vec3(cc, seed + 1.0)) * 3.14159;
+		vec2 dir = vec2(cos(ang), sin(ang));
+		vec2 ctr = (cc + vec2(h(vec3(cc, seed + 2.0)), h(vec3(cc, seed + 3.0)))) * size;
+		vec2 d = uv - ctr;
+		float along = dot(d, dir);
+		float across = abs(dot(d, vec2(-dir.y, dir.x)));
+		float len = size * (0.4 + 0.9 * h(vec3(cc, seed + 4.0)));
+		float w = 0.0035 + 0.005 * h(vec3(cc, seed + 5.0));
+		float s = (1.0 - smoothstep(w * 0.4, w, across)) * (1.0 - smoothstep(len * 0.7, len, abs(along)));
+		best = max(best, s * (0.55 + 0.45 * r));
+	}
+	return best;
+}
 void fragment() {
 	// scratches: long thin streaks, along the car (its local x and z), in clusters
-	float cluster = smoothstep(0.62 - amount * 0.5, 0.72, n3(lp * 1.6));
-	float streak = smoothstep(0.7, 0.82, n3(vec3(lp.x * 2.5, lp.y * 90.0, lp.z * 2.5))) * cluster;
-	streak = max(streak, smoothstep(0.74, 0.84, n3(vec3(lp.x * 70.0, lp.y * 3.0, lp.z * 3.0))) * cluster * 0.7);
+	float cluster = smoothstep(0.6 - amount * 0.45, 0.75, n3(lp * 1.4));
+	vec3 an = abs(normalize(ln));                                           // (the panel's plane: side, top or end)
+	vec2 uv = an.y > max(an.x, an.z) ? lp.xz : (an.x > an.z ? lp.zy : lp.xy);
+	float streak = max(scratches(uv, 0.16, 1.0), scratches(uv * 1.3 + 3.1, 0.11, 7.0) * 0.8) * cluster;
 	// grime: from the sills up, more with damage
 	float grime = smoothstep(0.55 + amount * 0.7, 0.05, lp.y) * (0.45 + 0.55 * n3(lp * 5.0)) * amount * 1.3;
 	// rust: blooms where it was scraped bare

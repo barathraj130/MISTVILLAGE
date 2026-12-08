@@ -1256,6 +1256,21 @@ def lux_details(tree, M):
     return out
 
 
+def _under_roof(objs, gap=0.035):
+    """Cabin parts below this car's own roof (they're placed for the reference sedan's: on a lower roof the visors
+    and the cabin light came out through it)."""
+    bpy.context.view_layer.update()
+    for o in objs:
+        if o.type != 'MESH' or not o.data.vertices:
+            continue
+        ws = [o.matrix_world @ v.co for v in o.data.vertices]
+        top = max(p.z for p in ws)
+        x = sum(p.x for p in ws) / len(ws)
+        roof = K.cr(TOP, x) - gap
+        if top > roof:
+            o.location.z -= top - roof
+
+
 def heritage_details(tree, M):
     """The classic family car's face and chrome (Kovira Heritage: appa's car): a tall chrome grille of upright bars,
     chrome rings round the round head lamps, full-width chrome bumper bars front and back with two upright
@@ -1288,7 +1303,7 @@ def heritage_details(tree, M):
         lens.name = "Headlight_round"
         lens.data.materials.append(M["Headlight"])
         out.append(lens)
-    for end, bz in ((1.0, 0.36), (-1.0, 0.42)):                # (the chrome bumpers, a little proud of the body)
+    for end, bz in ((1.0, 0.44), (-1.0, 0.58)):                # (the chrome bumpers, on the body's ends, a little proud)
         xs = []
         for yy in (-0.4, 0.0, 0.4):                              # (the body's end where the bumper goes: the nearest of three)
             lc, _ = hit(tree, (end * (HX + 0.5), yy, bz + 0.04), (-end, 0, 0))
@@ -1373,7 +1388,9 @@ def main():
     if SPEC.get("heritage"):
         extra += heritage_details(tree, M)
     extra += wheels(M)
-    extra += interior(M)
+    inside = interior(M)
+    _under_roof(inside)
+    extra += inside
     finish(body, M, extra)
     tris = 0
     dg = bpy.context.evaluated_depsgraph_get()

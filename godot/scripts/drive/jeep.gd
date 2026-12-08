@@ -157,6 +157,8 @@ var burnt := false
 var _fire_t := -1.0                # (a wreck hit hard again: the fire, then burnt-out)
 var _smoke: CPUParticles3D
 var _glass_mat: Material           # the windscreen before it cracked
+var _glass_tint: StandardMaterial3D  # the car's glass: dark from outside, nearly clear from inside (set_cockpit)
+const GLASS_IN := 0.12
 var _share := Vector4.ZERO         # a crash with something kinematic: (normal, speed along it) to set next step
 var _crash := 0.0                  # (the crunch, sounding)
 var _crash_phase := 0.0
@@ -755,7 +757,8 @@ func _build_glb(sp: Dictionary) -> void:
 	_tail_mat = _emitter(Color(0.5, 0.0, 0.0), Color(1.0, 0.03, 0.01), 0.3)
 	_rev_mat = _emitter(Color(0.8, 0.8, 0.8), Color(1, 1, 0.95), 0.0)
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.015, 0.02, 0.025, 0.86)     # dark privacy tint, mirror-like
+	glass.albedo_color = Color(0.015, 0.02, 0.025, 0.86 if not cockpit else GLASS_IN)   # dark privacy tint, mirror-like
+	_glass_tint = glass                                          # (clear from the driver's seat: set_cockpit)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.metallic = 0.55
 	glass.roughness = 0.04
@@ -1796,6 +1799,8 @@ func set_delivery_bag(on: bool) -> void:
 
 func set_cockpit(on: bool) -> void:
 	cockpit = on
+	if _glass_tint:                                          # (the tint's for outside: from his seat he sees the street)
+		_glass_tint.albedo_color.a = GLASS_IN if on else 0.86
 	if _driver:
 		_driver.visible = not on and _rider == null      # (a two-wheeler has its real rider: the dummy had shown on his back)
 	if _rider and not SPECS.get(vehicle, {}).get("own_cabin", false):
