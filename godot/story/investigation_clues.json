@@ -1,5 +1,5 @@
 {
- "_about": "Ordinary things at the story's own places, part of the scene while the story is on the part where that evidence is found (2026-12-06; first made by Codex as glowing clues collected with E, 2026-12-04). No glow, no prompt, nothing collected from them: the evidence is still found the story's own way there (the talk, the recording, the monitor, the hand-over), so the evidence wall, a bought word's one leg and the doubts all stand. 'prop': which thing (investigation_clues.gd builds it); 'at_scene': where in the scene it goes, by what the story sets out there: 'by' a person of the cast ('who'), a prop the story put down ('prop', with 'frame' [right, forward] in the scene's frame) or a room ('room', 'mark'; 'room_at' [x, z] in the room); 'wall' (behind the person, or away from another mark) with 'height' m and 'along' m beside it; or on the ground, against a wall within 'within' m if there is one, facing 'face_*'. The window: from the step matched by 'from' (or found going back from 'anchor' with 'from_back') to the step matched by 'until' (or the 'anchor'); steps matched by their fields (do, at, to, tag, who; 'item': a give step's item id; 'text': words in a line), never by number. Kept 6 of Codex's 10: E02 (the police's own camera, a place he never goes), E04 (shown the night of the murder: it gave the mystery away), E06 (indoors: unseen in the street) and E13 (it comes by message) were dropped.",
+ "_about": "Ordinary things at the story's own places, part of the scene while the story is on the part where that evidence is found (2026-12-06; first made by Codex as glowing clues collected with E, 2026-12-04). No glow, no prompt, nothing collected from them: the evidence is still found the story's own way there (the talk, the recording, the monitor, the hand-over), so the evidence wall, a bought word's one leg and the doubts all stand. 'prop': which thing (investigation_clues.gd builds it); 'at_scene': where in the scene it goes, by what the story sets out there: 'by' a person of the cast ('who'), a prop the story put down ('prop', with 'frame' [right, forward] in the scene's frame) or a room ('room', 'mark'; 'room_at' [x, z] in the room); 'wall' (behind the person, or away from another mark) with 'height' m and 'along' m beside it; or on the ground, against a wall within 'within' m if there is one, facing 'face_*'. The window: from the step matched by 'from' (or found going back from 'anchor' with 'from_back') to the step matched by 'until' (or the 'anchor'); steps matched by their fields (do, at, to, tag, who; 'item': a give step's item id; 'text': words in a line), never by number. Kept 6 of Codex's 10: E02 (the police's own camera, a place he never goes), E04 (shown the night of the murder: it gave the mystery away), E06 (indoors: unseen in the street) and E13 (it comes by message) were dropped. Each can be looked at closely (E, on foot, near it and facing it): Karthik's thought out loud, and a small note on his wall (an observation, not the evidence: that still comes the story's way).",
  "clues": [
   {
    "id": "clue_ashwin_doorbell",
@@ -25,6 +25,20 @@
     "within": 5.0,
     "height": 1.45,
     "along": 0.7
+   },
+   "look": {
+    "en": "(A doorbell with a camera in it. It looks straight at the gate. Whoever came and went that night, it saw.)",
+    "ta": "(கேமரா இருக்கற டோர்பெல். நேரா கேட்ட பாக்குது. அன்னைக்கு ராத்திரி யார் வந்து போனாலும், இது பாத்திருக்கும்.)"
+   },
+   "note": {
+    "title": {
+     "en": "A doorbell that sees",
+     "ta": "பாக்கற டோர்பெல்"
+    },
+    "body": {
+     "en": "Lakshmi aunty's doorbell has a camera on the gate.",
+     "ta": "லட்சுமி ஆன்டி டோர்பெல்ல கேட்ட பாக்கற கேமரா இருக்கு."
+    }
    }
   },
   {
@@ -52,6 +66,20 @@
     "away_from": "karthik",
     "within": 4.0,
     "height": 2.75
+   },
+   "look": {
+    "en": "(Kathir sells these, and puts them up. Every shop and building on this road has one now. Somewhere, one of them saw that night.)",
+    "ta": "(கதிர் இத விக்கறாரு, மாட்டியும் விடறாரு. இந்த ரோட்டுல எல்லா கடைலயும் கட்டிடத்துலயும் இப்போ ஒண்ணு இருக்கு. எங்கயோ, ஒண்ணு அன்னைக்கு ராத்திரிய பாத்திருக்கு.)"
+   },
+   "note": {
+    "title": {
+     "en": "Cameras everywhere",
+     "ta": "எங்கயும் கேமரா"
+    },
+    "body": {
+     "en": "Kathir's cameras: the buildings keep their recordings.",
+     "ta": "கதிர் கேமரா: கட்டிடங்கள் பதிவ வச்சிருக்கும்."
+    }
    }
   },
   {
@@ -82,6 +110,20 @@
      0.0,
      6.8
     ]
+   },
+   "look": {
+    "en": "(Two steel tumblers, still warm. From this bench you see every car that turns in to Pudhur. Sekar sees them all.)",
+    "ta": "(ரெண்டு எவர்சில்வர் டம்ளர், இன்னும் சூடா. இந்த பெஞ்சுல இருந்து புதூருக்குள்ள திரும்பற ஒவ்வொரு காரும் தெரியும். சேகர் எல்லாத்தையும் பாக்கறாரு.)"
+   },
+   "note": {
+    "title": {
+     "en": "The bench at the turn",
+     "ta": "திருப்பத்துல பெஞ்சு"
+    },
+    "body": {
+     "en": "From Sekar's bench you see every car into Pudhur.",
+     "ta": "சேகர் பெஞ்சுல இருந்து புதூருக்குள்ள போற எல்லா காரும் தெரியும்."
+    }
    }
   },
   {
@@ -123,6 +165,20 @@
       2409.0
      ]
     ]
+   },
+   "look": {
+    "en": "(Loose pages on a table by the side gate. A report is only as true as the hand that copied it.)",
+    "ta": "(பக்கவாட்டு கேட் பக்கத்துல மேஜையில தனித்தனி பக்கங்கள். ஒரு ரிப்போர்ட், அத காப்பி பண்ணின கை எவ்வளவு நேர்மையோ அவ்வளவுதான் உண்மை.)"
+   },
+   "note": {
+    "title": {
+     "en": "Pages by the gate",
+     "ta": "கேட் பக்கத்துல பக்கங்கள்"
+    },
+    "body": {
+     "en": "The report's pages lie where anyone can copy them.",
+     "ta": "ரிப்போர்ட் பக்கங்கள் யார் வேணாலும் காப்பி பண்ணற இடத்துல."
+    }
    }
   },
   {
@@ -159,6 +215,20 @@
       405.0
      ]
     ]
+   },
+   "look": {
+    "en": "(A ticket stub, today's, to Salem. One way. Whoever dropped it wasn't planning to come back.)",
+    "ta": "(ஒரு டிக்கெட் துண்டு, இன்னைக்கு, சேலத்துக்கு. ஒரு வழி. இத போட்டவன் திரும்பி வர நினைக்கல.)"
+   },
+   "note": {
+    "title": {
+     "en": "One way to Salem",
+     "ta": "சேலத்துக்கு ஒரு வழி"
+    },
+    "body": {
+     "en": "A one-way Salem ticket, dropped at the bus stand today.",
+     "ta": "இன்னைக்கு பஸ் ஸ்டாண்டுல விழுந்த சேலத்துக்கான ஒரு வழி டிக்கெட்."
+    }
    }
   },
   {
@@ -190,6 +260,20 @@
      5.6,
      -4.1
     ]
+   },
+   "look": {
+    "en": "(Om Sakthi Traders. Names, amounts, dates, in red ink. A moneylender writes everything down. Everything.)",
+    "ta": "(ஓம் சக்தி டிரேடர்ஸ். பேரு, தொகை, தேதி, சிவப்பு மையில. வட்டிக்காரன் எல்லாத்தையும் எழுதி வைப்பான். எல்லாத்தையும்.)"
+   },
+   "note": {
+    "title": {
+     "en": "The red ledger",
+     "ta": "சிவப்பு லெட்ஜர்"
+    },
+    "body": {
+     "en": "The lender writes down every debt: whose, how much, when.",
+     "ta": "வட்டிக்காரன் ஒவ்வொரு கடனையும் எழுதறான்: யாரோடது, எவ்வளவு, எப்போ."
+    }
    }
   }
  ]

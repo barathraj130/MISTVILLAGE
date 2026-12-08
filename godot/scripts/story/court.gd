@@ -12,6 +12,7 @@ signal finished(result: Dictionary)
 var lang := "en"
 var font: Font
 var claims: Array = []
+var wall_broken := {}                      # "claim_<i>" → the evidence tag he tied to it on his wall (story.gd): a hint
 var evidence := {}                         # tag → {title, body, paid}
 var places := {}                           # the chapter's places (x, z)
 var map_segs := {}                         # city_map.gd's all_segs: class → segment pairs
@@ -194,6 +195,10 @@ func _draw_claims(vs: Vector2) -> void:
 	draw_string(font, Vector2(76, 240), _say_who, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.95, 0.8, 0.5))
 	draw_multiline_string(font, Vector2(76, 266), _say if _say != L(c["claim"]) else L({"en": "Put your evidence before the court: click a card (or 1–9).", "ta": "சாட்சியத்த கோர்ட் முன்னாடி வைங்க (1–9)."}),
 		HORIZONTAL_ALIGNMENT_LEFT, vs.x - 150, 17, 2, Color(1, 1, 1, 0.9))
+	var wb := str(wall_broken.get("claim_%d" % _i, ""))      # (worked out on his wall: a quiet hint, which card)
+	if wb != "" and evidence.has(wb):
+		draw_string(font, Vector2(76, 306), L({"en": "(On my wall, I broke this one with: %s)", "ta": "(என் சுவர்ல இத உடைச்சது: %s)"}) % L(evidence[wb].get("title", wb)),
+			HORIZONTAL_ALIGNMENT_LEFT, vs.x - 120, 16, Color(0.95, 0.85, 0.6, 0.85))
 	for i in _tags.size():
 		var r := _card(i)
 		var ev: Dictionary = evidence[_tags[i]]

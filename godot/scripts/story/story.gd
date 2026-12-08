@@ -770,6 +770,7 @@ func _next() -> void:
 							ev[tg] = {"title": {"en": tg}, "body": {"en": ""}, "paid": false}
 			court.places = data["places"]
 			court.map_segs = map.all_segs
+			court.wall_broken = wall.broken() if wall else {}   # (broken on his wall: a hint in court, no more)
 			court.start(cur, ev, lang, _skip)
 			court.set("_patience", 2 if standing.suspicion() >= 70.0 else 3)   # (a judge who has heard the police's view of him)
 			if _skip:                                    # (testing: the court, mid-case and the night on the map)
@@ -3114,6 +3115,8 @@ func _visit_do(v: Dictionary) -> void:
 				w["title"] = ph["label"]
 				w["kind"] = "photo" if ph.has("tex") else "recording"
 				wall.add(w)
+		for cc in _claim_cards():                         # (their claims, in red: tie each to what breaks it)
+			wall.add(cc)
 		wall.open(lang)
 		if _skip:                                        # (testing: everything up, two threads, then back)
 			var i := 0
@@ -3435,6 +3438,28 @@ func evidence_status(tag: String) -> String:
 
 ## "evidence": the newest recording on his phone with "speaker" in it becomes evidence ("tag", "label"; "label_paid"
 ## when the flag "paid" is set: a bought word); either way the wall gets his memory of it ("memory": a card).
+## The prosecution's six claims (the court step's own), as red cards for the wall.
+const CLAIM_TITLES := [["9:52 PM: the message from my phone", "இரவு 9:52: என் ஃபோன்ல இருந்து மெசேஜ்"],
+	["10:12 PM: the SUV on Lawley Road, a man my size", "இரவு 10:12: லாலி ரோட்டுல எஸ்யூவி, என் உயரத்துல ஒருத்தர்"],
+	["Only I drove it, only I knew where the key hung", "நான் மட்டும்தான் ஓட்டினேன், சாவி எங்க இருக்குன்னு எனக்கு மட்டும்தான் தெரியும்"],
+	["I withdrew four lakhs that day", "அன்னைக்கு நாலு லட்சம் நான் எடுத்தேன்"],
+	["I needed money: Divya's fees", "எனக்கு பணம் தேவை: திவ்யா ஃபீஸ்"],
+	["My alibi is only my delivery app", "என் அலிபி என் டெலிவரி ஆப் மட்டும்தான்"]]
+
+
+func _claim_cards() -> Array:
+	var out := []
+	for s in data["steps"]:
+		if str(s.get("do", "")) == "court":
+			var cl: Array = s.get("claims", [])
+			for i in cl.size():
+				var t: Array = CLAIM_TITLES[i] if i < CLAIM_TITLES.size() else ["Their claim", "அவங்க குற்றச்சாட்டு"]
+				out.append({"id": "claim_%d" % i, "kind": "claim", "title": {"en": "Their claim", "ta": "அவங்க குற்றச்சாட்டு"},
+					"body": {"en": t[0], "ta": t[1]}, "answers": cl[i].get("answers", [])})
+			break
+	return out
+
+
 func _evidence() -> void:
 	var who := tr_(data["people"].get(str(cur["speaker"]), {}))
 	for ph in city.phone.photos:

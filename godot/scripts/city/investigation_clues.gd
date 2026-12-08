@@ -41,7 +41,119 @@ func _ready() -> void:
 		clues = (parsed as Dictionary)["clues"]
 
 
+## Looking closely (the user's "evidence on the spot"): on foot, within 1.4 m of one of the things put out,
+## "E: look closer" (small, low on the screen); E: the camera close on it, his thought out loud (story subtitles),
+## a note on his wall (kind "noticed": an observation, not the evidence) and the flag "noticed_<tag>"; E again or
+## after a few seconds, back. Not while a story person stands near (E is theirs then).
+var _near := ""                                    # the tag he could look at now
+var _look_cam: Camera3D
+var _look_was: Camera3D
+var _look_t := 0.0
+var _e_was := false
+var _hint: Label
+var _hint_layer: CanvasLayer
+
+
+func _look_step(dt: float) -> void:
+	var story = city.get("story") if city else null
+	var w = city.get("walker") if city else null
+	var e := Input.is_key_pressed(KEY_E)
+	var pressed := e and not _e_was
+	_e_was = e
+	if _look_cam != null:                              # (looking: E again, or the time's up)
+		_look_t += dt
+		if pressed or _look_t > 5.0:
+			_look_end(story)
+		return
+	_near = ""
+	if w != null and story != null and w.get("active") != false and not story.box.visible:   # (not across a talk or a choice)
+		var wp: Vector3 = w.global_position
+		var best := 1.4                                 # (close enough to reach out: any way he's turned)
+		for tag in _shown:
+			var th = _shown[tag]
+			if not is_instance_valid(th):
+				continue
+			var d: Vector3 = (th as Node3D).global_position - wp
+			d.y = 0.0
+			if d.length() < best:
+				best = d.length()
+				_near = str(tag)
+		for k in story.cast:                            # (a story person close by: E is for them)
+			var a = story.cast[k]
+			if is_instance_valid(a) and (a as Node3D).visible and (a as Node3D).global_position.distance_to(wp) < 2.5:
+				_near = ""
+	_show_hint(_near != "", story)
+	if _near != "" and pressed:
+		_look_start(_near, story)
+
+
+func _show_hint(on: bool, story) -> void:
+	if _hint == null:
+		_hint_layer = CanvasLayer.new()
+		_hint_layer.layer = 4
+		add_child(_hint_layer)
+		_hint = Label.new()
+		_hint.add_theme_font_size_override("font_size", 18)
+		_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+		_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		_hint.add_theme_constant_override("outline_size", 6)
+		_hint_layer.add_child(_hint)
+	_hint.visible = on
+	if on:
+		var ta: bool = story != null and str(story.lang) == "ta"
+		_hint.text = "E: கிட்ட பாருங்க" if ta else "E: look closer"
+		var vs := get_viewport().get_visible_rect().size
+		_hint.position = Vector2(vs.x * 0.5 - 70.0, vs.y * 0.74)
+
+
+func _look_start(tag: String, story) -> void:
+	var th: Node3D = _shown[tag]
+	var c: Dictionary = th.get_meta("clue")
+	_look_was = get_viewport().get_camera_3d()
+	_look_cam = Camera3D.new()
+	_look_cam.fov = 45.0
+	_look_cam.near = 0.03
+	add_child(_look_cam)
+	var front: Vector3 = th.global_basis.z
+	var small: bool = str(c.get("mount", "ground")) == "wall"
+	var side: Vector3 = front.cross(Vector3.UP).normalized()
+	var wk = city.get("walker")
+	if wk != null and side.dot(wk.global_position - th.global_position) > 0.0:
+		side = -side                                       # (from the side he isn't standing on)
+	_look_cam.global_position = th.global_position + front * (0.7 if small else 1.2) + side * (0.25 if small else 0.7) \
+		+ Vector3.UP * (0.05 if small else 0.85)
+	if wk != null and wk.get("model") != null:            # (his own head out of the way while he looks)
+		(wk.model as Node3D).visible = false
+	_look_cam.look_at(th.global_position + Vector3.UP * (0.0 if small else 0.4), Vector3.UP)
+	_look_cam.make_current()
+	_look_t = 0.0
+	if city.walker:
+		city.walker.active = false
+	_hint.visible = false
+	story._say({"who": "karthik", "en": c["look"]["en"], "ta": c["look"]["ta"]}, false)
+	var note: Dictionary = c.get("note", {})
+	if story.wall and not note.is_empty():
+		story.wall.add({"id": "noticed_" + tag, "kind": "noticed", "title": note["title"], "body": note["body"]})
+	story.flags["noticed_" + tag] = true
+	print("CLUELOOK %s: looked at closely, a note on the wall" % tag)
+
+
+func _look_end(story) -> void:
+	if is_instance_valid(_look_was):
+		_look_was.make_current()
+	_look_cam.queue_free()
+	_look_cam = null
+	var wk = city.get("walker")
+	if wk != null and wk.get("model") != null:
+		(wk.model as Node3D).visible = true
+	if story:
+		story.box.visible = false
+	if city.walker:
+		city.walker.active = true
+
+
 func _process(dt: float) -> void:
+	_look_step(dt)
 	_t -= dt
 	if _t > 0.0:
 		return
@@ -482,4 +594,64 @@ func _test_pictures() -> void:
 		if was and is_instance_valid(was):
 			was.make_current()
 		cam.queue_free()
+		return
+
+
+## (testing) --looktest: when a thing is put out and he's on foot, he's set 1 m in front of it facing it, E pressed,
+## a picture (user://look_<tag>.jpg); then the wall: the claims, an evidence card tied to the first claim, broken()
+## printed and a picture of the wall (user://look_wall.jpg). LOOKTEST lines.
+func look_test() -> void:
+	var tree := get_tree()
+	while true:
+		await tree.create_timer(0.5).timeout
+		var w = city.get("walker")
+		if w == null or _shown.is_empty():
+			continue
+		var tag: String = _shown.keys()[0]
+		var th: Node3D = _shown[tag]
+		var front: Vector3 = th.global_basis.z
+		var at: Vector3 = th.global_position + front * 1.0
+		var g: float = city.streamer.height_at(at.x, at.z)
+		w.global_position = Vector3(at.x, (g if not is_nan(g) else at.y) + 0.05, at.z)
+		if w.get("model") != null:
+			(w.model as Node3D).global_rotation = Vector3(0, atan2(-front.x, -front.z), 0)
+		var story = city.story
+		for k in story.cast:                          # (the test only: nobody standing near, so E is the thing's)
+			(story.cast[k] as Node3D).visible = false
+		await tree.create_timer(1.0).timeout
+		var d2: Vector3 = th.global_position - w.global_position
+		var f2: Vector3 = (w.model as Node3D).global_basis.z if w.get("model") != null else Vector3.ZERO
+		print("LOOKTEST near %s (wanted %s) · active %s · distance %.2f · facing %.2f · walker at %s, thing at %s" % [_near, tag,
+			str(w.get("active")), Vector2(d2.x, d2.z).length(), f2.normalized().dot(Vector3(d2.x, 0, d2.z).normalized()),
+			str(w.global_position.snapped(Vector3.ONE * 0.1)), str(th.global_position.snapped(Vector3.ONE * 0.1))])
+		story.box.visible = false                     # (the test only: no line up, as before a talk)
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_E
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		await tree.create_timer(1.0).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://look_%s.jpg" % tag), 0.85)
+		print("LOOKTEST looked %s, flag %s, wall has the note %s" % [_look_cam != null, story.flags.get("noticed_" + tag, false),
+			story.wall.pool.any(func(p): return str(p["id"]) == "noticed_" + tag)])
+		ev.pressed = false
+		Input.parse_input_event(ev)
+		await tree.create_timer(0.3).timeout
+		var ev2 := InputEventKey.new()
+		ev2.keycode = KEY_E
+		ev2.pressed = true
+		Input.parse_input_event(ev2)
+		await tree.create_timer(0.5).timeout
+		for cc in story._claim_cards():
+			story.wall.add(cc)
+		story.wall.add({"id": "E07", "tag": "E07", "kind": "card", "title": {"en": "Lobby camera", "ta": "லாபி கேமரா"}, "body": {"en": "test", "ta": "test"}})
+		story.wall.state["pins"]["claim_0"] = Vector2(0.3, 0.4)
+		story.wall.state["pins"]["E07"] = Vector2(0.6, 0.5)
+		story.wall._toggle_thread("claim_0", "E07")
+		print("LOOKTEST wall broken: %s" % str(story.wall.broken()))
+		story.wall.open(str(story.lang))
+		await tree.create_timer(0.8).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://look_wall.jpg"), 0.85)
+		tree.quit()
 		return

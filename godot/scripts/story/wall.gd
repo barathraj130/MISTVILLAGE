@@ -67,6 +67,24 @@ func remove(id: String) -> void:
 	queue_redraw()
 
 
+## The prosecution's claims he has broken here: a thread from a claim card (kind "claim", its "answers") to a card
+## of the evidence that answers it. claim id → the evidence tag that broke it.
+func broken() -> Dictionary:
+	var out := {}
+	for th in state["threads"]:
+		if not (th is Array) or th.size() < 2:
+			continue
+		for pair in [[th[0], th[1]], [th[1], th[0]]]:
+			var c := _item(str(pair[0]))
+			var e := _item(str(pair[1]))
+			if c.is_empty() or e.is_empty() or str(c.get("kind", "")) != "claim":
+				continue
+			var tag := str(e.get("tag", e.get("id", "")))
+			if tag in c.get("answers", []):
+				out[str(c["id"])] = tag
+	return out
+
+
 func pinned() -> int:
 	return state["pins"].size()
 
@@ -239,7 +257,7 @@ func _card(it: Dictionary, r: Rect2, pin: bool) -> void:
 	var k := str(it.get("kind", "card"))
 	draw_rect(Rect2(r.position + Vector2(4, 6), r.size), Color(0, 0, 0, 0.3))
 	var col := {"note": Color(0.98, 0.93, 0.62), "photo": Color(0.97, 0.97, 0.97), "recording": Color(0.92, 0.9, 0.95),
-		"card": Color(0.98, 0.98, 0.95)}.get(k, Color(0.96, 0.95, 0.9)) as Color
+		"card": Color(0.98, 0.98, 0.95), "claim": Color(0.8, 0.24, 0.2), "noticed": Color(0.86, 0.93, 0.98)}.get(k, Color(0.96, 0.95, 0.9)) as Color
 	draw_rect(r, col)
 	if it.has("tex"):
 		draw_texture_rect(it["tex"], Rect2(r.position + Vector2(8, 8), Vector2(r.size.x - 16, r.size.y - 40)), false)
@@ -247,7 +265,15 @@ func _card(it: Dictionary, r: Rect2, pin: bool) -> void:
 		for j in 14:
 			var h := 6.0 + 20.0 * absf(sin(j * 1.9))
 			draw_rect(Rect2(r.position.x + 16.0 + j * 10.0, r.position.y + 40.0 - h * 0.5, 5.0, h), Color(0.75, 0.2, 0.2))
-	elif k == "card":
+	elif k == "claim":                                     # (their claim against him: red, their words)
+		draw_multiline_string(font, r.position + Vector2(10, 22), t_(it.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
+			r.size.x - 20.0, 12, 5, Color(1, 0.94, 0.9))
+		if broken().has(str(it["id"])):                    # (broken: struck through, stamped in his hand)
+			for ln in 2:                                   # (a line through their words)
+				var y := r.position.y + 18.0 + ln * 16.0
+				draw_line(Vector2(r.position.x + 8.0, y), Vector2(r.end.x - 8.0, y), Color(0.1, 0.1, 0.12, 0.8), 2.0)
+			_text(Vector2(r.position.x + 30.0, r.position.y + r.size.y * 0.74), L("BROKEN", "உடைஞ்சது"), 22, Color(0.08, 0.08, 0.1), r.size.x - 40.0)
+	elif k == "card" or k == "noticed":
 		for j in 3:
 			draw_line(r.position + Vector2(10, 46 + j * 18), r.position + Vector2(r.size.x - 10, 46 + j * 18), Color(0.6, 0.75, 0.9, 0.6), 1.0)
 		draw_multiline_string(font, r.position + Vector2(10, 44), t_(it.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
