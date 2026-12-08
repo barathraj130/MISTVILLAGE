@@ -117,6 +117,55 @@ def _luxury():
 
 
 SPECS["luxury"] = _luxury()
+
+
+# ---- five of our own sedans (the user's design sheet, 2026-12-07: made-up makes, Kovira and Zyren, nothing copied):
+# each the reference sedan's profile stretched to its own length, its glasshouse taller or lower, its own front and
+# tail, paint, wheels and plate. Kovira Heritage is Karthik's late father's car (story: repaired at Bala Motors).
+def _scaled(L, W, H, WB, gh=1.0, low=1.0, R=0.31, rim=0.381, tyre=0.185, front_over=None, **extra):
+    base = SPECS["sedan"]
+    sx = L / base["L"]
+    sw = W / base["W"]
+
+    def z_of(z):                                   # (the body below the belt by "low", the glasshouse by "gh")
+        return z * low if z <= 0.95 else 0.95 * low + (z - 0.95) * gh
+    d = dict(base)
+    d.update(L=L, W=W, H=z_of(base["H"]), WB=WB, R=R, RIM_D=rim, TYRE_W=tyre,
+             front_over=front_over if front_over is not None else base["front_over"] * sx,
+             TRACK=base["TRACK"] * sw,
+             TOP=[(x * sx, z_of(z)) for x, z in base["TOP"]],
+             BOT=[(x * sx, z * low) for x, z in base["BOT"]],
+             HALF=[(x * sx, y * sw) for x, y in base["HALF"]],
+             BELT=[(x * sx, z_of(z)) for x, z in base["BELT"]],
+             COWL=base["COWL"] * sx, ROOF_F=base["ROOF_F"] * sx, ROOF_R=base["ROOF_R"] * sx, BOOT=base["BOOT"] * sx,
+             door_f=base["door_f"] * sx, B=base["B"] * sx, door_r=base["door_r"] * sx,
+             bump_f=base["bump_f"] * low, bump_r=base["bump_r"] * low, boot_z=base.get("boot_z", 0.86) * low,
+             head=[(y * sw, z * low) for y, z in base["head"]],
+             tail_lamp=[(y * sw, z * low) for y, z in base["tail_lamp"]],
+             grille=[(y * sw, z * low) for y, z in base["grille"]],
+             intake=[(y * sw, z * low) for y, z in base["intake"]],
+             fog=(base["fog"][0] * sw, base["fog"][1] * low), plate_f=base["plate_f"] * low, plate_r=base["plate_r"] * low,
+             rows=[r * sx for r in base["rows"]], eye=(base["eye"][0] * sx, z_of(base["eye"][1])))
+    d.update(extra)
+    return d
+
+
+def _round(cy, cz, r, n=14):                         # (a round lamp's outline, front view)
+    return [(cy + r * math.cos(t * math.tau / n), cz + r * math.sin(t * math.tau / n)) for t in range(n)]
+
+
+SPECS["kovira_sereno"] = _scaled(4.0, 1.74, 1.5, 2.46, paint=(0.17, 0.012, 0.03), plate="TN 37 FK 3312")   # (maroon)
+SPECS["zyren_meridian"] = _scaled(4.6, 1.8, 1.47, 2.75, gh=0.96, low=0.98, R=0.32, rim=0.406, tyre=0.205,
+                                   paint=(0.5, 0.51, 0.53), plate="TN 38 DZ 4041", tail_band=True)
+SPECS["zyren_solenne"] = _scaled(4.9, 1.85, 1.45, 2.92, gh=0.9, low=0.98, R=0.33, rim=0.432, tyre=0.225,
+                                  paint=(0.86, 0.86, 0.84), plate="TN 66 AE 8008", tail_band=True, dual_exhaust=True)
+SPECS["kovira_heritage"] = _scaled(4.15, 1.68, 1.58, 2.47, gh=1.25, low=1.0, R=0.3, rim=0.33, tyre=0.165,
+                                    paint=(0.84, 0.84, 0.8), plate="TN 37 A 1984", TUMBLE=0.14,
+                                    head=_round(0.62, 0.7, 0.05), heritage=True,
+                                    grille=[(-0.05, 0.6), (0.05, 0.6), (0.05, 0.61), (-0.05, 0.61)],
+                                    intake=[(-0.3, 0.2), (0.3, 0.2), (0.3, 0.22), (-0.3, 0.22)])
+SPECS["zyren_vanta"] = _scaled(4.4, 1.82, 1.32, 2.62, gh=0.72, low=0.94, R=0.32, rim=0.432, tyre=0.235,
+                                paint=(0.72, 0.14, 0.05), plate="TN 99 GT 2020", dual_exhaust=True)
 KIND = "sedan"
 SPEC = SPECS[KIND]
 L = W = H = HX = WB = AX_F = AX_R = R = TRACK = RIM_D = TYRE_W = 0.0
@@ -1207,6 +1256,55 @@ def lux_details(tree, M):
     return out
 
 
+def heritage_details(tree, M):
+    """The classic family car's face and chrome (Kovira Heritage: appa's car): a tall chrome grille of upright bars,
+    chrome rings round the round head lamps, full-width chrome bumper bars front and back with two upright
+    overriders each, and chrome hubcaps on the steel wheels."""
+    out = []
+    cz = 0.58
+    loc, _n = hit(tree, (HX + 0.5, 0.0, cz), (-1, 0, 0))
+    gx = loc.x if loc else HX
+    gy, gz0, gz1 = 0.36, 0.48, 0.7
+    out.append(box("HGrilleBack", (0.02, gy * 2, gz1 - gz0), (gx - 0.03, 0.0, (gz0 + gz1) / 2), M["BlackTrim"]))
+    for k in range(13):                                          # (upright chrome bars)
+        y = -gy + 0.03 + (gy * 2 - 0.06) * k / 12
+        out.append(box("HGrilleBar%d" % k, (0.025, 0.012, gz1 - gz0 - 0.02), (gx - 0.005, y, (gz0 + gz1) / 2), M["Chrome"], bevel=0.004))
+    for z in (gz0, gz1):
+        out.append(box("HGrilleFrame", (0.035, gy * 2 + 0.05, 0.03), (gx, 0.0, z), M["Chrome"], bevel=0.008))
+    for sy in (1.0, -1.0):
+        out.append(box("HGrilleFrame", (0.035, 0.03, gz1 - gz0 + 0.03), (gx, sy * (gy + 0.02), (gz0 + gz1) / 2), M["Chrome"], bevel=0.008))
+        hy, hz, hr = 0.62 * W / 1.68 * 0.98, 0.7, 0.085   # (the round head lamp: a chrome ring, a glass face)
+        lc, _ = hit(tree, (HX + 0.5, sy * hy, hz), (-1, 0, 0))
+        hx = lc.x if lc else HX - 0.05
+        bpy.ops.mesh.primitive_torus_add(location=(hx + 0.012, sy * hy, hz), major_radius=hr + 0.008, minor_radius=0.012,
+                                         major_segments=28, minor_segments=8, rotation=(0, math.pi / 2, 0))
+        ring = bpy.context.active_object
+        ring.name = "HLampRing"
+        ring.data.materials.append(M["Chrome"])
+        out.append(ring)
+        bpy.ops.mesh.primitive_cylinder_add(location=(hx + 0.006, sy * hy, hz), radius=hr, depth=0.02, vertices=28,
+                                            rotation=(0, math.pi / 2, 0))
+        lens = bpy.context.active_object
+        lens.name = "Headlight_round"
+        lens.data.materials.append(M["Headlight"])
+        out.append(lens)
+    for end, bz in ((1.0, 0.36), (-1.0, 0.38)):                # (the chrome bumpers, a little proud of the body)
+        lc, _ = hit(tree, (end * (HX + 0.5), 0.0, bz + 0.05), (-end, 0, 0))
+        bx = (lc.x if lc else end * HX) + end * 0.04
+        out.append(box("HBumper", (0.07, W * 0.98, 0.075), (bx, 0.0, bz), M["Chrome"], bevel=0.02))
+        for sy in (1.0, -1.0):
+            out.append(box("HOverrider", (0.06, 0.05, 0.17), (bx + end * 0.02, sy * 0.36, bz + 0.05), M["Chrome"], bevel=0.015))
+    for x in (AX_F, AX_R):                                       # (chrome hubcaps over the steel wheels)
+        for sy in (1.0, -1.0):
+            bpy.ops.mesh.primitive_cylinder_add(location=(x, sy * (TRACK / 2 + TYRE_W / 2 + 0.004), R), radius=RIM_D * 0.36,
+                                                depth=0.02, vertices=24, rotation=(math.pi / 2, 0, 0))
+            hc = bpy.context.active_object
+            hc.name = "Hubcap"
+            hc.data.materials.append(M["Chrome"])
+            out.append(hc)
+    return out
+
+
 def finish(body, M, extra):
     """The body: its glass and trim split off by material, the paint a 10 mm skin. Every part stays a top-level
     object (the game knows lamps and glass by their top-level names: Headlight_*, DRL_*, Taillight_*, Glass_*)."""
@@ -1268,6 +1366,8 @@ def main():
     extra += extras(body, tree, M)
     if SPEC.get("lux"):
         extra += lux_details(tree, M)
+    if SPEC.get("heritage"):
+        extra += heritage_details(tree, M)
     extra += wheels(M)
     extra += interior(M)
     finish(body, M, extra)

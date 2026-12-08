@@ -17,6 +17,7 @@ const DIMS := {"hatchback": Vector3(1.7, 1.5, 3.9), "sedan": Vector3(1.75, 1.45,
 const MASS := {"hatchback": 1050.0, "sedan": 1250.0, "taxi": 1250.0, "auto": 400.0, "bus": 11000.0, "lorry": 9000.0}
 const LIFT := 0.09                         # road surface above its centreline points (= streamer RANK + 0.06)
 const Dents := preload("res://scripts/drive/dents.gd")
+const DamageStages := preload("res://scripts/drive/damage_stages.gd")
 ## Drivers, each their own way: how fast they like to go (× the road's cruise), how far behind the one ahead they
 ## keep (seconds), how hard they pull away and brake (× the vehicle's own), whether they go on an amber, and how far
 ## they look ahead (seconds of travel) for someone crossing or a car coming across a junction.
@@ -2433,6 +2434,10 @@ func _crash(a: Dictionary, b: Dictionary, n: Vector3, at: Vector3) -> void:
 		v["stunned"] = maxf(float(v["stunned"]), {"low": 2.5, "medium": 9.0, "high": 16.0}[level])
 		if level != "low" and is_instance_valid(v["body"]):
 			Dents.dent(v["body"], at + Vector3.UP * 0.7, n * float(pr[3]) * -1.0, 0.5 + sev * 0.8, 0.05 + sev * 0.28, v["dents"])
+			v["hurt"] = minf(1.0, float(v.get("hurt", 0.0)) + sev * 0.6)   # (its look: scuffed … wrecked, damage_stages.gd)
+			if not v.has("stages"):
+				v["stages"] = {}
+			DamageStages.apply(v["body"], DamageStages.stage_of({"all": v["hurt"]}), v["stages"])
 		if level != "low":
 			_driver_out(v, at)
 	_crash_sound(at, sev)

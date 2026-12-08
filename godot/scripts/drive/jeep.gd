@@ -10,6 +10,7 @@ extends VehicleBody3D
 ## (The file keeps its old name, jeep.gd, so the rest of the game needs no changes.)
 
 const Dents := preload("res://scripts/drive/dents.gd")
+const DamageStages := preload("res://scripts/drive/damage_stages.gd")
 const Surfaces := preload("res://scripts/surfaces.gd")
 const WaterPhysics := preload("res://scripts/physics/water_physics.gd")
 const Splash := preload("res://scripts/physics/splash.gd")
@@ -149,6 +150,11 @@ var hit_velocity := Vector3.ZERO   # the last crash: its velocity just before, a
 var hit_normal := Vector3.ZERO
 var hit_point := Vector3.ZERO      # (world)
 var _dents := {}                   # the meshes a crash has dented → their originals (dents.gd)
+var _stage_keep := {}              # damage_stages.gd's originals for this vehicle
+var damage_stage := 0              # 0 pristine … 5 burnt-out (damage_stages.gd)
+var burnt := false
+var _fire_t := -1.0                # (a wreck hit hard again: the fire, then burnt-out)
+var _smoke: CPUParticles3D
 var _glass_mat: Material           # the windscreen before it cracked
 var _share := Vector4.ZERO         # a crash with something kinematic: (normal, speed along it) to set next step
 var _crash := 0.0                  # (the crunch, sounding)
@@ -2020,6 +2026,8 @@ func _torque(r: float) -> float:
 func _physics_process(delta: float) -> void:
 	var _p0 := Time.get_ticks_usec()
 	_physics_process_body(delta)
+	if _fire_t >= 0.0 and not burnt:
+		_fire_step(delta)
 	Prof.add("car_physics", _p0)
 
 
@@ -2296,7 +2304,15 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_hit(zone, severity, state.get_contact_collider_object(best))
 
 
+## The wheels: burnt-out takes their tyres too (the rest of the time they're left as they are).
+func _wheels_keep_for(st: int) -> Array:
+	return [] if st == 5 else _wheels
+
+
 func _hit(zone: String, severity: float, other: Object) -> void:
+	if damage_stage >= 4 and severity > 0.45 and _fire_t < 0.0 and not burnt and not two_wheeler:
+		_fire_t = 0.0                                      # (a wreck hit hard again: it catches fire)
+		print("DAMAGE fire")
 	damage[zone] = minf(1.0, float(damage[zone]) + severity * 0.6)
 	_crash = maxf(_crash, 0.4 + severity * 0.6)
 	jolt = maxf(jolt, 30.0 + severity * 90.0)          # (the camera feels it)
@@ -2327,14 +2343,14 @@ func _apply_damage() -> void:
 			(h as Node3D).visible = false
 		if _lamp_mat:
 			_lamp_mat.emission_energy_multiplier = 0.0
-	if front >= 0.65 and _glass and _glass.material_override is BaseMaterial3D:
-		if _glass_mat == null:
+	var st := DamageStages.stage_of(damage, burnt)          # (scuffed … wrecked, burnt-out: damage_stages.gd)
+	if st != damage_stage:
+		damage_stage = st
+		if _glass and st >= 3 and _glass.material_override != null:   # (the stages' own glass shows: not an override)
 			_glass_mat = _glass.material_override
-		var g := (_glass.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
-		g.albedo_color = Color(0.55, 0.58, 0.6, 0.9)               # (crazed: milky, rough)
-		g.roughness = 0.7
-		g.metallic = 0.1
-		_glass.material_override = g
+			_glass.material_override = null
+		DamageStages.apply(self, st, _stage_keep, _wheels_keep_for(st) + _cab_parts + [_rider])
+		print("DAMAGE stage %d (%s)" % [st, DamageStages.STAGE_NAMES[st]])
 	_pull = clampf(front - 0.5, 0.0, 0.5) * 0.06 * (1.0 if float(damage["left"]) >= float(damage["right"]) else -1.0)
 	var total: float = damage["front"] + damage["rear"] + damage["left"] + damage["right"]
 	torque_mul = float(DRIVE_OF.get(vehicle, ["", 1.0])[1]) * (0.6 if total > 2.5 else 1.0)
@@ -2347,6 +2363,12 @@ func repair() -> void:
 	_pull = 0.0
 	torque_mul = float(DRIVE_OF.get(vehicle, ["", 1.0])[1])
 	Dents.mend(_dents)
+	burnt = false
+	_fire_t = -1.0
+	damage_stage = 0
+	DamageStages.apply(self, 0, _stage_keep)
+	if _smoke:
+		_smoke.emitting = false
 	if _glass_mat and _glass:
 		_glass.material_override = _glass_mat
 	_glass_mat = null
@@ -2567,3 +2589,39 @@ func _fill_horn(delta: float) -> void:
 			buf[i] = Vector2(smp, smp)
 		pb.push_buffer(buf)
 	_horn_time -= delta
+
+
+## A wreck on fire: smoke from the bonnet for a while, then it's burnt out (no engine, charred: damage_stages.gd).
+func _fire_step(dt: float) -> void:
+	if _fire_t < 0.0 or burnt:
+		return
+	if _smoke == null:
+		_smoke = CPUParticles3D.new()
+		_smoke.amount = 60
+		_smoke.lifetime = 3.0
+		_smoke.direction = Vector3.UP
+		_smoke.spread = 18.0
+		_smoke.initial_velocity_min = 0.8
+		_smoke.initial_velocity_max = 1.6
+		_smoke.gravity = Vector3(0, 0.4, 0)
+		_smoke.scale_amount_min = 0.6
+		_smoke.scale_amount_max = 1.8
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.8, 0.8)
+		var sm := StandardMaterial3D.new()
+		sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.albedo_color = Color(0.12, 0.11, 0.1, 0.45)
+		sm.vertex_color_use_as_albedo = true
+		qm.material = sm
+		_smoke.mesh = qm
+		_smoke.position = Vector3(0, 1.0, float(SPECS.get(vehicle, {}).get("l", 4.0)) * 0.3) * (1.0 if FWD > 0 else -1.0)
+		add_child(_smoke)
+	_smoke.emitting = true
+	_fire_t += dt
+	torque_mul = 0.0
+	if _fire_t > 8.0:
+		burnt = true
+		_apply_damage()
+		torque_mul = 0.0

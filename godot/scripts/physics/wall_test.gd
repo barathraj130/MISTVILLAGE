@@ -133,3 +133,32 @@ func _run() -> void:
 			int(kmh), int(cs[1]), "THROUGH THE WALL" if through else "held", deepest, back_speed * 3.6, hit_t, car.linear_velocity.length() * 3.6, turned])
 		await tree.create_timer(0.5).timeout
 	tree.quit()
+
+
+## (testing) --damagetest: his car through the six damage stages (damage_stages.gd), a picture of each from its front
+## three-quarters and its back (user://damage_<n>_front.jpg, _back.jpg).
+static func damage_pictures(city) -> void:
+	var tree: SceneTree = city.get_tree()
+	await tree.create_timer(12.0).timeout
+	var car = city.car
+	car.freeze = true
+	var cam := Camera3D.new()
+	cam.fov = 45.0
+	city.add_child(cam)
+	var levels := [0.0, 0.1, 0.3, 0.55, 0.85, 0.85]
+	for st in 6:
+		for k in car.damage:
+			car.damage[k] = levels[st]
+		car.burnt = st == 5
+		car._apply_damage()
+		for side: float in [1.0, -1.0]:
+			var f: Vector3 = car.forward()
+			var r: Vector3 = car.global_basis.x
+			cam.global_position = car.global_position + f * 4.2 * side + r * 3.0 + Vector3.UP * 1.6
+			cam.look_at(car.global_position + Vector3.UP * 0.6, Vector3.UP)
+			cam.make_current()
+			await tree.create_timer(0.6).timeout
+			await RenderingServer.frame_post_draw
+			city.get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://damage_%d_%s.jpg" % [st, "front" if side > 0 else "back"]), 0.85)
+		print("DAMAGETEST stage %d done (car's stage %d)" % [st, car.damage_stage])
+	tree.quit()
