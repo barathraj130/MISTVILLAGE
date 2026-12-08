@@ -50,6 +50,7 @@ const Walker := preload("res://scripts/player.gd")
 var streamer
 var water                                   # tanks, ponds and lakes (city_water.gd)
 var cam: Camera3D
+var pause = null                            # the pause menu (ui/pause_menu.gd): Esc / Start
 var investigation_clues: InvestigationClues = null  # the story's evidence, ordinary things at its places (investigation_clues.gd)
 var t := 0.0
 var auto := false
@@ -317,6 +318,8 @@ func _ready() -> void:
 		var ga = load("res://scripts/city/gfx_audit.gd").new()
 		ga.city = self
 		add_child.call_deferred(ga)
+	if "--pausetest" in OS.get_cmdline_user_args():      # (testing: the pause menu: ui/pause_menu.gd)
+		load("res://scripts/ui/pause_menu.gd").test.call_deferred(self)
 	if "--damagetest" in OS.get_cmdline_user_args():     # (testing: the six damage stages pictured: wall_test.gd)
 		load("res://scripts/physics/wall_test.gd").damage_pictures.call_deferred(self)
 	if " --walltest" in " " + " ".join(OS.get_cmdline_user_args()):   # (testing: the car at a wall: physics/wall_test.gd)
@@ -389,6 +392,9 @@ func _ready() -> void:
 	water.name = "Water"
 	water.streamer = streamer
 	add_child(water)
+	pause = load("res://scripts/ui/pause_menu.gd").new()
+	pause.name = "PauseMenu"
+	add_child(pause)
 	investigation_clues = InvestigationClues.new()
 	investigation_clues.name = "InvestigationClues"
 	investigation_clues.city = self
@@ -484,7 +490,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -2887,7 +2893,29 @@ func _log_and_shots(dt: float) -> void:
 		get_tree().quit()
 
 
+## Esc / Start: the pause menu (pause_menu.gd), unless a story screen that uses Esc itself is up (a task, the
+## questioning, the wall, a shop's counter, the phone).
+func _pause_wanted(e: InputEvent) -> bool:
+	var key: bool = (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE) \
+		or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START)
+	if not key or pause == null or pause.is_open():
+		return false
+	if story:
+		for c in [story.tasks, story.table, story.wall, story.shop]:
+			if c != null and is_instance_valid(c) and (c as Control).is_visible_in_tree():
+				return false
+	if phone and phone.get("is_open"):
+		return false
+	return true
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	if _pause_wanted(e):
+		if pause and story:
+			pause.lang = str(story.lang)
+		pause.open()
+		get_viewport().set_input_as_handled()
+		return
 	if car and driving and e is InputEventMouseMotion and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 			or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		_orbit.x = clampf(_orbit.x - e.relative.x * 0.004 * Settings.look(), -PI, PI)
