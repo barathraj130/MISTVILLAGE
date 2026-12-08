@@ -82,7 +82,8 @@ const DRIVE := {
 }
 ## Which profile each vehicle has, and its own scale of the engine ("tq") where it differs from its kind's.
 const DRIVE_OF := {"luxury_suv": ["diesel_suv", 1.0], "xuv": ["diesel_suv", 1.0], "suv": ["diesel_suv", 0.75], "van": ["diesel_suv", 0.6],
-	"coupe": ["sport", 1.0], "hatchback": ["petrol_car", 1.0], "sedan": ["petrol_car", 1.15], "taxi": ["petrol_car", 1.15],
+	"coupe": ["sport", 1.0], "hatchback": ["petrol_car", 1.0], "sedan": ["petrol_car", 1.15], "kovira_sereno": ["petrol_car", 1.0], "zyren_meridian": ["petrol_car", 1.15],
+	"zyren_solenne": ["petrol_car", 1.2], "kovira_heritage": ["petrol_car", 0.85], "zyren_vanta": ["sport", 1.0], "taxi": ["petrol_car", 1.15],
 	"auto": ["auto", 1.0], "bus": ["heavy", 1.0], "lorry": ["heavy", 1.1], "delivery": ["light_truck", 1.0], "tractor": ["tractor", 1.0],
 	"bike": ["bike", 1.0], "karthik_scooter": ["scooter", 1.0], "scooter": ["scooter", 1.0]}
 ## How each kind of engine sounds (synthesised, _fill_engine): "fires" a revolution (a single-cylinder four-stroke
@@ -255,6 +256,36 @@ const BASE_SPECS := {
 		"head": ["Headlight", "DRL"], "tail": ["Taillight"], "lamp": Vector3(0.62, 0.7, 1.95),
 		"boxes": [[Vector3(1.72, 0.66, 3.98), Vector3(0, 0.56, 0)], [Vector3(1.3, 0.52, 2.2), Vector3(0, 1.16, -0.3)]],
 		"ind": [Vector3(0.75, 0.7, 1.93), Vector3(0.75, 0.92, -1.98), Vector3(0.5, 0.45, -2.0)]},
+	"kovira_sereno": {"name": "Kovira Sereno", "glb": "res://assets/vehicles/car_kovira_sereno.glb", "mass": 1080.0,   # (tools/cars/build_car.py --kind kovira_sereno)
+		"com": Vector3(0.000, 0.416, 0.050), "radius": 0.31, "rest": 0.16, "travel": 0.17, "stiff": 38.0, "torque": 0.62,
+		"top": 46.0, "seat": Vector3(-0.371, 1.297, -0.240), "own_cabin": true, "glass": "Glass",
+		"head": ["Headlight", "DRL"], "tail": ["Taillight"], "lamp": Vector3(0.622, 0.693, 1.952),
+		"boxes": [[Vector3(1.725, 0.653, 3.985), Vector3(0.000, 0.554, 0.000)], [Vector3(1.304, 0.515, 2.203), Vector3(0.000, 1.149, -0.300)]],
+		"ind": [Vector3(0.752, 0.693, 1.932), Vector3(0.752, 0.911, -1.982), Vector3(0.501, 0.446, -2.003)]},
+	"zyren_meridian": {"name": "Zyren Meridian", "glb": "res://assets/vehicles/car_zyren_meridian.glb", "mass": 1350.0,   # (tools/cars/build_car.py --kind zyren_meridian)
+		"com": Vector3(0.000, 0.408, 0.050), "radius": 0.32, "rest": 0.16, "travel": 0.17, "stiff": 38.0, "torque": 0.85,
+		"top": 52.0, "seat": Vector3(-0.384, 1.271, -0.276), "own_cabin": true, "glass": "Glass",
+		"head": ["Headlight", "DRL"], "tail": ["Taillight"], "lamp": Vector3(0.643, 0.679, 2.245),
+		"boxes": [[Vector3(1.784, 0.640, 4.583), Vector3(0.000, 0.543, 0.000)], [Vector3(1.349, 0.505, 2.533), Vector3(0.000, 1.126, -0.345)]],
+		"ind": [Vector3(0.778, 0.679, 2.222), Vector3(0.778, 0.893, -2.280), Vector3(0.519, 0.437, -2.303)]},
+	"zyren_solenne": {"name": "Zyren Solenne", "glb": "res://assets/vehicles/car_zyren_solenne.glb", "mass": 1600.0,   # (tools/cars/build_car.py --kind zyren_solenne)
+		"com": Vector3(0.000, 0.402, 0.050), "radius": 0.33, "rest": 0.16, "travel": 0.17, "stiff": 38.0, "torque": 1.00,
+		"top": 58.0, "seat": Vector3(-0.395, 1.254, -0.294), "own_cabin": true, "glass": "Glass",
+		"head": ["Headlight", "DRL"], "tail": ["Taillight"], "lamp": Vector3(0.661, 0.670, 2.392),
+		"boxes": [[Vector3(1.834, 0.632, 4.882), Vector3(0.000, 0.536, 0.000)], [Vector3(1.386, 0.498, 2.698), Vector3(0.000, 1.110, -0.368)]],
+		"ind": [Vector3(0.800, 0.670, 2.367), Vector3(0.800, 0.881, -2.429), Vector3(0.533, 0.431, -2.453)]},
+	"kovira_heritage": {"name": "Kovira Heritage", "glb": "res://assets/vehicles/car_kovira_heritage.glb", "mass": 1050.0,   # (tools/cars/build_car.py --kind kovira_heritage)
+		"com": Vector3(0.000, 0.438, 0.050), "radius": 0.30, "rest": 0.16, "travel": 0.17, "stiff": 38.0, "torque": 0.50,
+		"top": 36.0, "seat": Vector3(-0.358, 1.366, -0.249), "own_cabin": true, "glass": "Glass",
+		"head": ["Headlight", "DRL"], "tail": ["Taillight"], "lamp": Vector3(0.600, 0.730, 2.026),
+		"boxes": [[Vector3(1.665, 0.688, 4.134), Vector3(0.000, 0.584, 0.000)], [Vector3(1.259, 0.542, 2.285), Vector3(0.000, 1.210, -0.312)]],
+		"ind": [Vector3(0.726, 0.730, 2.005), Vector3(0.726, 0.959, -2.057), Vector3(0.484, 0.469, -2.078)]},
+	"zyren_vanta": {"name": "Zyren Vanta GT", "glb": "res://assets/vehicles/car_zyren_vanta.glb", "mass": 1280.0,   # (tools/cars/build_car.py --kind zyren_vanta)
+		"com": Vector3(0.000, 0.383, 0.050), "radius": 0.32, "rest": 0.16, "travel": 0.17, "stiff": 38.0, "torque": 1.10,
+		"top": 62.0, "seat": Vector3(-0.388, 1.193, -0.264), "own_cabin": true, "glass": "Glass",
+		"head": ["Headlight", "DRL"], "tail": ["Taillight"], "lamp": Vector3(0.650, 0.638, 2.148),
+		"boxes": [[Vector3(1.804, 0.601, 4.383), Vector3(0.000, 0.510, 0.000)], [Vector3(1.364, 0.474, 2.423), Vector3(0.000, 1.057, -0.330)]],
+		"ind": [Vector3(0.787, 0.638, 2.126), Vector3(0.787, 0.838, -2.181), Vector3(0.524, 0.410, -2.203)]},
 	"taxi": {"name": "Taxi", "glb": "res://assets/vehicles/fleet_sedan.glb", "mass": 1150.0,
 		"com": Vector3(0, 0.45, 0), "radius": 0.30, "rest": 0.16, "travel": 0.16, "stiff": 40.0, "torque": 0.6,
 		"top": 42.0, "seat": Vector3(-0.36, 1.26, 0.0), "cabin": Vector3(0, -0.22, 0.1), "cab_scale": 0.78, "glass": "Glass",

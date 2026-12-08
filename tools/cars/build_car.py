@@ -156,15 +156,15 @@ def _round(cy, cz, r, n=14):                         # (a round lamp's outline, 
 
 SPECS["kovira_sereno"] = _scaled(4.0, 1.74, 1.5, 2.46, paint=(0.17, 0.012, 0.03), plate="TN 37 FK 3312")   # (maroon)
 SPECS["zyren_meridian"] = _scaled(4.6, 1.8, 1.47, 2.75, gh=0.96, low=0.98, R=0.32, rim=0.406, tyre=0.205,
-                                   paint=(0.5, 0.51, 0.53), plate="TN 38 DZ 4041", tail_band=True)
+                                   paint=(0.2, 0.205, 0.215), plate="TN 38 DZ 4041")   # (silver: darker base, it's metallic)
 SPECS["zyren_solenne"] = _scaled(4.9, 1.85, 1.45, 2.92, gh=0.9, low=0.98, R=0.33, rim=0.432, tyre=0.225,
-                                  paint=(0.86, 0.86, 0.84), plate="TN 66 AE 8008", tail_band=True, dual_exhaust=True)
+                                  paint=(0.86, 0.86, 0.84), plate="TN 66 AE 8008", dual_exhaust=True)
 SPECS["kovira_heritage"] = _scaled(4.15, 1.68, 1.58, 2.47, gh=1.25, low=1.0, R=0.3, rim=0.33, tyre=0.165,
                                     paint=(0.84, 0.84, 0.8), plate="TN 37 A 1984", TUMBLE=0.14,
                                     head=_round(0.62, 0.7, 0.05), heritage=True,
                                     grille=[(-0.05, 0.6), (0.05, 0.6), (0.05, 0.61), (-0.05, 0.61)],
                                     intake=[(-0.3, 0.2), (0.3, 0.2), (0.3, 0.22), (-0.3, 0.22)])
-SPECS["zyren_vanta"] = _scaled(4.4, 1.82, 1.32, 2.62, gh=0.72, low=0.94, R=0.32, rim=0.432, tyre=0.235,
+SPECS["zyren_vanta"] = _scaled(4.4, 1.82, 1.38, 2.62, gh=0.86, low=0.96, R=0.32, rim=0.432, tyre=0.235,
                                 paint=(0.72, 0.14, 0.05), plate="TN 99 GT 2020", dual_exhaust=True)
 KIND = "sedan"
 SPEC = SPECS[KIND]
@@ -1288,9 +1288,13 @@ def heritage_details(tree, M):
         lens.name = "Headlight_round"
         lens.data.materials.append(M["Headlight"])
         out.append(lens)
-    for end, bz in ((1.0, 0.36), (-1.0, 0.38)):                # (the chrome bumpers, a little proud of the body)
-        lc, _ = hit(tree, (end * (HX + 0.5), 0.0, bz + 0.05), (-end, 0, 0))
-        bx = (lc.x if lc else end * HX) + end * 0.04
+    for end, bz in ((1.0, 0.36), (-1.0, 0.42)):                # (the chrome bumpers, a little proud of the body)
+        xs = []
+        for yy in (-0.4, 0.0, 0.4):                              # (the body's end where the bumper goes: the nearest of three)
+            lc, _ = hit(tree, (end * (HX + 0.5), yy, bz + 0.04), (-end, 0, 0))
+            if lc:
+                xs.append(lc.x)
+        bx = ((max(xs) if end > 0 else min(xs)) if xs else end * (HX - 0.05)) + end * 0.03
         out.append(box("HBumper", (0.07, W * 0.98, 0.075), (bx, 0.0, bz), M["Chrome"], bevel=0.02))
         for sy in (1.0, -1.0):
             out.append(box("HOverrider", (0.06, 0.05, 0.17), (bx + end * 0.02, sy * 0.36, bz + 0.05), M["Chrome"], bevel=0.015))

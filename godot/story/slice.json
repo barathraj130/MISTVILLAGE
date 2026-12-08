@@ -16035,7 +16035,7 @@
    },
    "vehicle_state": {
     "id": "appa_car",
-    "kind": "sedan",
+    "kind": "kovira_heritage",
     "name": {
      "en": "Appa's car",
      "ta": "அப்பாவோட கார்"

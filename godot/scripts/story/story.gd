@@ -121,7 +121,7 @@ var dealer: Control                   # the dealership's cards and finance desk 
 var _display: Array = []              # dealer: [[the vehicle on its podium, its model]]
 var picks := {}                       # dealer: "bike" / "scooter" → the model chosen (saved with the story)
 var _looking := {}                    # dealer: the model whose card is open
-const APPA_CAR := "sedan"               # appa's old car (the jeep.gd kind; the Kovira Heritage when it's built)
+const APPA_CAR := "kovira_heritage"     # appa's old car (the jeep.gd kind: tools/cars/build_car.py)
 var _outfit := {}                      # what he bought and has on ({"top": colour}), until he's home again
 var day_top := ""                      # the shirt he put on this morning (dress3d.gd), under anything bought
 var keypad: Control                   # a thing with a PIN, worked up close: Bala's key programmer (keypad.gd)
