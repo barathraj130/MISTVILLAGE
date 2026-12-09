@@ -33,6 +33,7 @@ var _stopped_for := 0.0
 var _done := false
 var _prev_past := -INF
 var _grounded := false
+var _fitted := false                        # (moved across so its barricades are on the road: _ground)
 var _body: StaticBody3D
 
 
@@ -58,7 +59,7 @@ func _process_timed(dt: float) -> void:
 	if _set == null:
 		_next -= dt
 		if _next <= 0.0:
-			_next = randf_range(EVERY.x, EVERY.y)
+			_next = randf_range(EVERY.x, EVERY.y) if not "--police" in OS.get_cmdline_user_args() else 3.0   # (testing: again soon)
 			if randf() < CHANCE or "--police" in OS.get_cmdline_user_args():
 				_spawn()
 		return
@@ -170,6 +171,15 @@ func _spawn() -> void:
 ## crowned and junction surfaces are a little higher than the centre line) and lift the set to the highest.
 func _ground() -> void:
 	var space := get_world_3d().direct_space_state
+	if not _fitted:                                     # (first: across, to the kerb)
+		var edge = _road_edge(space)
+		if edge == null:
+			return                                      # (the road isn't loaded yet: next frame)
+		_fitted = true
+		var outer := -6.8                               # the kerb-side barricade's outer end, in the set's frame
+		var shift: float = (float(edge) + 0.35) - outer  # (just inside the kerb: on the road, not the footpath)
+		_set.global_position += _set.global_basis.x * shift
+		print("POLICE fitted to the road: its edge at x=%.2f, moved %.2f m across" % [float(edge), shift])
 	var xf := _set.global_transform
 	var ys: Array = []
 	var pts: Array = [OFFICER]
@@ -188,6 +198,32 @@ func _ground() -> void:
 	_set.global_position.y = ys[0]
 	_grounded = true
 	print("POLICE grounded at y=%.2f (under the policeman), barricades %s" % [ys[0], str(ys.slice(1))])
+
+
+## Where the road surface ends on the driver's side (the set's −x), in the set's frame: rays down every 25 cm out
+## from its centre line; null if the ground isn't there yet.
+func _road_edge(space: PhysicsDirectSpaceState3D):
+	var xf := _set.global_transform
+	var last := 0.0
+	for k in 48:
+		var x := -k * 0.25
+		var w: Vector3 = xf * Vector3(x, 0, OFFICER.z)
+		var q := PhysicsRayQueryParameters3D.create(w + Vector3.UP * 6.0, w - Vector3.UP * 6.0)
+		q.exclude = [_body.get_rid()] if _body else []
+		q.collision_mask = 1
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return null
+		var sn = null
+		if hit["collider"] is CollisionObject3D:
+			var co := hit["collider"] as CollisionObject3D
+			var oid := co.shape_find_owner(int(hit["shape"]))
+			sn = co.shape_owner_get_owner(oid) if oid >= 0 else null
+		var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
+		if not surf in ["asphalt", "earth", "gravel"]:       # (not "concrete": the footpaths are that too)
+			return last
+		last = x
+	return last
 
 
 ## Set the checkpoint up at `at` (on the road's centre line) for traffic going `d`.
@@ -213,8 +249,51 @@ func place(at: Vector3, d: Vector3) -> void:
 		body.add_child(cs)
 	print("POLICE CHECK at %s heading %s" % [str(at.round()), str(d)])
 	_grounded = false
+	_fitted = false
 	_age = 0.0
 	_warned = false
 	_done = false
 	_stopped_for = 0.0
 	_prev_past = -INF
+
+
+## (testing) --policeshots (with --police): once the set stands on the road, pictures from above and from the way
+## the driver comes at it (user://police_top.jpg, police_drive.jpg), the road's width there printed.
+func shots() -> void:
+	var tree := get_tree()
+	while _set == null or not _grounded:
+		await tree.create_timer(0.5).timeout
+	await tree.create_timer(2.0).timeout
+	var cam := Camera3D.new()
+	cam.fov = 60.0
+	add_child(cam)
+	var xf := _set.global_transform
+	cam.global_position = xf * Vector3(0, 26.0, 6.0)
+	cam.look_at(xf * Vector3(-2.0, 0, -4.0), Vector3.UP)
+	cam.make_current()
+	await tree.create_timer(1.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://police_top.jpg"), 0.85)
+	cam.global_position = xf * Vector3(-1.8, 1.4, 22.0)
+	cam.look_at(xf * Vector3(-2.5, 0.8, -4.0), Vector3.UP)
+	await tree.create_timer(1.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://police_drive.jpg"), 0.85)
+	var space := get_world_3d().direct_space_state
+	var edges: Array = []
+	for side: float in [1.0, -1.0]:                       # (where the road surface ends each side, by the surface below)
+		for k in 40:
+			var x := side * k * 0.25
+			var w: Vector3 = xf * Vector3(x, 0, 0)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(w + Vector3.UP * 4, w - Vector3.UP * 4))
+			var sn = null
+			if not hit.is_empty() and hit["collider"] is CollisionObject3D:
+				var co := hit["collider"] as CollisionObject3D
+				var oid := co.shape_find_owner(int(hit["shape"]))
+				sn = co.shape_owner_get_owner(oid) if oid >= 0 else null
+			var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
+			if surf != "asphalt":
+				edges.append(x)
+				break
+	print("POLICESHOTS road (asphalt) from x=%s to x=%s in the set's frame; barricades at x -5.6..-1.4, officer x -2.4" % [str(edges[1] if edges.size() > 1 else "?"), str(edges[0] if edges.size() > 0 else "?")])
+	get_tree().quit()
