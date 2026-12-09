@@ -25,13 +25,13 @@ const ORDER := ["low", "medium", "high", "ultra"]
 const PRESETS := {
 	"low": {"scale": 0.5, "shadow": 2048, "soft": 1, "shadow_dist": 80.0, "ssao": false, "ssao_q": 0, "ssil": false,
 		"vfog": false, "rain": 0.4, "lod": 6.0, "tiles": 2, "upscaler": "fsr", "traffic": 40, "walkers": 16, "activity": 14,
-		"buoy_points": 4, "impacts": true, "leaves": 30, "kit_range": 400.0},
+		"buoy_points": 4, "impacts": true, "leaves": 30, "kit_range": 400.0, "max_px": 900000},
 	"medium": {"scale": 0.67, "shadow": 2048, "soft": 2, "shadow_dist": 120.0, "ssao": true, "ssao_q": 1, "ssil": false,
 		"vfog": false, "rain": 0.7, "lod": 3.0, "tiles": 2, "upscaler": "fsr", "traffic": 55, "walkers": 24, "activity": 18,
-		"buoy_points": 8, "impacts": true, "leaves": 50, "kit_range": 600.0},
+		"buoy_points": 8, "impacts": true, "leaves": 50, "kit_range": 600.0, "max_px": 1500000},
 	"high": {"scale": 0.8, "shadow": 4096, "soft": 3, "shadow_dist": 160.0, "ssao": true, "ssao_q": 2, "ssil": true,
 		"vfog": true, "rain": 1.0, "lod": 2.0, "tiles": 3, "upscaler": "fsr2", "traffic": 70, "walkers": 36, "activity": 28,
-		"buoy_points": 8, "impacts": true, "leaves": 80, "kit_range": 900.0},
+		"buoy_points": 8, "impacts": true, "leaves": 80, "kit_range": 900.0, "max_px": 2400000},
 	"ultra": {"scale": 1.0, "shadow": 4096, "soft": 4, "shadow_dist": 220.0, "ssao": true, "ssao_q": 3, "ssil": true,
 		"vfog": true, "rain": 1.0, "lod": 1.0, "tiles": 3, "traffic": 70, "walkers": 48, "activity": 36,
 		"buoy_points": 8, "impacts": true, "leaves": 110, "kit_range": 900.0},
@@ -75,6 +75,19 @@ static func step() -> String:
 	return current
 
 
+## The 3D render's scale: the preset's, but never more pixels than its max_px. The frame's cost follows the pixels
+## drawn (the city drive on Low: 50 ms in a 1600×900 window, 33 ms at 640×360); a Retina screen (2880×1800 at 0.5:
+## 1.3 M pixels) cost twice what a 1080p one does, for a sharpness FSR mostly gives back.
+static func render_scale(vp: Viewport) -> float:
+	var p: Dictionary = PRESETS[preset()]
+	var s := float(p["scale"])
+	var sz := vp.get_visible_rect().size
+	var cap := float(p.get("max_px", 0))
+	if cap > 0.0 and sz.x * sz.y > 0.0:
+		s = minf(s, sqrt(cap / (sz.x * sz.y)))
+	return clampf(s, 0.25, 1.0)
+
+
 ## One value into settings.cfg, keeping everything else in it (the steering sensitivity, the window).
 static func save_value(key: String, v) -> void:
 	var cf := ConfigFile.new()
@@ -92,7 +105,10 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D) -> vo
 			up = a.get_slice("=", 1)
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if float(p["scale"]) >= 1.0 or up == "bilinear" else \
 		(Viewport.SCALING_3D_MODE_FSR if up == "fsr" else Viewport.SCALING_3D_MODE_FSR2)
-	vp.scaling_3d_scale = float(p["scale"])
+	vp.scaling_3d_scale = render_scale(vp)
+	if not vp.has_meta("scale_follows"):                 # (a window resized or made fullscreen: the cap again)
+		vp.set_meta("scale_follows", true)
+		vp.size_changed.connect(func() -> void: vp.scaling_3d_scale = render_scale(vp))
 	vp.msaa_3d = Viewport.MSAA_DISABLED                  # (FSR 2 anti-aliases; at full scale, FXAA)
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if float(p["scale"]) >= 1.0 else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.mesh_lod_threshold = float(p["lod"])
@@ -113,7 +129,7 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D) -> vo
 			else sun.get_meta("splits")
 	var px := DisplayServer.window_get_size()
 	print("GRAPHICS %s (%s, window %d×%d px, screen scale %.1f): scale %.2f, shadows %d px soft %d to %.0f m, ssao %s, lod %.0f" % [preset(),
-		up, px.x, px.y, DisplayServer.screen_get_scale(), float(p["scale"]), int(p["shadow"]), int(p["soft"]), float(p["shadow_dist"]),
+		up, px.x, px.y, DisplayServer.screen_get_scale(), vp.scaling_3d_scale, int(p["shadow"]), int(p["soft"]), float(p["shadow_dist"]),
 		p["ssao"], float(p["lod"])])
 
 
