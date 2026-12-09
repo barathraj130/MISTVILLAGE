@@ -117,7 +117,11 @@ static func _tris(mesh: Mesh) -> int:
 ## those also cast shadows (drawn again for the sun's shadow). Largest first.
 func _tri_census() -> void:
 	var tree := get_tree()
-	await tree.create_timer(35.0).timeout
+	var wait := 35.0
+	for a in OS.get_cmdline_user_args():             # --tricensus=N: after N seconds (default 35)
+		if a.begins_with("--tricensus="):
+			wait = float(a.get_slice("=", 1))
+	await tree.create_timer(wait).timeout
 	var cam := get_viewport().get_camera_3d()
 	var cp := cam.global_position
 	var by := {}
@@ -140,7 +144,7 @@ func _tri_census() -> void:
 			mesh = (gi as MeshInstance3D).mesh
 		if mesh == null:
 			continue
-		var d := cp.distance_to(gi.global_position)
+		var d := cp.distance_to(gi.global_transform * gi.get_aabb().get_center())   # (as the engine measures a visibility range)
 		if gi.visibility_range_end > 0.0 and d > gi.visibility_range_end:
 			continue
 		if d < gi.visibility_range_begin:
@@ -148,7 +152,8 @@ func _tri_census() -> void:
 		if not cache.has(mesh):
 			cache[mesh] = _tris(mesh)
 		var t: int = cache[mesh] * copies
-		var nm := mesh.resource_name if mesh.resource_name != "" else (mesh.resource_path.get_file() if mesh.resource_path != "" else "%s:%s" % [gi.get_parent().name.left(10), gi.name.left(18)])
+		var nm := str(gi.get_meta("layer")) if gi.has_meta("layer") else \
+			mesh.resource_name if mesh.resource_name != "" else (mesh.resource_path.get_file() if mesh.resource_path != "" else "%s:%s" % [gi.get_parent().name.left(10), gi.name.left(18)])
 		var shadow := gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var only := gi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		if not by.has(nm):
@@ -168,7 +173,7 @@ func _tri_census() -> void:
 
 func _run() -> void:
 	var tree := get_tree()
-	if "--tricensus" in OS.get_cmdline_user_args():
+	if " ".join(OS.get_cmdline_user_args()).contains("--tricensus"):
 		await _tri_census()
 		return
 	if "--mmcensus" in OS.get_cmdline_user_args():

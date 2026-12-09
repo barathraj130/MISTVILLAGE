@@ -87,9 +87,14 @@ var under_meshes: Array = []               # [near Mesh, far Mesh]: the under-st
 const FOREST_GRID := 8.0                   # canopy trees on a jittered world grid (no seams where tiles meet)
 const UNDER_GRID := 3.5
 static var FOREST_CELL := 64.0                   # their MultiMeshes by 64 m cells (fewer draw calls), the near versions only close by
-const FOREST_NEAR := 12.0                  # full trees within this of their cell (the light version beyond, to FOREST_FAR)
+const FOREST_NEAR := 0.0                   # full trees within this of their cell (the light version beyond, to FOREST_FAR)
+                                           # (12 m was ~180 full trees, 3-4 M triangles, at Pudhur Vayal: --tricensus)
 const FOREST_MID := 110.0                  # the far version to here, the crown cards (~300-800 triangles) beyond
-const FOREST_FAR := 900.0
+const FOREST_CARD := 250.0                 # the crown cards to here (one draw a species a cell, 300-800 triangles a tree)...
+const FOREST_FAR := 900.0                  # ...and beyond, to here, every tree of a cell in one draw as the 96-triangle far
+                                           # canopy (the cards to 900 m were 3.3 M triangles and 2 400 draws at Pudhur Vayal)
+var forest_far_canopy: Array = []          # the far ring's canopy meshes (veg_far_canopy_*.gltf)
+var forest_canopy_scale: Array = []        # forest_meshes index → that species' crown size as a far canopy's scale
 const UNDER_FAR := 70.0                    # the shrubs: near only
 # The city's open ground filled as thick tree cover (the user: the empty land in the city, not the mountain): every
 # point of a tile not on or near a road, footpath, junction, building (and its front and doors), yard, wall, parking,
@@ -105,7 +110,10 @@ var bike_boxes: Array = []                 # their AABBs (read once here: worker
 static var LIFE_CELL := 64.0                # (street life, trees and designed buildings: their MultiMeshes by these cells. Measured
                                             #  2026-12-07: 128 and 256 m draw far more triangles, slower; 64 m stays)
 static var BLD_CELL := 64.0
-const TREE_NEAR := 70.0                     # full trees this near (from their 64 m cell's centre), the far version beyond
+const TREE_NEAR := 25.0                     # full trees this near (from their 64 m cell's centre), the far version beyond
+                                           # (70 m: every leaf of a street tree 115 m off, 20-35 k triangles each)
+const TREE_CARD := 250.0                    # street trees' far version to here, their crown card beyond (to 500 m)
+var tree_cards: Array = []                 # tree_meshes index → its crown card Mesh, or null (palms: none)
 var life_far: Array = []                    # life kind → far Mesh or null (trees and bushes: veg_*_far)
 var life_meshes: Array = []                # life kind → Mesh (index.json life_kinds)
 var life_boxes: Array = []                 # life kind → its mesh's AABB, read here once (workers mustn't touch meshes)
@@ -211,6 +219,8 @@ func _ready() -> void:
 		var far_m: Mesh = _scene_mesh("res://assets/%s.glb" % pair[1]) if pair[1].begins_with("city_props") else _gltf_mesh("res://assets/%s.glb" % pair[1])
 		if near_m:
 			tree_meshes.append([near_m, far_m if far_m else near_m])
+			var card_p := "res://assets/%s_card.glb" % pair[0]     # (the crown card past TREE_CARD; the palms have none)
+			tree_cards.append(_scene_mesh(card_p) if ResourceLoader.exists(card_p) else null)
 	_forest_setup()
 	# street life (tools/citygen/life.py): one mesh per kind
 	for kname in index.get("life_kinds", []):
@@ -2221,14 +2231,15 @@ func _yards(yards: Array, out: Dictionary, g: Array = []) -> void:
 		out["yard_shape"] = shape
 	var tm := []
 	for tkey in trees:
-		for lod in 3:                                   # 0 near, 1 far, 2 the near set's shadow from the far mesh
+		var card: Mesh = tree_cards[tkey.x] if tkey.x < tree_cards.size() else null
+		for lod in (4 if card else 3):                  # 0 near, 1 far, 2 the near set's shadow from the far mesh, 3 card
 			var mm := _MM.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = tree_meshes[tkey.x][mini(lod, 1)]
+			mm.mesh = card if lod == 3 else tree_meshes[tkey.x][mini(lod, 1)]
 			mm.instance_count = trees[tkey].size()
 			for i in trees[tkey].size():
 				mm.set_instance_transform(i, trees[tkey][i])
-			tm.append([mm, lod])
+			tm.append([mm, lod, card != null])
 	out["trees"] = tm
 	var bm2 := []
 	var pb: Array = []
@@ -2675,9 +2686,14 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 			queued.erase(k)
 			return
 		var fmi := MultiMeshInstance3D.new()
+		fmi.set_meta("layer", ("Shrub%d" if tr[2] else "Forest%d") % tr[1])   # (for --tricensus)
 		fmi.multimesh = _real(tr[0])
 		var cr := FOREST_CELL * 0.71
-		if tr[2]:
+		if tr[2] and tr[1] == 0:                      # shrubs: the full version close by...
+			fmi.visibility_range_end = FOREST_NEAR + cr
+			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif tr[2]:                                    # ...the light one (a sixth of the triangles) to UNDER_FAR
+			fmi.visibility_range_begin = FOREST_NEAR + cr - 4.0
 			fmi.visibility_range_end = UNDER_FAR + cr
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif tr[1] == 0:
@@ -2690,8 +2706,12 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 			fmi.visibility_range_begin = FOREST_NEAR + cr - 4.0
 			fmi.visibility_range_end = FOREST_MID
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		else:
+		elif tr[1] == 3:
 			fmi.visibility_range_begin = FOREST_MID - 6.0
+			fmi.visibility_range_end = FOREST_CARD
+			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:                                          # 4: every tree of the cell as the 96-triangle far canopy
+			fmi.visibility_range_begin = FOREST_CARD - 6.0
 			fmi.visibility_range_end = FOREST_FAR
 			fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(fmi)
@@ -2708,8 +2728,12 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 			# the near trees' shadows come from the light far version (an eighth of the triangles)
 			tmi.visibility_range_end = TREE_NEAR + LIFE_CELL * 0.71
 			tmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		else:
+		elif tr[1] == 1:
 			tmi.visibility_range_begin = TREE_NEAR + LIFE_CELL * 0.71 - 4.0
+			tmi.visibility_range_end = TREE_CARD if tr.size() > 2 and tr[2] else 500.0
+			tmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:                                           # 3: the crown card
+			tmi.visibility_range_begin = TREE_CARD - 6.0
 			tmi.visibility_range_end = 500.0
 			tmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(tmi)
@@ -3025,6 +3049,16 @@ func _forest_setup() -> void:
 				forest_kinds[sp].append(forest_meshes.size())
 				var cm: Mesh = _scene_mesh("res://assets/city_props/veg_%s_card.glb" % cards[ti]) if cards.has(ti) else null
 				forest_meshes.append([tree_meshes[ti][0], tree_meshes[ti][1], cm if cm else tree_meshes[ti][1]])
+	for i in 3:                                   # (the far canopy tier: sized to each species' crown card)
+		var fc := _scene_mesh("res://assets/models/veg_far_canopy_%d.gltf" % i)
+		if fc:
+			forest_far_canopy.append(fc)
+	if not forest_far_canopy.is_empty():
+		var ref: AABB = (forest_far_canopy[0] as Mesh).get_aabb()
+		for fmp in forest_meshes:
+			var cb: AABB = (fmp[2] as Mesh).get_aabb()
+			var w := (cb.size.x + cb.size.z) * 0.5 / maxf((ref.size.x + ref.size.z) * 0.5, 0.01)
+			forest_canopy_scale.append(Vector3(w, cb.size.y / maxf(ref.size.y, 0.01), w))
 	for nm in ["bush1", "bush2", "bush3"]:
 		var bn := _scene_mesh("res://assets/city_props/veg_%s.glb" % nm)
 		var bf := _scene_mesh("res://assets/city_props/veg_%s_far.glb" % nm)
@@ -3366,8 +3400,8 @@ func _forest(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 		var shrub: bool = key.x >= forest_meshes.size()
 		var pair: Array = forest_meshes[key.x] if not shrub else under_meshes[key.x - forest_meshes.size()]
 		for lod in 4:                                   # 0 near, 1 far, 2 the near set's shadow from the far mesh, 3 card
-			if shrub and lod > 0:
-				continue                                 # (shrubs: near only, no shadow of their own)
+			if shrub and lod > 1:
+				continue                                 # (shrubs: near and far, no shadow of their own, no card)
 			var mm := _MM.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = pair[2] if lod == 3 else pair[mini(lod, 1)]
@@ -3375,6 +3409,25 @@ func _forest(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 			for i in groups[key].size():
 				mm.set_instance_transform(i, groups[key][i])
 			fm.append([mm, lod, shrub])
+	if not forest_far_canopy.is_empty():               # lod 4: a cell's trees, all species, as one far canopy draw
+		var cells := {}
+		for key in groups:
+			if key.x >= forest_meshes.size() or key.x >= forest_canopy_scale.size():
+				continue
+			var c := Vector2i(key.y, key.z)
+			if not cells.has(c):
+				cells[c] = []
+			var sc: Vector3 = forest_canopy_scale[key.x]
+			for t in groups[key]:
+				cells[c].append(Transform3D(t.basis.scaled(sc), t.origin))
+		for c in cells:
+			var mm4 := _MM.new()
+			mm4.transform_format = MultiMesh.TRANSFORM_3D
+			mm4.mesh = forest_far_canopy[int(_hash2(c.x, c.y, 17.0) * forest_far_canopy.size()) % forest_far_canopy.size()]
+			mm4.instance_count = cells[c].size()
+			for i in cells[c].size():
+				mm4.set_instance_transform(i, cells[c][i])
+			fm.append([mm4, 4, false])
 	out["forest"] = fm
 	out["forest_n"] = placed
 	if "--filldebug" in OS.get_cmdline_user_args():
