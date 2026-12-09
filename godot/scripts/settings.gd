@@ -1,6 +1,7 @@
 extends RefCounted
 ## The player's settings beside the graphics (graphics.gd keeps [graphics]), all in user://settings.cfg:
 ##   [audio] master        the overall volume, 0–1 (the Master bus)
+##   [audio] music         the score under it, 0–1 (scripts/audio/music.gd)
 ##   [controls] look_sens  mouse look, a share of the usual (0.5–2): on foot in the city, the cockpit, the resort
 ##   [driving] steer_sens  the jeep's steering (0.4–1.5; [ and ] change it while driving, drive_game.gd)
 ##   [game] lang           "auto" (the computer's language), "en" or "ta": what the story starts in (T still switches)

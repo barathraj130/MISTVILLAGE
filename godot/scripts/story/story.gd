@@ -449,6 +449,40 @@ func _route_goal() -> void:
 		city.phone.notes[0]["text"] = "\n".join(rest)
 
 
+## The score for this step (scripts/audio/music.gd, docs/MUSIC_PROMPTS.md). A step's own "music" sets it, and it
+## stays till something else does; else by what the step is: driving, the city's piece; looking into it (evidence,
+## the wall, recordings, a break-in), the investigation's; the police and the gang pressing him, the tension; the
+## court and the prison their own; at home of a morning, the house's; at home later, the street alone. Talk and
+## the rest leave what's playing.
+const INVESTIGATE := ["evidence", "pin", "record", "dvr", "snapshot", "covert", "keypad", "spot", "table", "hide", "doorbell"]
+const PRESSED := ["bail", "gate", "provoke", "fight", "retry"]
+var _music_piece := ""
+
+
+func _score() -> void:
+	var d := str(cur.get("do", ""))
+	var piece := _music_piece
+	if cur.has("music"):
+		piece = str(cur["music"])
+	elif d in ["drive", "ride"]:
+		piece = "city_drive"
+	elif d in INVESTIGATE:
+		piece = "investigation"
+	elif d in PRESSED:
+		piece = "tension"
+	elif d == "court" or (d == "room" and str(cur.get("room", "")) == "court"):
+		piece = "court"
+	elif d == "room" and str(cur.get("room", "")) == "prison":
+		piece = "jail"
+	elif d == "finale":
+		piece = "finale_hills"
+	elif d == "home" and fines:
+		piece = "home_morning" if fmod(fines.sim.minute / 60.0, 24.0) < 11.0 else ""
+	if piece != _music_piece:
+		_music_piece = piece
+		Music.play(get_tree(), piece, 3.0)
+
+
 func _keys() -> void:
 	var enter := Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
 	if enter and not _enter_down:
@@ -555,6 +589,7 @@ func _next() -> void:
 		var to := float(hm[0]) * 60.0 + float(hm[1])
 		if not cur.get("clock_forward", false) or _since_dawn(to) > _since_dawn(fines.sim.minute):
 			fines.sim.minute = to                        # ("clock_forward": only ever later, e.g. after a long shift)
+	_score()
 	if cur.has("day") and fines:                        # (the prologue's days, before the story's Day 1: never shown)
 		fines.sim.day = int(cur["day"])
 	if cur.has("add_days") and fines:                   # days that pass off screen (bail, a week in jail)
@@ -3440,6 +3475,7 @@ func evidence_status(tag: String) -> String:
 ## "evidence": the newest recording on his phone with "speaker" in it becomes evidence ("tag", "label"; "label_paid"
 ## when the flag "paid" is set: a bought word); either way the wall gets his memory of it ("memory": a card).
 ## The prosecution's six claims (the court step's own), as red cards for the wall.
+const Music := preload("res://scripts/audio/music.gd")
 const CLAIM_TITLES := [["9:52 PM: the message from my phone", "இரவு 9:52: என் ஃபோன்ல இருந்து மெசேஜ்"],
 	["10:12 PM: the SUV on Lawley Road, a man my size", "இரவு 10:12: லாலி ரோட்டுல எஸ்யூவி, என் உயரத்துல ஒருத்தர்"],
 	["Only I drove it, only I knew where the key hung", "நான் மட்டும்தான் ஓட்டினேன், சாவி எங்க இருக்குன்னு எனக்கு மட்டும்தான் தெரியும்"],

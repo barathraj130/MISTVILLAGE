@@ -29,6 +29,7 @@ func _ready() -> void:
 	if Engine.has_meta("arrived_by_jeep"):
 		Engine.remove_meta("arrived_by_jeep")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	preload("res://scripts/audio/music.gd").play(get_tree(), "menu_theme")   # (the score: docs/MUSIC_PROMPTS.md)
 
 	var bg := TextureRect.new()
 	if ResourceLoader.exists(BACKGROUND):

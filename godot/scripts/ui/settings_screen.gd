@@ -66,6 +66,8 @@ func _ready() -> void:
 	_slider(grid, "Volume", 0, 100, 5, float(Settings.get_value("audio", "master", 1.0)) * 100.0, func(v: float):
 		Settings.set_value("audio", "master", v / 100.0)
 		Settings.apply_audio(), k)
+	_slider(grid, "Music", 0, 100, 5, float(Settings.get_value("audio", "music", 0.8)) * 100.0, func(v: float):
+		Settings.set_value("audio", "music", v / 100.0), k)   # (the score's level: music.gd reads it as it plays)
 
 	_heading(grid, "Controls", k)
 	_slider(grid, "Mouse look", 50, 200, 10, Settings.look() * 100.0, func(v: float):

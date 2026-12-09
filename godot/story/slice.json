@@ -15815,6 +15815,7 @@
   },
   {
    "do": "bail",
+   "music": "verdict_won",
    "end": true
   },
   {
@@ -16061,6 +16062,7 @@
   },
   {
    "do": "choose",
+   "music": "finale_hills",
    "prompt": {
     "en": "Dawn. Three sets of keys by the door.",
     "ta": "விடியற்காலை. வாசல்ல மூணு சாவி."
