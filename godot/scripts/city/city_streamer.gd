@@ -1818,7 +1818,8 @@ void fragment() {
 		if _bark == null:
 			_bark = StandardMaterial3D.new()
 			_bark.albedo_texture = load("res://assets/city_props/leaves/bark.png")
-			_bark.roughness = 0.95
+			_bark.albedo_color = Color(1.75, 1.7, 1.62)   # (the texture averages 45, 36, 28 of 255, ~3 % reflectance:
+			_bark.roughness = 0.95                        #  trunks read pure black; bark is nearer 10 %)
 		return _bark
 	return mat
 

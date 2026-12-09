@@ -740,6 +740,8 @@ func _daylight() -> void:
 	env.ambient_light_color = Color(0.3, 0.32, 0.4)
 	env.ambient_light_sky_contribution = smoothstep(0.0, 0.35, lit)
 	env.ambient_light_energy = lerpf(0.75, 0.45, lit) * lerpf(1.0, 1.5, tw * (1.0 - day))   # (twilight: the sky's glow up)
+	if not bool(Graphics.value("ssil")) and not indoors:   # (Low and Medium: no SSIL bouncing sunlit walls' light into the
+		env.ambient_light_energy *= lerpf(1.0, 1.4, day)   #  shade, so the sky's fill does more of it, or the shade goes black)
 	env.fog_light_color = Color(0.74, 0.76, 0.8) * lerpf(0.05, 1.0, day)
 	# the sky with the sun: blue by day; at sunset the horizon goes orange and the haze warm; then deep blue night
 	# (cloud greys it: the weather's share, city_weather.gd)
