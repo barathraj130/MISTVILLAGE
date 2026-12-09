@@ -1522,6 +1522,11 @@ func visual_for(kind: String, paint := Color(0, 0, 0, 0)) -> Node3D:
 
 
 func _ready() -> void:
+	var body_mat := PhysicsMaterial.new()                   # (the body against a wall or a car: paint on concrete
+	body_mat.friction = 0.15                                #  slides; at full friction a glancing hit stopped it
+	physics_material_override = body_mat                    #  dead. The tyres' grip is the wheels' own, unchanged)
+	continuous_cd = true                                    # (fast at a wall's thin skin: a corner sank in a step and
+	                                                        #  snagged, a 90 km/h glance stopped dead; swept, it slides)
 	_engine.play()
 	_horn.play()
 

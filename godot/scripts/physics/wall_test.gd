@@ -5,6 +5,7 @@ extends Node
 ## WALLTEST lines and saves a picture of each (user://walltest_<kmh>.jpg). --walltest=x,z: start from there.
 
 var city
+var _cands: Array = []                     # every wall found (nearest first): angled runs try them in turn
 const CASES := [[30.0, 0.0], [60.0, 0.0], [90.0, 0.0], [60.0, 30.0], [90.0, 30.0], [90.0, 60.0]]   # km/h, degrees off square
 
 
@@ -48,12 +49,13 @@ func _find_wall(p: Vector3) -> Dictionary:
 				var gs: float = city.streamer.height_at(hit["position"].x + nn.x * 6.0, hit["position"].z + nn.z * 6.0)
 				if is_nan(gs) or absf(gs - g) > 1.0:
 					continue
+				var cand := {"at": hit["position"] - Vector3.UP * 1.0, "normal": nn, "clear": clear, "d": o.distance_to(p) + d}
+				_cands.append(cand)
 				if o.distance_to(p) + d < bd:
 					bd = o.distance_to(p) + d
-					best = {"at": hit["position"] - Vector3.UP * 1.0, "normal": nn, "clear": clear}
-		if not best.is_empty():
-			return best
-	return {}
+					best = cand
+	_cands.sort_custom(func(a, b): return float(a["d"]) < float(b["d"]))
+	return best
 
 
 func _run() -> void:
@@ -65,6 +67,37 @@ func _run() -> void:
 		if a.begins_with("--walltest="):
 			var xz := a.get_slice("=", 1).split(",")
 			start = Vector3(float(xz[0]), 0.0, float(xz[1]))
+	if "--freeroll" in OS.get_cmdline_user_args():       # (no wall: does it keep its speed on its own? along a clear street)
+		var w0 := _find_wall(start)
+		var space0 := get_viewport().get_world_3d().direct_space_state
+		var f0 := Vector3.ZERO
+		var p0 := Vector3.ZERO
+		for cand in _cands:
+			for sgn: float in [1.0, -1.0]:
+				var dirp: Vector3 = (cand["normal"] as Vector3).cross(Vector3.UP).normalized() * sgn
+				var o: Vector3 = cand["at"] + (cand["normal"] as Vector3) * 3.0 + Vector3.UP * 0.6
+				var b0 := space0.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + dirp * 40.0))
+				if b0.is_empty():
+					f0 = dirp
+					p0 = o
+					break
+			if f0 != Vector3.ZERO:
+				break
+		if f0 == Vector3.ZERO:
+			print("FREEROLL no clear 40 m street found")
+			tree.quit()
+			return
+		car.freeze = true
+		car.global_transform = Transform3D(Basis.looking_at(-f0, Vector3.UP), p0)
+		await tree.physics_frame
+		car.freeze = false
+		car.linear_velocity = f0 * 25.0
+		for k in 6:
+			await tree.create_timer(0.1).timeout
+			print("FREEROLL %.1f s: %.1f km/h, along %.1f, brake %.2f, hand %s, gear %d" % [(k + 1) * 0.1, car.linear_velocity.length() * 3.6,
+				car.linear_velocity.dot(f0) * 3.6, float(car.in_brake), str(car.in_handbrake), int(car.gear)])
+		tree.quit()
+		return
 	var wall := _find_wall(start)
 	if wall.is_empty():
 		print("WALLTEST no wall with a clear run-up found near %s" % str(start))
@@ -78,26 +111,38 @@ func _run() -> void:
 	city.add_child(cam)
 	for cs in CASES:
 		var kmh: float = cs[0]
-		var ang: float = deg_to_rad(float(cs[1]))
 		var v := kmh / 3.6
-		var p0 := face + n * minf(float(wall["clear"]) - 3.0, 14.0)   # (inside the clear stretch, its back 1 m clear)
-		var g: float = city.streamer.height_at(p0.x, p0.z)
 		car.freeze = true
-		var fwd := (-n).rotated(Vector3.UP, ang)
 		var space := get_viewport().get_world_3d().direct_space_state
-		var run := 14.0                                    # (clear along this line, a car's width, back from the wall)
-		var sd := fwd.cross(Vector3.UP).normalized()
-		for off: float in [-1.1, 0.0, 1.1]:
-			var f0 := face - fwd * 0.4 + sd * off + Vector3.UP * 0.5
-			var rq := PhysicsRayQueryParameters3D.create(f0, f0 - fwd * 20.0)
-			rq.exclude = [car.get_rid()]                        # (not the car itself, still by the wall from the last run)
-			var b := space.intersect_ray(rq)
-			if not b.is_empty():
-				run = minf(run, f0.distance_to(b["position"]) - 3.0)
-		if run < 4.0:
-			print("WALLTEST %3d km/h at %2d°: no clear run-up on that line (%.1f m)" % [int(kmh), int(cs[1]), run])
+		var fwd := Vector3.ZERO
+		var run := 0.0
+		for cand in ([wall] + _cands).slice(0, 40):           # (the first wall, then the others, either side of square on,
+			for sign: float in [1.0, -1.0]:                   #  till one has a clear run-up on that line)
+				var cf: Vector3 = cand["at"]
+				var cn: Vector3 = cand["normal"]
+				var f := (-cn).rotated(Vector3.UP, sign * deg_to_rad(float(cs[1])))
+				var sd := f.cross(Vector3.UP).normalized()
+				var r := 14.0                                  # (clear along this line, a car's width, back from the wall)
+				for off: float in [-1.1, 0.0, 1.1]:
+					var f0 := cf - f * 0.4 + sd * off + Vector3.UP * 0.5
+					var rq := PhysicsRayQueryParameters3D.create(f0, f0 - f * 20.0)
+					rq.exclude = [car.get_rid()]                # (not the car itself, still by the wall from the last run)
+					var b := space.intersect_ray(rq)
+					if not b.is_empty():
+						r = minf(r, f0.distance_to(b["position"]) - 3.0)
+				if r >= 6.0:
+					face = cf
+					n = cn
+					fwd = f
+					run = r
+					break
+			if run > 0.0:
+				break
+		if run <= 0.0:
+			print("WALLTEST %3d km/h at %2d°: no wall with a clear run-up on that line" % [int(kmh), int(cs[1])])
 			continue
-		p0 = face - fwd * run
+		var p0 := face - fwd * run
+		var g: float = city.streamer.height_at(p0.x, p0.z)
 		car.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(p0.x, g + 0.6, p0.z))   # (+Z, jeep.gd's front, along fwd)
 		await tree.physics_frame
 		car.freeze = false
@@ -112,6 +157,7 @@ func _run() -> void:
 		var t := 0.0
 		var hit_t := -1.0
 		var back_speed := 0.0
+		var slide := -1.0                                  # (its speed a quarter second after the hit: a glance slides on)
 		while t < 3.0:
 			await tree.physics_frame
 			t += get_physics_process_delta_time()
@@ -126,11 +172,13 @@ func _run() -> void:
 				hit_t = t
 			if hit_t >= 0.0:
 				back_speed = maxf(back_speed, -along)
+				if slide < 0.0 and t >= hit_t + 0.25:
+					slide = car.linear_velocity.length() * 3.6
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://walltest_%d_%d.jpg" % [int(kmh), int(cs[1])]), 0.85)
 		var turned := rad_to_deg(absf(angle_difference(yaw0, car.global_rotation.y)))
-		print("WALLTEST %3d km/h at %2d°: %s · the front %.2f m into the wall at most · came back off at %.1f km/h · stopped at %.2f s · speed after %.1f km/h · turned %.0f°" % [
-			int(kmh), int(cs[1]), "THROUGH THE WALL" if through else "held", deepest, back_speed * 3.6, hit_t, car.linear_velocity.length() * 3.6, turned])
+		print("WALLTEST %3d km/h at %2d°: %s · the front %.2f m into the wall at most · came back off at %.1f km/h · stopped at %.2f s · %.0f km/h just after · speed after %.1f km/h · turned %.0f°" % [
+			int(kmh), int(cs[1]), "THROUGH THE WALL" if through else "held", deepest, back_speed * 3.6, hit_t, slide, car.linear_velocity.length() * 3.6, turned])
 		await tree.create_timer(0.5).timeout
 	tree.quit()
 
