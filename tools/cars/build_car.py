@@ -1324,7 +1324,30 @@ def heritage_details(tree, M):
     return out
 
 
-def finish(body, M, extra):
+def _lighten(target):
+    """Fewer faces for traffic: every big part collapsed by the same share till the car is about `target`
+    triangles (the small ones, lamps and badges, kept as they are)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    count = {}
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and not o.name.startswith("Preview"):
+            count[o.name] = sum(len(p.vertices) - 2 for p in o.evaluated_get(dg).data.polygons)
+    small = sum(n for n in count.values() if n < 600)
+    big = sum(n for n in count.values() if n >= 600)
+    if big <= 0 or small + big <= target:
+        return
+    ratio = max(0.05, (target - small) / big)
+    for o in bpy.data.objects:
+        if o.name in count and count[o.name] >= 600:
+            d = o.modifiers.new("Lighten", 'DECIMATE')
+            d.decimate_type = 'COLLAPSE'
+            d.ratio = ratio
+            d.use_collapse_triangulate = True
+            K.apply_mods(o)
+    print("CAR lightened: %d small + %d big triangles, the big ones by %.2f" % (small, big, ratio), flush=True)
+
+
+def finish(body, M, extra, skin=True):
     """The body: its glass and trim split off by material, the paint a 10 mm skin. Every part stays a top-level
     object (the game knows lamps and glass by their top-level names: Headlight_*, DRL_*, Taillight_*, Glass_*)."""
     root = None
@@ -1340,6 +1363,8 @@ def finish(body, M, extra):
         used = {o.data.materials[p.material_index].name for p in o.data.polygons if o.data.materials[p.material_index]}
         main = next(iter(used)) if used else "Body"
         o.name = "Body" if main == "Paint" else ("Glass_" + main if main.startswith("Glass") else "Trim_" + main)
+        if not skin:
+            continue
         th = 0.004 if main.startswith("Glass") else (0.01 if main == "Paint" else 0.006)
         so = o.modifiers.new("Skin", 'SOLIDIFY')
         so.thickness = th
@@ -1388,10 +1413,16 @@ def main():
     if SPEC.get("heritage"):
         extra += heritage_details(tree, M)
     extra += wheels(M)
-    inside = interior(M)
-    _under_roof(inside)
-    extra += inside
-    finish(body, M, extra)
+    traffic = "--traffic" in args                                 # (the city's traffic: no cabin behind its dark glass,
+    if not traffic:                                               #  no skin, fewer faces: tools/cars/README, fleet.gd)
+        inside = interior(M)
+        _under_roof(inside)
+        extra += inside
+    finish(body, M, extra, skin=not traffic)
+    if traffic:                                                   # (no registration: a hundred of one number in town)
+        for o in [o for o in bpy.data.objects if o.name.endswith("_Text") and "late" in o.name]:
+            bpy.data.objects.remove(o, do_unlink=True)
+        _lighten(int(args[args.index("--tris") + 1]) if "--tris" in args else 14000)
     tris = 0
     dg = bpy.context.evaluated_depsgraph_get()
     for o in bpy.data.objects:

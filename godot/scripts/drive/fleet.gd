@@ -13,6 +13,20 @@ const CAR_PAINT := [[Color(0.86, 0.86, 0.84), 30], [Color(0.62, 0.63, 0.65), 18]
 const BUS_PAINT := [Color(0.06, 0.2, 0.5), Color(0.55, 0.08, 0.06), Color(0.1, 0.35, 0.2), Color(0.85, 0.85, 0.82)]
 const LORRY_PAINT := [Color(0.85, 0.42, 0.05), Color(0.9, 0.7, 0.05), Color(0.1, 0.3, 0.6), Color(0.6, 0.1, 0.08), Color(0.2, 0.45, 0.2)]
 
+## game kind → the models it may be drawn as, with weights: our own five sedans (tools/cars/build_car.py --traffic,
+## the user's design sheet 2026-12-07) among the plain fleet: the everyday Sereno and Meridian often, the old
+## Heritage now and then, the Solenne (an executive car) and the Vanta GT (a sports saloon) rarely.
+const VARIANTS := {
+	"sedan": [["sedan", 6], ["kovira_sereno", 4], ["zyren_meridian", 3], ["kovira_heritage", 1], ["zyren_solenne", 1]],
+	"car": [["hatchback", 5], ["kovira_sereno", 2], ["zyren_meridian", 1], ["zyren_vanta", 1]],
+}
+## our own cars' paints: their palettes, not the fleet's (an old Heritage is white or pale blue; a Vanta red or black)
+const OWN_PAINT := {
+	"kovira_heritage": [Color(0.84, 0.84, 0.8), Color(0.55, 0.66, 0.74), Color(0.2, 0.22, 0.25)],
+	"zyren_vanta": [Color(0.72, 0.14, 0.05), Color(0.06, 0.06, 0.07), Color(0.86, 0.86, 0.84)],
+	"zyren_solenne": [Color(0.86, 0.86, 0.84), Color(0.06, 0.06, 0.07), Color(0.3, 0.31, 0.33)],
+}
+
 static var _scenes := {}
 static var _mats := {}
 static var _parts := {}
@@ -21,6 +35,32 @@ static var _merged := {}
 
 static func has(kind: String) -> bool:
 	return MODEL.has(kind) and ResourceLoader.exists(DIR % MODEL[kind])
+
+
+## Which model a vehicle of this kind is drawn as ("" the kind's own): by VARIANTS' weights, among those built.
+static func pick(kind: String, rng: RandomNumberGenerator) -> String:
+	if not VARIANTS.has(kind) or "--plainfleet" in OS.get_cmdline_user_args():   # (testing: the old fleet only)
+		return ""
+	var opts: Array = VARIANTS[kind].filter(func(v): return ResourceLoader.exists(DIR % v[0]))
+	var total := 0
+	for v in opts:
+		total += int(v[1])
+	if total <= 0:
+		return ""
+	var r := rng.randi_range(1, total)
+	for v in opts:
+		r -= int(v[1])
+		if r <= 0:
+			return "" if v[0] == MODEL[kind] else String(v[0])
+	return ""
+
+
+## A paint for that model: our own cars' palettes where they have one, else the kind's.
+static func paint_of(kind: String, model_name: String, rng: RandomNumberGenerator) -> Color:
+	if OWN_PAINT.has(model_name):
+		var ps: Array = OWN_PAINT[model_name]
+		return ps[rng.randi() % ps.size()]
+	return paint_for(kind, rng)
 
 
 static func paint_for(kind: String, rng: RandomNumberGenerator) -> Color:
@@ -45,10 +85,17 @@ static func paint_for(kind: String, rng: RandomNumberGenerator) -> Color:
 
 
 ## A recoloured model (wheels in place), +Z forward, standing on y = 0.
-static func model(kind: String, paint: Color) -> Node3D:
-	var path: String = DIR % MODEL[kind]
+static func model(kind: String, paint: Color, model_name := "") -> Node3D:
+	if model_name != "":
+		return model_named(model_name, paint)
 	if kind == "auto" and ResourceLoader.exists(DIR % "auto2"):
-		path = DIR % "auto2"                    # the Sketchfab three-wheeler (tools/sketchfab_vehicles.py), its own paint
+		return model_named("auto2", paint)     # the Sketchfab three-wheeler (tools/sketchfab_vehicles.py), its own paint
+	return model_named(MODEL[kind], paint)
+
+
+## fleet_<name>.glb recoloured.
+static func model_named(model_name: String, paint: Color) -> Node3D:
+	var path: String = DIR % model_name
 	if not _scenes.has(path):
 		_scenes[path] = load(path)
 	var root := Node3D.new()
@@ -124,10 +171,10 @@ static func parts(kind: String, paint: Color) -> Array:
 ## parts drawn as ~8. What a vehicle's lamps are stay their own meshes, under nodes named as they were, so
 ## city_traffic.gd still finds and lights them (indicators, brake lamps). The merged meshes are built once per model
 ## and paint and shared; dents.gd copies a mesh before it dents it, so sharing is safe.
-static func merged(kind: String, paint: Color) -> Node3D:
-	var key := kind + paint.to_html()
+static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
+	var key := kind + model_name + paint.to_html()
 	if not _merged.has(key):
-		var src := model(kind, paint)
+		var src := model(kind, paint, model_name)
 		var by_mat := {}                         # material → SurfaceTool
 		var kept: Array = []                     # [mesh with materials baked, xf, name, parent name]
 		for mi in src.find_children("*", "MeshInstance3D", true, false):

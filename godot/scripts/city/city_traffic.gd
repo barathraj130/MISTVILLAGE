@@ -14,6 +14,8 @@ const CRUISE := {"trunk": 15.0, "primary": 13.0, "secondary": 11.5, "tertiary": 
 const BIG := {"trunk": 3.0, "primary": 2.5, "secondary": 2.0, "tertiary": 1.5}
 const DIMS := {"hatchback": Vector3(1.7, 1.5, 3.9), "sedan": Vector3(1.75, 1.45, 4.4), "taxi": Vector3(1.75, 1.45, 4.4),
 	"auto": Vector3(1.4, 1.75, 2.7), "bus": Vector3(2.55, 3.2, 11.0), "lorry": Vector3(2.5, 3.3, 8.2)}
+## our own sedans that are longer than the fleet's (tools/cars/build_car.py SPECS): their own boxes
+const MODEL_DIMS := {"zyren_meridian": Vector3(1.8, 1.47, 4.6), "zyren_solenne": Vector3(1.85, 1.45, 4.9)}
 const MASS := {"hatchback": 1050.0, "sedan": 1250.0, "taxi": 1250.0, "auto": 400.0, "bus": 11000.0, "lorry": 9000.0}
 const LIFT := 0.09                         # road surface above its centreline points (= streamer RANK + 0.06)
 const Dents := preload("res://scripts/drive/dents.gd")
@@ -636,13 +638,14 @@ func _spawn(me: Vector3) -> void:
 	var kind := "hatchback" if roll < 0.32 else ("sedan" if roll < 0.55 else ("auto" if roll < 0.75 else ("taxi" if roll < 0.85 else "car")))
 	if big and roll > 0.85:
 		kind = "bus" if _rng.randf() < 0.5 else "lorry"
+	var mname := Fleet.pick(kind, _rng)                      # (drawn as: the plain fleet's, or one of our own sedans)
 	if kind == "car":
-		kind = "hatchback"
+		kind = "sedan" if mname != "" else "hatchback"
 	if not Fleet.has(kind):
 		return
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
-	var dims: Vector3 = DIMS[kind]
+	var dims: Vector3 = MODEL_DIMS.get(mname, DIMS[kind])
 	var cs := CollisionShape3D.new()
 	var bx := BoxShape3D.new()
 	bx.size = dims
@@ -650,13 +653,14 @@ func _spawn(me: Vector3) -> void:
 	cs.position = Vector3(0, dims.y * 0.5 + 0.25, 0)
 	body.add_child(cs)
 	var lamps := {}
-	var paint := Fleet.paint_for(kind, _rng)
-	body.add_child(Fleet.merged(kind, paint))                 # (parts merged by material: fewer draws)
+	var paint := Fleet.paint_of(kind, mname, _rng)
+	body.add_child(Fleet.merged(kind, paint, mname))          # (parts merged by material: fewer draws)
 	if _ab_on:                                                # (testing: the unmerged model too, shown in turns)
-		var un := Fleet.model(kind, paint)
+		var un := Fleet.model(kind, paint, mname)
 		un.name = "Unmerged"
 		un.visible = false
 		body.add_child(un)
+	body.set_meta("model", mname if mname != "" else kind)  # (what it's drawn as: --traffictest counts them)
 	_find_lamps(body, lamps)
 	add_child(body)
 	var driver := "commercial" if kind in ["bus", "lorry", "taxi"] or (kind == "auto" and _rng.randf() < 0.6) else _pick_driver()

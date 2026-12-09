@@ -1210,6 +1210,12 @@ func _traffic_test() -> void:
 		if not str(k).begins_with("ov"):
 			share[k] = snappedf(float(seen_drivers[k]) / maxf(tot, 1), 0.01)
 	print("TRAFFICTEST lamps: %s" % str(lamp_counts))
+	var drawn := {}                                          # (what the traffic is drawn as: fleet.gd's VARIANTS)
+	for v in traffic.vehicles:
+		var b = v.get("body")
+		var mn := str((b as Node).get_meta("model", "?")) if b is Node and is_instance_valid(b) else "?"
+		drawn[mn] = int(drawn.get(mn, 0)) + 1
+	print("TRAFFICTEST drawn as: %s" % str(drawn))
 	print("TRAFFICTEST a minute: %d vehicles now, drivers %s, nearest following %.2f s, through a red %d, in each other %d (physics steps), crashes %d" % [
 		traffic.vehicles.size(), str(share), worst_head, red_runs, inside, traffic.crashes.size()])
 	var shot := 0
