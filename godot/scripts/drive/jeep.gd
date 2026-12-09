@@ -1080,9 +1080,10 @@ func _story_rider(sp: Dictionary) -> Node3D:
 
 
 ## Once the Ride pose is on: his hips exactly on the seat (measured from his own skeleton), then the helmet on.
-func _settle_rider(rider: Node3D, hip: Vector3, helmet: String) -> void:
-	if not is_instance_valid(rider):
-		return
+func _settle_rider(rider_v, hip: Vector3, helmet: String) -> void:
+	if not is_instance_valid(rider_v):                 # (untyped: a rider freed in the 0.15 s wait would fail the call
+		return                                         #  itself, "Cannot convert argument 1", before this check)
+	var rider := rider_v as Node3D
 	var sks := rider.find_children("*", "Skeleton3D", true, false)
 	if sks.is_empty():
 		return

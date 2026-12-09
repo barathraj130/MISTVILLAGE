@@ -5,6 +5,24 @@ extends RefCounted
 ## weather's wet: earth and open ground turn to mud, a road to a wet road) and how that changes his pace.
 ## (Wet roads take grip from tyres in jeep.gd's own weather term, as before: this table is the dry ground.)
 
+## The node (a CollisionShape3D) a ray hit, or null: guarded for a body whose shapes were just removed (a tile
+## unloading: its shapes gone from the node while the physics server still had them, "p_shape_index out of bounds").
+static func shape_node(hit: Dictionary) -> Node:
+	if hit.is_empty() or not hit.get("collider") is CollisionObject3D:
+		return null
+	var co := hit["collider"] as CollisionObject3D
+	if not is_instance_valid(co) or co.is_queued_for_deletion() or co.get_shape_owners().is_empty():
+		return null
+	var idx := int(hit.get("shape", -1))
+	var n := 0
+	for oid in co.get_shape_owners():
+		n += co.shape_owner_get_shape_count(oid)
+	if idx < 0 or idx >= n:
+		return null
+	var oid := co.shape_find_owner(idx)
+	return co.shape_owner_get_owner(oid) as Node if oid >= 0 else null
+
+
 ## Tyres: grip (× the tyre's own), drag (N per tonne at speed: sinking, rolling through it).
 const TYRE := {
 	"asphalt": [1.0, 0.0],

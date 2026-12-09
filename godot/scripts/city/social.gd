@@ -20,6 +20,7 @@ extends Node
 ##               that day. Never a game over.
 ##   --socialtest   testing: in an office, walks behind a worker's desk and stays, then searches; pictures and the
 ##                  people's states (user://social_*.jpg)
+const Surfaces := preload("res://scripts/surfaces.gd")
 
 const HeadLook := preload("res://scripts/story/head_look.gd")
 const Crowd := preload("res://scripts/city/crowd.gd")
@@ -297,8 +298,7 @@ func _clear(a: Vector3, b: Vector3, w: Node3D) -> bool:
 		var co = hit["collider"]
 		var see := false
 		if co is CollisionObject3D:
-			var oid := (co as CollisionObject3D).shape_find_owner(int(hit["shape"]))
-			var sn = (co as CollisionObject3D).shape_owner_get_owner(oid) if oid >= 0 else null
+			var sn = Surfaces.shape_node(hit)
 			see = sn is Node and (sn as Node).has_meta("see_through")
 			if sn is Node and (sn as Node).has_meta("person"):   # (another person in the way: they see past)
 				see = true

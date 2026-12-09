@@ -20,6 +20,7 @@ extends Node3D
 ##            way, the packet opened, the cap off, the portion going down); E stops (an unfinished packet or bottle
 ##            goes back in the bag), then he stands up. What he ate feeds him (life.gd energy), by how much he ate.
 ## Saved: the bag and the wallet (as before), each shop's stock today (save_data["shops"]).
+const Surfaces := preload("res://scripts/surfaces.gd")
 
 const Goods := preload("res://scripts/city/goods.gd")
 const Kit := preload("res://scripts/story/food_kit.gd")
@@ -145,8 +146,7 @@ func _ground(x: float, y: float, z: float) -> Array:
 	var o = hit["collider"]
 	var surf := "ground"
 	if o is CollisionObject3D:
-		var owner_id: int = (o as CollisionObject3D).shape_find_owner(int(hit["shape"]))
-		var cs = (o as CollisionObject3D).shape_owner_get_owner(owner_id)
+		var cs = Surfaces.shape_node(hit)
 		if cs is Node and (cs as Node).has_meta("surface"):
 			surf = str((cs as Node).get_meta("surface"))
 	if o is VehicleBody3D or o is RigidBody3D:

@@ -7,6 +7,7 @@ extends Node3D
 ##     are collected from the wallet
 ##   * drive through without stopping: fined on the spot (fines.gd SKIP_CHECK)
 ## The set is taken down once you are well past it, or after five minutes.
+const Surfaces := preload("res://scripts/surfaces.gd")
 const Prof := preload("res://scripts/drive/prof.gd")
 
 const Fines := preload("res://scripts/city/fines.gd")
@@ -214,11 +215,7 @@ func _road_edge(space: PhysicsDirectSpaceState3D):
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
 			return null
-		var sn = null
-		if hit["collider"] is CollisionObject3D:
-			var co := hit["collider"] as CollisionObject3D
-			var oid := co.shape_find_owner(int(hit["shape"]))
-			sn = co.shape_owner_get_owner(oid) if oid >= 0 else null
+		var sn = Surfaces.shape_node(hit)
 		var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
 		if not surf in ["asphalt", "earth", "gravel"]:       # (not "concrete": the footpaths are that too)
 			return last
@@ -286,11 +283,7 @@ func shots() -> void:
 			var x := side * k * 0.25
 			var w: Vector3 = xf * Vector3(x, 0, 0)
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(w + Vector3.UP * 4, w - Vector3.UP * 4))
-			var sn = null
-			if not hit.is_empty() and hit["collider"] is CollisionObject3D:
-				var co := hit["collider"] as CollisionObject3D
-				var oid := co.shape_find_owner(int(hit["shape"]))
-				sn = co.shape_owner_get_owner(oid) if oid >= 0 else null
+			var sn = Surfaces.shape_node(hit)
 			var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
 			if surf != "asphalt":
 				edges.append(x)
