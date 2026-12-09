@@ -150,7 +150,8 @@ func tick(dt: float) -> void:
 			if _next_kind == "":
 				_next_kind = st["attacks"][_rng.randi() % st["attacks"].size()]
 			var kind := _next_kind
-			var rng_m: float = float(Moves.MOVES[kind]["reach"]) + 0.3   # (in to where this one lands)
+			var rng_m: float = float(Moves.MOVES[kind]["reach"]) + 0.15  # (in to where this one lands: at + 0.3 the
+			                                                              #  fist stopped 0.4-0.6 m short, 34 of 46 missed)
 			if d > rng_m + 0.08:                         # (in to his distance)
 				f.desired = dir * float(st["speed"])
 			elif d < rng_m - 0.25:
