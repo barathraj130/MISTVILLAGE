@@ -3161,6 +3161,17 @@ func _visit_do(v: Dictionary) -> void:
 				i += 1
 			if wall.pool.size() >= 3:
 				wall.state["threads"] = [[str(wall.pool[0]["id"]), str(wall.pool[1]["id"])], [str(wall.pool[1]["id"]), str(wall.pool[2]["id"])]]
+			if "--walllook" in OS.get_cmdline_user_args() and not wall.pool.is_empty():   # (testing: one under the
+				wall.set("_hover", str(wall.pool[0]["id"]))                                    #  mouse, one held up)
+				for j in 9:                                    # (and a pocketful, to see the tray)
+					wall.add({"id": "look%d" % j, "kind": ["note", "card", "recording", "paper"][j % 4],
+						"title": {"en": "Sample %d" % (j + 1), "ta": "மாதிரி %d" % (j + 1)}, "body": {"en": "What he wrote down.", "ta": "அவர் எழுதினது."}})
+				var held := str(wall.pool[0]["id"])
+				for it in wall.pool:
+					if it.has("tex"):
+						held = str(it["id"])
+				get_tree().create_timer(1.0).timeout.connect(func(): wall.set("_hover", ""); wall.set("_inspect", held))
+				get_tree().create_timer(1.3).timeout.connect(_shot)
 			get_tree().create_timer(0.8).timeout.connect(_shot)
 			get_tree().create_timer(1.6).timeout.connect(func():
 				wall.visible = false

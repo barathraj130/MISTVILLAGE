@@ -3,7 +3,9 @@ extends Control
 ## Along the bottom, what he has to pin: papers from his pocket (the warrant, the FIR), photos and recordings off his
 ## phone, and cards he wrote from memory (what the inspector put on the table). Drag one up onto the board to pin it;
 ## drag a pin to move it; drag with the right button from one pin to another to tie a red thread between them (again
-## to untie it). Across the top, four questions he wants answered: who, how, when, why. Esc or E: step back.
+## to untie it), or drag from a card's pushpin; click a thread to cut it; double-click a card to hold it up and read it
+## (a photo big). Across the top, four questions he wants answered: who, how, when, why. Esc or E: step back.
+## A claim tied to what breaks it is stamped BROKEN, with a thump. Sized to the window (hud_style.gd's scale).
 ## What's on the wall stays (state), and the story can ask how much is pinned and tied.
 
 signal closed
@@ -12,7 +14,9 @@ const CORK := Color(0.71, 0.55, 0.36)
 const CORK2 := Color(0.64, 0.48, 0.3)
 const INK := Color(0.1, 0.1, 0.14)
 const THREAD := Color(0.8, 0.08, 0.08)
-const CARD := Vector2(170, 120)
+const CARD0 := Vector2(200, 140)           # a card at 1080 lines (scaled: _cs())
+const Style := preload("res://scripts/ui/hud_style.gd")
+const RoomSound := preload("res://scripts/city/room_sound.gd")
 
 var lang := "en"
 var pool: Array = []                       # [{"id", "title": {en, ta}, "kind": paper | note | card | photo | recording,
@@ -25,11 +29,24 @@ var _drag_off := Vector2.ZERO
 var _tie := ""
 var _mouse := Vector2.ZERO
 var _t := 0.0
+var _hover := ""                           # the card under the mouse
+var _hover_thread := -1                    # the thread under the mouse (a click cuts it)
+var _inspect := ""                         # a card held up to read (double-click)
+var _press_at := Vector2.ZERO
+var _broke_t := {}                         # claim id → when it was broken (the stamp comes down)
+var _was_broken := {}
+var _thump: AudioStreamPlayer
 
 
 func open(language: String) -> void:
 	lang = language
-	font = ThemeDB.fallback_font
+	font = Style.font()
+	_was_broken = broken()
+	_inspect = ""
+	if _thump == null:
+		_thump = AudioStreamPlayer.new()
+		_thump.volume_db = -6.0
+		add_child(_thump)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -94,15 +111,35 @@ func tied() -> int:
 
 
 # ---- layout ----
+func _k() -> float:
+	return Style.s(self)
+
+
+func _cs() -> Vector2:
+	return CARD0 * _k()
+
+
+func _tray_h() -> float:
+	return 210.0 * _k()
+
+
 func _board() -> Rect2:
 	var vs := get_viewport_rect().size
-	return Rect2(40.0, 40.0, vs.x - 80.0, vs.y - 250.0)
+	var k := _k()
+	return Rect2(40.0 * k, 92.0 * k, vs.x - 80.0 * k, vs.y - 92.0 * k - _tray_h() - 28.0 * k)
 
 
 func _pin_rect(id: String) -> Rect2:
 	var b := _board()
 	var f: Vector2 = state["pins"][id]
-	return Rect2(b.position + f * b.size - CARD * 0.5, CARD)
+	var cs := _cs()
+	return Rect2(b.position + f * b.size - cs * 0.5, cs)
+
+
+## Where a card's pushpin is (a thread is tied there; drag from it to tie one).
+func _pin_head(id: String) -> Vector2:
+	var r := _pin_rect(id)
+	return r.position + Vector2(r.size.x * 0.5, 8.0 * _k())
 
 
 func _loose() -> Array:
@@ -113,11 +150,20 @@ func _loose() -> Array:
 	return out
 
 
+## The tray: side by side, or fanned over each other when he carries a lot.
 func _slot(i: int, n: int) -> Rect2:
 	var vs := get_viewport_rect().size
-	var w := CARD.x * 0.85
-	var x0 := vs.x * 0.5 - n * (w + 16.0) * 0.5
-	return Rect2(x0 + i * (w + 16.0), vs.y - 185.0, w, CARD.y * 0.85)
+	var k := _k()
+	var w := _cs().x * 0.85
+	var h := _cs().y * 0.85
+	var room := vs.x - 120.0 * k
+	var step := minf(w + 16.0 * k, (room - w) / maxf(n - 1, 1))
+	var total := step * (n - 1) + w
+	var x0 := (vs.x - total) * 0.5
+	var r := Rect2(x0 + i * step, vs.y - _tray_h() + 34.0 * k, w, h)
+	if _hover != "" and i < _loose().size() and str(_loose()[i]["id"]) == _hover:
+		r.position.y -= 18.0 * k
+	return r
 
 
 func _item(id: String) -> Dictionary:
@@ -127,33 +173,104 @@ func _item(id: String) -> Dictionary:
 	return {}
 
 
+## A card's lean as pinned (its own, from its id): a few degrees either way; straight under the mouse.
+func _lean(id: String) -> float:
+	if id == _hover or id == _drag:
+		return 0.0
+	return deg_to_rad(float(absi(id.hash()) % 9) - 4.0)
+
+
+func _thread_pts(th: Array) -> PackedVector2Array:
+	var a: Vector2 = _pin_head(str(th[0]))
+	var c: Vector2 = _pin_head(str(th[1]))
+	var mid: Vector2 = (a + c) * 0.5 + Vector2(0, a.distance_to(c) * 0.08)
+	var pts := PackedVector2Array()
+	for j in 17:
+		var u := j / 16.0
+		pts.append(a.lerp(mid, u).lerp(mid.lerp(c, u), u))
+	return pts
+
+
 # ---- input ----
+func _card_at(p: Vector2) -> String:
+	var loose := _loose()
+	for i in range(loose.size() - 1, -1, -1):           # (the top of the fan first)
+		if _slot(i, loose.size()).has_point(p):
+			return str(loose[i]["id"])
+	var ids: Array = state["pins"].keys()
+	for j in range(ids.size() - 1, -1, -1):
+		if _pin_rect(ids[j]).has_point(p):
+			return str(ids[j])
+	return ""
+
+
 func _gui_input(e: InputEvent) -> void:
+	var k := _k()
+	if _inspect != "":                                   # (held up: any click or key puts it back)
+		if e is InputEventMouseButton and e.pressed:
+			_inspect = ""
+		accept_event()
+		return
 	if e is InputEventMouseMotion:
 		_mouse = e.position
+		if _drag == "":
+			_hover = _card_at(_mouse)
+			_hover_thread = -1
+			if _hover == "":
+				for i in state["threads"].size():
+					var th: Array = state["threads"][i]
+					if not (state["pins"].has(th[0]) and state["pins"].has(th[1])):
+						continue
+					var pts := _thread_pts(th)
+					for j in pts.size() - 1:
+						if Geometry2D.get_closest_point_to_segment(_mouse, pts[j], pts[j + 1]).distance_to(_mouse) < 7.0 * k:
+							_hover_thread = i
+		mouse_default_cursor_shape = Control.CURSOR_DRAG if _drag != "" else (Control.CURSOR_POINTING_HAND if _hover != "" or _hover_thread >= 0 else Control.CURSOR_ARROW)
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.double_click and _card_at(e.position) != "":
+			_inspect = _card_at(e.position)
+			_drag = ""
+			accept_event()
+			return
+		if _hover_thread >= 0 and _hover_thread < state["threads"].size():   # (a click on a thread: cut)
+			state["threads"].remove_at(_hover_thread)
+			_hover_thread = -1
+			accept_event()
+			return
+		for id in state["pins"].keys():                  # (from the pushpin: a thread)
+			if _pin_head(id).distance_to(e.position) < 11.0 * k:
+				_tie = id
+				accept_event()
+				return
 		var loose := _loose()
-		for i in loose.size():
+		for i in range(loose.size() - 1, -1, -1):
 			if _slot(i, loose.size()).has_point(e.position):
 				_drag = str(loose[i]["id"])
 				_drag_off = Vector2.ZERO
 				accept_event()
 				return
-		for id in state["pins"].keys():
-			if _pin_rect(id).has_point(e.position):
-				_drag = id
-				_drag_off = _pin_rect(id).get_center() - e.position
+		var ids: Array = state["pins"].keys()
+		for j in range(ids.size() - 1, -1, -1):
+			if _pin_rect(ids[j]).has_point(e.position):
+				_drag = str(ids[j])
+				_drag_off = _pin_rect(ids[j]).get_center() - e.position
 				accept_event()
 				return
-	elif e is InputEventMouseButton and not e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _drag != "":
-		var b := _board()
-		var c: Vector2 = e.position + _drag_off
-		if b.has_point(c):
-			state["pins"][_drag] = ((c - b.position) / b.size).clamp(Vector2(0.06, 0.18), Vector2(0.94, 0.92))
-		else:
-			state["pins"].erase(_drag)                # (taken down again)
-			_untie_all(_drag)
-		_drag = ""
+	elif e is InputEventMouseButton and not e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		if _tie != "":                                   # (a thread from a pushpin, let go on a card)
+			var at := _pin_at(e.position)
+			if at != "" and at != _tie:
+				_toggle_thread(_tie, at)
+			_tie = ""
+		elif _drag != "":
+			var b := _board()
+			var c: Vector2 = e.position + _drag_off
+			if b.has_point(c):
+				state["pins"][_drag] = ((c - b.position) / b.size).clamp(Vector2(0.06, 0.2), Vector2(0.94, 0.9))
+			else:
+				state["pins"].erase(_drag)                # (taken down again)
+				_untie_all(_drag)
+			_drag = ""
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
 		var at := _pin_at(e.position)
 		if e.pressed:
@@ -166,9 +283,10 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func _pin_at(p: Vector2) -> String:
-	for id in state["pins"].keys():
-		if _pin_rect(id).has_point(p):
-			return id
+	var ids: Array = state["pins"].keys()
+	for j in range(ids.size() - 1, -1, -1):
+		if _pin_rect(ids[j]).has_point(p):
+			return str(ids[j])
 	return ""
 
 
@@ -190,6 +308,10 @@ func _untie_all(id: String) -> void:
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if visible and e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_ESCAPE, KEY_E]:
+		if _inspect != "":
+			_inspect = ""
+			get_viewport().set_input_as_handled()
+			return
 		visible = false
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		get_viewport().set_input_as_handled()
@@ -199,100 +321,218 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if visible:
 		_t += dt
+		var now := broken()                              # (a claim just broken: its stamp comes down, a thump)
+		for id in now:
+			if not _was_broken.has(id):
+				_broke_t[id] = _t
+				if _thump:
+					_thump.stream = RoomSound.sound("thud")
+					_thump.play()
+		_was_broken = now
 		queue_redraw()
 
 
 # ---- drawing ----
-func _text(pos: Vector2, s: String, size: int, col: Color, w := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(font, pos, s, align, w, size, col)
+func _text(pos: Vector2, s: String, size: float, col: Color, w := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT, weight := 400) -> void:
+	var f := Style.font(weight)
+	if align != HORIZONTAL_ALIGNMENT_LEFT and w > 0.0:  # (placed by hand: draw_string's own centring is in a width)
+		var tw := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size)).x
+		pos.x += (w - tw) * (0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+		w = -1.0
+	draw_string(f, pos, s, HORIZONTAL_ALIGNMENT_LEFT, w, int(size), col)
 
 
 func _draw() -> void:
 	var vs := get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.12, 0.1, 0.09))
+	var k := _k()
+	var cs := _cs()
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.1, 0.085, 0.075))
 	var b := _board()
-	draw_rect(b.grow(14.0), Color(0.35, 0.23, 0.13))          # the frame
+	draw_rect(b.grow(16.0 * k), Color(0.33, 0.21, 0.12))         # the frame
+	draw_rect(b.grow(6.0 * k), Color(0.25, 0.15, 0.08))
 	draw_rect(b, CORK)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for i in 900:                                             # the cork's grain
-		draw_circle(b.position + Vector2(rng.randf() * b.size.x, rng.randf() * b.size.y), rng.randf_range(1.0, 2.5), CORK2)
+	for i in 1400:                                            # the cork's grain
+		draw_circle(b.position + Vector2(rng.randf() * b.size.x, rng.randf() * b.size.y), rng.randf_range(1.0, 2.6) * k, CORK2)
+	# his four questions, in marker on index cards
 	var qs := [L("WHO?", "யார்?"), L("HOW?", "எப்படி?"), L("WHEN?", "எப்போ?"), L("WHY?", "ஏன்?")]
-	for i in 4:                                               # his four questions, in marker on index cards
-		var r := Rect2(b.position.x + b.size.x * (0.07 + i * 0.235), b.position.y + 14.0, b.size.x * 0.16, 54.0)
-		draw_rect(r, Color(0.97, 0.97, 0.94))
-		_text(r.position + Vector2(0, 38), qs[i], 26, Color(0.15, 0.2, 0.5), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-		draw_circle(r.position + Vector2(r.size.x * 0.5, 4), 5.0, Color(0.85, 0.15, 0.15))
-	for th in state["threads"]:                               # red string, sagging a little
+	for i in 4:
+		var r := Rect2(b.position.x + b.size.x * (0.07 + i * 0.235), b.position.y + 14.0 * k, b.size.x * 0.16, 56.0 * k)
+		draw_set_transform(r.get_center(), deg_to_rad([-2.0, 1.5, -1.0, 2.0][i]), Vector2.ONE)
+		var rr := Rect2(-r.size * 0.5, r.size)
+		draw_rect(Rect2(rr.position + Vector2(3, 5) * k, rr.size), Color(0, 0, 0, 0.25))
+		draw_rect(rr, Color(0.97, 0.97, 0.94))
+		draw_line(rr.position + Vector2(0, 14.0 * k), rr.position + Vector2(rr.size.x, 14.0 * k), Color(0.85, 0.3, 0.3, 0.5), maxf(1.0, k))
+		_text(rr.position + Vector2(0, 44.0 * k), qs[i], 28.0 * k, Color(0.15, 0.2, 0.55), rr.size.x, HORIZONTAL_ALIGNMENT_CENTER, 700)
+		draw_set_transform(Vector2.ZERO)
+		draw_circle(r.position + Vector2(r.size.x * 0.5, 4.0 * k), 6.0 * k, Color(0.85, 0.15, 0.15))
+	# the header: what's up, how much is tied, the claims broken; Step back
+	draw_rect(Rect2(0, 0, vs.x, 64.0 * k), Color(0.06, 0.05, 0.045))
+	_text(Vector2(32.0 * k, 41.0 * k), L("The wall", "சுவர்"), 22.0 * k, Color(0.95, 0.88, 0.7), -1, HORIZONTAL_ALIGNMENT_LEFT, 700)
+	var claims := 0
+	for p in pool:
+		if str(p.get("kind", "")) == "claim":
+			claims += 1
+	var bits := [L("%d pinned", "%d குத்தியது") % pinned(), L("%d threads", "%d நூல்") % tied()]
+	if claims > 0:
+		bits.append(L("claims broken %d of %d", "உடைஞ்ச குற்றச்சாட்டு %d / %d") % [broken().size(), claims])
+	_text(Vector2(32.0 * k + Style.width_of(L("The wall", "சுவர்"), 22.0 * k, 700) + 28.0 * k, 40.0 * k), "   ·   ".join(bits), 16.0 * k, Style.DIM)
+	var back := L("E  Step back", "E  பின்னால")
+	_text(Vector2(vs.x - 32.0 * k - Style.width_of(back, 16.0 * k, 600), 40.0 * k), back, 16.0 * k, Style.AMBER, -1, HORIZONTAL_ALIGNMENT_LEFT, 600)
+	# threads: red string, sagging a little; the one under the mouse brighter (a click cuts it)
+	for i in state["threads"].size():
+		var th: Array = state["threads"][i]
 		if state["pins"].has(th[0]) and state["pins"].has(th[1]):
-			var a: Vector2 = _pin_rect(th[0]).position + Vector2(CARD.x * 0.5, 6)
-			var c: Vector2 = _pin_rect(th[1]).position + Vector2(CARD.x * 0.5, 6)
-			var mid: Vector2 = (a + c) * 0.5 + Vector2(0, a.distance_to(c) * 0.08)
-			var pts := PackedVector2Array()
-			for k in 17:
-				var u := k / 16.0
-				pts.append(a.lerp(mid, u).lerp(mid.lerp(c, u), u))
-			draw_polyline(pts, THREAD, 2.5, true)
+			var pts := _thread_pts(th)
+			var shadow := PackedVector2Array()
+			for q in pts:
+				shadow.append(q + Vector2(2, 4) * k)
+			draw_polyline(shadow, Color(0, 0, 0, 0.25), 3.0 * k, true)
+			draw_polyline(pts, Color(1, 0.35, 0.3) if i == _hover_thread else THREAD, (4.0 if i == _hover_thread else 2.8) * k, true)
+	if _hover_thread >= 0:
+		_text(_mouse + Vector2(14, -10) * k, L("click: cut the thread", "கிளிக்: நூல வெட்டு"), 14.0 * k, Color(1, 0.9, 0.85), -1, HORIZONTAL_ALIGNMENT_LEFT, 600)
 	if _tie != "" and state["pins"].has(_tie):
-		draw_line(_pin_rect(_tie).position + Vector2(CARD.x * 0.5, 6), _mouse, THREAD, 2.0)
+		draw_line(_pin_head(_tie), _mouse, THREAD, 2.5 * k, true)
+	# the pinned cards (the one under the mouse last: on top)
 	for id in state["pins"].keys():
-		if id != _drag:
-			_card(_item(id), _pin_rect(id), true)
-	draw_rect(Rect2(0, vs.y - 210.0, vs.x, 210.0), Color(0, 0, 0, 0.35))
+		if id != _drag and id != _hover:
+			_card_at_rect(_item(id), _pin_rect(id), true, _lean(id))
+	if _hover != "" and state["pins"].has(_hover) and _hover != _drag:
+		_card_at_rect(_item(_hover), _pin_rect(_hover).grow(6.0 * k), true, 0.0, true)
+	# the tray: what's in his pocket
+	draw_rect(Rect2(0, vs.y - _tray_h(), vs.x, _tray_h()), Color(0, 0, 0, 0.4))
 	var loose := _loose()
+	_text(Vector2(60.0 * k, vs.y - _tray_h() + 22.0 * k), L("IN YOUR POCKET  ·  %d", "உங்க பாக்கெட்டுல  ·  %d") % loose.size(), 13.0 * k, Style.DIM, -1, HORIZONTAL_ALIGNMENT_LEFT, 600)
+	var keys := L("drag up to pin  ·  drag from a pushpin, or right-drag, to another card: a thread  ·  click a thread: cut  ·  double-click: read",
+		"இழுத்து குத்துங்க  ·  குண்டூசியிலிருந்து இழுத்தா: நூல்  ·  நூல கிளிக்: வெட்டு  ·  ரெண்டு கிளிக்: படிக்க")
+	_text(Vector2(0, vs.y - 12.0 * k), keys, 13.0 * k, Color(1, 1, 1, 0.45), vs.x, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in loose.size():
-		if str(loose[i]["id"]) != _drag:
-			_card(loose[i], _slot(i, loose.size()), false)
+		var id := str(loose[i]["id"])
+		if id != _drag and id != _hover:
+			_card_at_rect(loose[i], _slot(i, loose.size()), false, 0.0)
+	for i in loose.size():
+		if str(loose[i]["id"]) == _hover and _hover != _drag:
+			_card_at_rect(loose[i], _slot(i, loose.size()), false, 0.0, true)
 	if loose.is_empty():
-		_text(Vector2(0, vs.y - 120.0), L("Everything he has is on the wall.", "அவர் கிட்ட இருக்கறது எல்லாம் சுவத்துல."), 18, Color(1, 1, 1, 0.5), vs.x, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(0, vs.y - _tray_h() * 0.5), L("Everything he has is on the wall.", "அவர் கிட்ட இருக்கறது எல்லாம் சுவத்துல."), 18.0 * k, Color(1, 1, 1, 0.5), vs.x, HORIZONTAL_ALIGNMENT_CENTER)
+	# the card in his hand: where it would go (a shadow on the cork), or "take it down" over the tray
 	if _drag != "":
-		_card(_item(_drag), Rect2(_mouse + _drag_off - CARD * 0.5, CARD), false)
-	_text(Vector2(0, vs.y - 18.0), L("drag to pin  ·  right-drag between two pins: thread  ·  E: step back",
-		"இழுத்து குத்துங்க  ·  வலது பட்டன் இழுத்தா: நூல்  ·  E: பின்னால"), 14, Color(1, 1, 1, 0.45), vs.x, HORIZONTAL_ALIGNMENT_CENTER)
+		var c := _mouse + _drag_off
+		var on_board := b.has_point(c)
+		if on_board:
+			draw_rect(Rect2(c - cs * 0.5 + Vector2(10, 14) * k, cs), Color(0, 0, 0, 0.3))
+		elif state["pins"].has(_drag):
+			_text(c + Vector2(-cs.x * 0.5, -cs.y * 0.5 - 12.0 * k), L("let go: take it down", "விடுங்க: கீழ எடுக்க"), 14.0 * k, Color(1, 0.85, 0.6), -1, HORIZONTAL_ALIGNMENT_LEFT, 600)
+		_card_at_rect(_item(_drag), Rect2(c - cs * 0.5 - Vector2(0, 6) * k, cs), false, deg_to_rad(-3.0), true)
+	# the card under the mouse: all of its words, under the header
+	if _hover != "" and _drag == "" and _tie == "":
+		var it := _item(_hover)
+		var body := t_(it.get("body", ""))
+		var tl := t_(it.get("title", ""))
+		var line := tl + ("  —  " + body if body != "" else "")
+		var tw := minf(Style.width_of(line, 16.0 * k) + 40.0 * k, vs.x - 80.0 * k)
+		var src := _pin_rect(_hover) if state["pins"].has(_hover) else Rect2(vs.x * 0.5, vs.y - _tray_h(), 0, 0)
+		var below := src.end.y + 14.0 * k                    # (under the card it's about; over the tray, above it)
+		if not state["pins"].has(_hover) or below + 40.0 * k > _board().end.y:
+			below = (src.position.y if state["pins"].has(_hover) else vs.y - _tray_h()) - 54.0 * k
+		var hr := Rect2(clampf(src.get_center().x - tw * 0.5, 40.0 * k, vs.x - 40.0 * k - tw), below, tw, 40.0 * k)
+		Style.panel(self, hr, k, 0.96, Style.AMBER)
+		_text(hr.position + Vector2(20.0 * k, 26.0 * k), line, 16.0 * k, Style.INK, hr.size.x - 30.0 * k)
+	if _inspect != "":
+		_draw_inspect(vs, k)
 
 
-func _card(it: Dictionary, r: Rect2, pin: bool) -> void:
+## A card held up to read: large, all of it; a photo as big as it'll go.
+func _draw_inspect(vs: Vector2, k: float) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.7))
+	var it := _item(_inspect)
 	if it.is_empty():
 		return
-	var k := str(it.get("kind", "card"))
-	draw_rect(Rect2(r.position + Vector2(4, 6), r.size), Color(0, 0, 0, 0.3))
-	var col := {"note": Color(0.98, 0.93, 0.62), "photo": Color(0.97, 0.97, 0.97), "recording": Color(0.92, 0.9, 0.95),
-		"card": Color(0.98, 0.98, 0.95), "claim": Color(0.8, 0.24, 0.2), "noticed": Color(0.86, 0.93, 0.98)}.get(k, Color(0.96, 0.95, 0.9)) as Color
-	draw_rect(r, col)
+	var r := Rect2(vs.x * 0.5 - 420.0 * k, vs.y * 0.5 - 280.0 * k, 840.0 * k, 520.0 * k)
 	if it.has("tex"):
-		draw_texture_rect(it["tex"], Rect2(r.position + Vector2(8, 8), Vector2(r.size.x - 16, r.size.y - 40)), false)
-	elif k == "recording":
-		for j in 14:
-			var h := 6.0 + 20.0 * absf(sin(j * 1.9))
-			draw_rect(Rect2(r.position.x + 16.0 + j * 10.0, r.position.y + 40.0 - h * 0.5, 5.0, h), Color(0.75, 0.2, 0.2))
-	elif k == "claim":                                     # (their claim against him: red, their words)
-		draw_multiline_string(font, r.position + Vector2(10, 22), t_(it.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
-			r.size.x - 20.0, 12, 5, Color(1, 0.94, 0.9))
-		if broken().has(str(it["id"])):                    # (broken: struck through, stamped in his hand)
-			for ln in 2:                                   # (a line through their words)
-				var y := r.position.y + 18.0 + ln * 16.0
-				draw_line(Vector2(r.position.x + 8.0, y), Vector2(r.end.x - 8.0, y), Color(0.1, 0.1, 0.12, 0.8), 2.0)
-			_text(Vector2(r.position.x + 30.0, r.position.y + r.size.y * 0.74), L("BROKEN", "உடைஞ்சது"), 22, Color(0.08, 0.08, 0.1), r.size.x - 40.0)
-	elif k == "card" or k == "noticed":
-		for j in 3:
-			draw_line(r.position + Vector2(10, 46 + j * 18), r.position + Vector2(r.size.x - 10, 46 + j * 18), Color(0.6, 0.75, 0.9, 0.6), 1.0)
-		draw_multiline_string(font, r.position + Vector2(10, 44), t_(it.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
-			r.size.x - 20.0, 13, 3, Color(0.15, 0.2, 0.5))
+		var tex: Texture2D = it["tex"]
+		var ts := tex.get_size()
+		var sc := minf((r.size.x - 40.0 * k) / ts.x, (r.size.y - 110.0 * k) / ts.y)
+		var pr := Rect2(r.get_center() - ts * sc * 0.5 - Vector2(0, 30.0 * k), ts * sc)
+		draw_rect(pr.grow(16.0 * k), Color(0.97, 0.97, 0.97))
+		draw_texture_rect(tex, pr, false)
+		_text(Vector2(r.position.x, pr.end.y + 52.0 * k), t_(it.get("title", "")), 24.0 * k, Style.INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER, 700)
+	else:
+		_card_at_rect(it, r, false, 0.0, true, 2.2)
+	_text(Vector2(0, vs.y - 40.0 * k), L("click, or Esc: put it back", "கிளிக், அல்லது Esc: திரும்ப வை"), 15.0 * k, Style.DIM, vs.x, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _card_at_rect(it: Dictionary, r: Rect2, pin: bool, lean: float, lifted := false, big := 1.0) -> void:
+	if it.is_empty():
+		return
+	var k := _k() * big
+	var ctr := r.get_center()
+	draw_set_transform(ctr, lean, Vector2.ONE)
+	var rr := Rect2(-r.size * 0.5, r.size)
+	_card(it, rr, pin, k, lifted)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _card(it: Dictionary, r: Rect2, pin: bool, k: float, lifted: bool) -> void:
+	var kind := str(it.get("kind", "card"))
+	var sh := (14.0 if lifted else 5.0) * k
+	draw_rect(Rect2(r.position + Vector2(sh * 0.6, sh), r.size), Color(0, 0, 0, 0.3 if lifted else 0.25))
+	var col := {"note": Color(0.98, 0.93, 0.62), "photo": Color(0.97, 0.97, 0.97), "recording": Color(0.92, 0.9, 0.95),
+		"card": Color(0.98, 0.98, 0.95), "claim": Color(0.8, 0.24, 0.2), "noticed": Color(0.86, 0.93, 0.98)}.get(kind, Color(0.96, 0.95, 0.9)) as Color
+	draw_rect(r, col)
+	if lifted:
+		draw_rect(r, Color(1, 0.8, 0.4, 0.9), false, 2.0 * k)
+	var ink := Color(1, 0.94, 0.9) if kind == "claim" else INK
+	if it.has("tex"):
+		draw_texture_rect(it["tex"], Rect2(r.position + Vector2(8, 8) * k, Vector2(r.size.x - 16.0 * k, r.size.y - 44.0 * k)), false)
+	elif kind == "recording":
+		for j in 16:
+			var h := (6.0 + 22.0 * absf(sin(j * 1.9))) * k
+			draw_rect(Rect2(r.position.x + 18.0 * k + j * 10.5 * k, r.position.y + 48.0 * k - h * 0.5, 5.0 * k, h), Color(0.75, 0.2, 0.2))
+	elif kind == "claim":                                  # (their claim against him: red, their words)
+		_text(r.position + Vector2(12, 22) * k, L("THEY SAY", "அவங்க சொல்றது"), 11.0 * k, Color(1, 0.85, 0.8, 0.8), -1, HORIZONTAL_ALIGNMENT_LEFT, 700)
+		draw_multiline_string(Style.font(500), r.position + Vector2(12, 42) * k, t_(it.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
+			r.size.x - 24.0 * k, int(13.0 * k), 4, ink)
+		if broken().has(str(it["id"])):                    # (broken: struck through, stamped in his hand, coming down)
+			for ln in 3:
+				var y := r.position.y + (37.0 + ln * 16.0) * k
+				draw_line(Vector2(r.position.x + 10.0 * k, y), Vector2(r.end.x - 10.0 * k, y), Color(0.1, 0.1, 0.12, 0.8), 2.0 * k)
+			var a := _t - float(_broke_t.get(str(it["id"]), -9.0))
+			var sc := 1.0 + maxf(0.0, 0.25 - a) * 3.0
+			var stamp := L("BROKEN", "உடைஞ்சது")
+			var sz := 24.0 * k
+			var sw := Style.width_of(stamp, sz, 800)
+			var c := r.get_center() + Vector2(0, r.size.y * 0.22)
+			draw_set_transform(c, -0.18, Vector2(sc, sc))
+			draw_rect(Rect2(Vector2(-sw * 0.5 - 8.0 * k, -sz * 0.8), Vector2(sw + 16.0 * k, sz * 1.2)), Color(0.98, 0.95, 0.9, 0.9))
+			draw_rect(Rect2(Vector2(-sw * 0.5 - 8.0 * k, -sz * 0.8), Vector2(sw + 16.0 * k, sz * 1.2)), Color(0.08, 0.3, 0.12), false, 2.5 * k)
+			_text(Vector2(-sw * 0.5, sz * 0.18), stamp, sz, Color(0.08, 0.3, 0.12), -1, HORIZONTAL_ALIGNMENT_LEFT, 800)
+			draw_set_transform(Vector2.ZERO)
+	elif kind == "card" or kind == "noticed":
+		for j in 4:
+			draw_line(r.position + Vector2(10.0 * k, (52.0 + j * 18.0) * k), r.position + Vector2(r.size.x - 10.0 * k, (52.0 + j * 18.0) * k), Color(0.6, 0.75, 0.9, 0.6), maxf(1.0, k * 0.8))
+		draw_multiline_string(Style.font(500), r.position + Vector2(12.0 * k, 48.0 * k), t_(it.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
+			r.size.x - 24.0 * k, int(14.0 * k), 4, Color(0.15, 0.2, 0.5))
 	else:
 		for j in 4:
-			draw_line(r.position + Vector2(12, 30 + j * 14), r.position + Vector2(r.size.x - 12 - (30 if j == 3 else 0), 30 + j * 14), Color(0, 0, 0, 0.15), 2.0)
-	_text(Vector2(r.position.x + 6.0, r.end.y - 10.0), t_(it.get("title", "")), 13, INK, r.size.x - 12.0)
+			draw_line(r.position + Vector2(14.0 * k, (34.0 + j * 15.0) * k), r.position + Vector2(r.size.x - (14.0 + (34.0 if j == 3 else 0.0)) * k, (34.0 + j * 15.0) * k), Color(0, 0, 0, 0.15), 2.0 * k)
+	if kind != "claim":
+		draw_multiline_string(Style.font(600), Vector2(r.position.x + 10.0 * k, r.end.y - (26.0 if kind == "photo" else 12.0) * k), t_(it.get("title", "")),
+			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0 * k, int(14.0 * k), 2, ink)
 	if it.has("tag") and status_fn.is_valid():          # where it stands: a rubber stamp in the corner, his own hand
 		var st: String = status_fn.call(str(it["tag"]))
 		if st != "":
-			var sc: Color = {"two legs": Color(0.1, 0.5, 0.2), "one leg": Color(0.75, 0.5, 0.05), "bought": Color(0.75, 0.12, 0.1),
+			var scol: Color = {"two legs": Color(0.1, 0.5, 0.2), "one leg": Color(0.75, 0.5, 0.05), "bought": Color(0.75, 0.12, 0.1),
 				"bought, backed": Color(0.6, 0.35, 0.1), "before the court": Color(0.15, 0.25, 0.6)}.get(st, INK)
 			var label: String = st.to_upper() if lang == "en" else {"two legs": "இரண்டு கால்", "one leg": "ஒரு கால்",
 				"bought": "விலைக்கு வாங்கியது", "bought, backed": "வாங்கியது, துணையுடன்", "before the court": "நீதிமன்றத்தில்"}.get(st, st)
-			var sr := Rect2(r.position + Vector2(r.size.x - 92.0, 10.0), Vector2(84.0, 18.0))
-			draw_rect(sr, Color(sc, 0.12))
-			draw_rect(sr, Color(sc, 0.85), false, 1.5)
-			_text(sr.position + Vector2(4, 13), label, 10, sc, 76.0, HORIZONTAL_ALIGNMENT_CENTER)
+			var sr := Rect2(r.position + Vector2(r.size.x - 104.0 * k, 12.0 * k), Vector2(94.0, 20.0) * k)
+			draw_rect(sr, Color(scol, 0.12))
+			draw_rect(sr, Color(scol, 0.85), false, 1.5 * k)
+			_text(sr.position + Vector2(0, 14.5 * k), label, 10.5 * k, scol, sr.size.x, HORIZONTAL_ALIGNMENT_CENTER, 700)
 	if pin:
-		draw_circle(r.position + Vector2(r.size.x * 0.5, 6), 6.0, Color(0.85, 0.15, 0.15))
-		draw_circle(r.position + Vector2(r.size.x * 0.5 - 1.5, 4.5), 2.0, Color(1, 0.6, 0.6))
+		var hp := r.position + Vector2(r.size.x * 0.5, 8.0 * k)
+		draw_circle(hp + Vector2(2, 3) * k, 7.0 * k, Color(0, 0, 0, 0.3))
+		draw_circle(hp, 7.0 * k, Color(0.85, 0.15, 0.15))
+		draw_circle(hp - Vector2(2, 2) * k, 2.5 * k, Color(1, 0.6, 0.6))
