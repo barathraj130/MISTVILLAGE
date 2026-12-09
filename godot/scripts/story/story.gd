@@ -105,7 +105,8 @@ var _gig_earned := 0                 # and what they paid
 var _q_down := false
 var _peek := -1                     # (testing) the house visit the walker was set down near
 var _beam: MeshInstance3D
-const SAVE := "user://story_save.json"   # the story's own save: each morning (menu: Continue the story)
+const SAVE := "user://story_save.json"
+const PHOTO_DIR := "user://story_photos"   # (the save's pictures: his phone's, the wall's, as PNGs)   # the story's own save: each morning (menu: Continue the story)
 var _slept := false                  # (a night's sleep just ended: the next step is a morning, saved)
 var standing := Standing.new()      # where he stands: suspicion, reputation, each witness's trust (standing.gd)
 var evidence := {}                  # tag → {title, body, paid}: what he can put before the court (court.gd)
@@ -3819,10 +3820,15 @@ func _story_save() -> void:
 		city.money._save()
 	if city.bail:
 		city.bail._save()
-	var strip := func(arr: Array) -> Array:             # (pictures don't go in a text file; their tags do)
-		var out := []
-		for it in arr:
-			var c: Dictionary = (it as Dictionary).duplicate()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(PHOTO_DIR))
+	var strip := func(arr: Array, what: String) -> Array:   # (pictures don't go in a text file: each beside it, as a
+		var out := []                                       #  PNG, its path in the save)
+		for i in arr.size():
+			var c: Dictionary = (arr[i] as Dictionary).duplicate()
+			if c.get("tex") is Texture2D:
+				var path := PHOTO_DIR.path_join("%s_%d.png" % [what, i])
+				(c["tex"] as Texture2D).get_image().save_png(ProjectSettings.globalize_path(path))
+				c["tex_path"] = path
 			c.erase("tex")
 			out.append(c)
 		return out
@@ -3835,13 +3841,16 @@ func _story_save() -> void:
 		"bail": city.fines._save_data.get("bail", {}), "stress": city.life.stress if city.life else 0.0,
 		"goods": city.fines._save_data.get("goods", {}), "hurt": city.life.hurt if city.life else 0.0,
 		"contacts": city.phone.contacts, "pins": city.phone.pins, "notes": city.phone.notes,
-		"items": strip.call(city.hands.items), "wall": strip.call(wall.pool), "wall_pins": pins, "threads": wall.state["threads"],
+		"items": strip.call(city.hands.items, "item"), "wall": strip.call(wall.pool, "wall"), "wall_pins": pins, "threads": wall.state["threads"],
+		"photos": strip.call(city.phone.photos, "photo"),
 		"standing": standing.save(), "moved": moved, "version": 3,
 		"chapter": chapter_path, "garage": city.fines._save_data.get("garage", {})}
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d))
 		print("STORY saved at step %d (day %d)" % [step, fines.sim.day])
+		if "--savecheck" in OS.get_cmdline_user_args():
+			print("SAVECHECK saved  " + _fingerprint())
 
 
 ## A step's fingerprint (its contents), saved with its number: when steps are added or taken out before it, a save
@@ -3861,6 +3870,22 @@ func _find_step(i: int, sig: String) -> int:
 				return j
 	push_warning("STORY save: step %d not found by its contents; resuming at its number" % i)
 	return i
+
+
+## (testing) What a save holds, in one line: printed after saving and after loading, to compare (--savecheck).
+func _fingerprint() -> String:
+	var fl: Array = flags.keys()
+	fl.sort()
+	var ev: Array = evidence.keys()
+	ev.sort()
+	var wp: Array = wall.pool.map(func(p): return str(p["id"]))
+	wp.sort()
+	var gv: Array = city.garage.vehicles.map(func(v): return "%s:%.0f" % [v["id"], float(v.get("condition", 100))]) if city.get("garage") else []
+	return "day %d %.0fmin money %d · %d flags #%d · evidence %s · wall %d cards #%d, %d pins, %d threads · contacts %d · phone pins %d · notes %d · items %d · photos %d · garage %s · owes_bala %d · stress %.0f" % [
+		fines.sim.day, fines.sim.minute, fines.sim.money, fl.size(), str(fl).hash() % 100000, str(ev), wp.size(), str(wp).hash() % 100000,
+		wall.state["pins"].size(), wall.state["threads"].size(), city.phone.contacts.size(), city.phone.pins.size(),
+		city.phone.notes.size(), city.hands.items.size(), city.phone.photos.size(), str(gv),
+		int(city.money.owes_bala) if city.money else -1, city.life.stress if city.life else -1.0]
 
 
 func _story_load() -> void:
@@ -3899,10 +3924,19 @@ func _story_load() -> void:
 	for pn in d.get("pins", []):
 		city.phone.pin(str(pn["place"]), pn.get("label", {}))
 	city.phone.notes = d.get("notes", [])
+	var with_tex := func(it: Dictionary) -> Dictionary:    # (a picture saved beside the save: back as a texture)
+		if it.has("tex_path") and FileAccess.file_exists(str(it["tex_path"])):
+			var img := Image.load_from_file(ProjectSettings.globalize_path(str(it["tex_path"])))
+			if img:
+				it["tex"] = ImageTexture.create_from_image(img)
+		return it
 	for it in d.get("items", []):
-		city.hands.items.append(it)
+		city.hands.items.append(with_tex.call(it))
 	for it in d.get("wall", []):
-		wall.add(it)
+		wall.add(with_tex.call(it))
+	city.phone.photos.clear()                            # (his recordings and pictures: evidence, Sekar's word...)
+	for it in d.get("photos", []):
+		city.phone.photos.append(with_tex.call(it))
 	for k in d.get("wall_pins", {}):
 		var v: Array = d["wall_pins"][k]
 		wall.state["pins"][k] = Vector2(float(v[0]), float(v[1]))
@@ -3910,6 +3944,8 @@ func _story_load() -> void:
 	standing.city = city
 	standing.load(d.get("standing", {}), flags)             # (a save from before standing: rebuilt from its flags)
 	print("STORY continued at step %d (day %d)" % [int(d["step"]), fines.sim.day])
+	if "--savecheck" in OS.get_cmdline_user_args():
+		print("SAVECHECK loaded " + _fingerprint())
 
 
 ## What he did, counted (standing.gd): the flags that came true since the last step move suspicion, reputation and
