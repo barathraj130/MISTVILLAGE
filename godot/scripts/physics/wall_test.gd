@@ -6,11 +6,21 @@ extends Node
 
 var city
 var _cands: Array = []                     # every wall found (nearest first): angled runs try them in turn
-const CASES := [[30.0, 0.0], [60.0, 0.0], [90.0, 0.0], [60.0, 30.0], [90.0, 30.0], [90.0, 60.0]]   # km/h, degrees off square
+const CASES := [[60.0, 0.0], [90.0, 30.0], [60.0, 45.0], [90.0, 45.0], [60.0, 60.0], [90.0, 60.0]]   # km/h, degrees off square
 
 
 func _ready() -> void:
 	_run.call_deferred()
+
+
+## The city surface a ray hit ("ground", "asphalt", "concrete": buildings and footpaths...), or "".
+func _surface(h: Dictionary) -> String:
+	if not (h["collider"] is CollisionObject3D):
+		return ""
+	var co := h["collider"] as CollisionObject3D
+	var oid := co.shape_find_owner(int(h["shape"]))
+	var sn = co.shape_owner_get_owner(oid) if oid >= 0 else null
+	return str((sn as Node).get_meta("surface", "")) if sn is Node else ""
 
 
 ## A building's wall near `p` with 25 m of clear run-up in front of it: {"at", "normal"} or {}.
@@ -33,6 +43,16 @@ func _find_wall(p: Vector3) -> Dictionary:
 					continue
 				var n: Vector3 = hit["normal"]
 				if absf(n.y) > 0.2 or n.dot(-dir) < 0.85:          # (a wall, faced nearly square on)
+					continue
+				if _surface(hit) != "concrete":                    # (a building's wall: not a cut in the ground)
+					continue
+				var upright := true                                # (and a building's: upright from low to over a car)
+				for hh: float in [-0.6, 0.2, 1.4]:
+					var o3: Vector3 = hit["position"] + Vector3(hit["normal"]) * 0.6 + Vector3.UP * hh
+					var h3 := space.intersect_ray(PhysicsRayQueryParameters3D.create(o3, o3 - Vector3(hit["normal"]) * 1.2))
+					if h3.is_empty() or _surface(h3) != "concrete" or absf((h3["normal"] as Vector3).y) > 0.2:
+						upright = false
+				if not upright:
 					continue
 				var d := from.distance_to(hit["position"])
 				var nn := Vector3(n.x, 0.0, n.z).normalized()
@@ -116,7 +136,7 @@ func _run() -> void:
 		var space := get_viewport().get_world_3d().direct_space_state
 		var fwd := Vector3.ZERO
 		var run := 0.0
-		for cand in ([wall] + _cands).slice(0, 40):           # (the first wall, then the others, either side of square on,
+		for cand in ([wall] + _cands).slice(0, 200):           # (the first wall, then the others, either side of square on,
 			for sign: float in [1.0, -1.0]:                   #  till one has a clear run-up on that line)
 				var cf: Vector3 = cand["at"]
 				var cn: Vector3 = cand["normal"]
@@ -174,6 +194,28 @@ func _run() -> void:
 				back_speed = maxf(back_speed, -along)
 				if slide < 0.0 and t >= hit_t + 0.25:
 					slide = car.linear_velocity.length() * 3.6
+					var hn: Vector3 = car.global_basis * car.hit_normal if car.hit_normal != Vector3.ZERO else Vector3.ZERO
+					var hp: Vector3 = car.global_basis * car.hit_point + car.global_position if car.hit_point != Vector3.ZERO else Vector3.ZERO
+					var gy: float = city.streamer.height_at(hp.x, hp.z)
+					print("WALLHIT %d° contact normal %s (wall's %s, along the run %.2f) at %.2f m over the ground, the hit's dv %.1f m/s" % [
+						int(cs[1]), str(hn.snapped(Vector3.ONE * 0.01)), str(n.snapped(Vector3.ONE * 0.01)), hn.dot(-fwd),
+						hp.y - gy, float(car.last_dv)])
+					var space2 := get_viewport().get_world_3d().direct_space_state
+					for hh: float in [0.15, 0.35, 0.6, 1.0]:         # (what's in front of the car's nose at each height)
+						var o2: Vector3 = car.global_position + Vector3.UP * (hh - 0.5) + fwd * 1.0
+						var rq2 := PhysicsRayQueryParameters3D.create(o2, o2 + fwd * 3.0)
+						rq2.exclude = [car.get_rid()]
+						var h2 := space2.intersect_ray(rq2)
+						var what := "nothing"
+						if not h2.is_empty():
+							var sn = null
+							if h2["collider"] is CollisionObject3D:
+								var co := h2["collider"] as CollisionObject3D
+								var oid := co.shape_find_owner(int(h2["shape"]))
+								sn = co.shape_owner_get_owner(oid) if oid >= 0 else null
+							what = "%s/%s at %.2f m, normal %s" % [str((h2["collider"] as Node).name), str((sn as Node).get_meta("surface", "?")) if sn is Node else "?",
+								o2.distance_to(h2["position"]), str((h2["normal"] as Vector3).snapped(Vector3.ONE * 0.01))]
+						print("WALLHIT   ahead at %.2f m up: %s" % [hh, what])
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://walltest_%d_%d.jpg" % [int(kmh), int(cs[1])]), 0.85)
 		var turned := rad_to_deg(absf(angle_difference(yaw0, car.global_rotation.y)))
