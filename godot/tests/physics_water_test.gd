@@ -188,4 +188,5 @@ func _run() -> void:
 	print("PHYSWATER waves 0.1 m: the crate bobs %.0f mm top to bottom" % ((float(ys[-1]) - float(ys[0])) * 1000.0))
 	await _shot("4_waves")
 	print("PHYSWATER done")
-	quit()
+	WaterPhysics.clear()          # (its ground is a lambda bound to this SceneTree: left in a static it outlived the
+	quit()                        #  engine's servers and the run aborted on quit, "recursive_mutex lock failed")
