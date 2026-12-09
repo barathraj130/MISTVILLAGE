@@ -315,7 +315,7 @@ func _process_timed(dt: float) -> void:
 		_park = ""
 	match str(cur["do"]):
 		"card":
-			if t_step > (2.0 if _skip else 5.0):
+			if t_step > (2.0 if _skip else (12.0 if cur.get("missed", false) else 5.0)):   # (a list to read: longer)
 				_next()
 		"talk":
 			if _skip and t_step > 1.2:
@@ -804,6 +804,8 @@ func _next() -> void:
 					for tg in c["answers"]:
 						if not ev.has(tg):
 							ev[tg] = {"title": {"en": tg}, "body": {"en": ""}, "paid": false}
+			_court_had = ev.keys()                       # (what he brought: the conviction card names what he didn't)
+			_court_claims = cur["claims"]
 			court.places = data["places"]
 			court.map_segs = map.all_segs
 			court.wall_broken = wall.broken() if wall else {}   # (broken on his wall: a hint in court, no more)
@@ -4006,6 +4008,23 @@ func _settle() -> void:
 		print("STANDING now: " + standing.summary())
 
 
+var _court_had: Array = []                 # the evidence tags he had in court
+var _court_claims: Array = []              # the prosecution's points (each with the tags that answer it)
+
+
+## An evidence tag's name for the player (its label in the story; the lobby camera and rider app are made in code).
+func _ev_name(tag: String) -> Dictionary:
+	match tag:
+		"E07":
+			return {"en": "The lobby camera at the office (from Kathir, 9:39-9:58)", "ta": "ஆஃபீஸ் லாபி கேமரா (கதிர் கிட்ட, 9:39-9:58)"}
+		"E04":
+			return {"en": "The rider app's trip record", "ta": "ரைடர் ஆப் பயண பதிவு"}
+	for s in data["steps"]:
+		if str(s.get("do", "")) == "evidence" and str(s.get("tag", "")) == tag:
+			return s.get("label", s.get("memory", {}).get("title", {"en": tag}))
+	return {"en": tag, "ta": tag}
+
+
 func _court_done(result: Dictionary) -> void:
 	if str(cur.get("do", "")) != "court":
 		return
@@ -4015,6 +4034,22 @@ func _court_done(result: Dictionary) -> void:
 	# the critical evidence irrecoverably lost: almost nothing answered and the ledger taken (Pandi's paid word
 	# alone doesn't hold): the one ending that convicts him (docs/OPEN_WORLD_PLAN_2026-11-14.md phase 9)
 	flags["convicted"] = int(result["won"]) <= 1 and not evidence.has("E15")
+	# what would have cleared him, this time: the ledger if it's gone, and for each point he had nothing to answer
+	# with, the evidence that answers it (the conviction card names them: not the same line for everyone)
+	var missed: Array = []
+	if not evidence.has("E15"):
+		missed.append("E15")
+	for c in _court_claims:
+		var answered := false
+		for tg in c["answers"]:
+			if str(tg) in _court_had or str(tg) in missed:   # (already named: the ledger's own point)
+				answered = true
+		if not answered:
+			for tg in c["answers"]:
+				if not str(tg) in missed and not str(tg).ends_with("T") and not str(tg).ends_with("L"):
+					missed.append(str(tg))
+					break
+	flags["court_missed"] = missed
 	flags["court_done"] = true                       # (the wall's cards: "before the court")
 	print("STORY court: %d of %d points%s" % [result["won"], result["of"], " (convicted)" if flags["convicted"] else ""])
 	_next()
@@ -4910,6 +4945,12 @@ func _refresh() -> void:
 		"card":
 			big.text = tr_(cur.get("big", ""))
 			small.text = tr_(cur.get("small", ""))
+			if cur.get("missed", false) and not (flags.get("court_missed", []) as Array).is_empty():
+				var names: Array = []
+				for tg in flags["court_missed"]:
+					names.append(tr_(_ev_name(str(tg))))
+				small.text += ("\n\nWhat would have cleared him:\n" if lang == "en" else "\n\nஅவன விடுவிச்சிருக்கக்கூடியது:\n") \
+					+ "\n".join(names)
 		"jump":                                          # a cut: only the time and the place, no narration
 			big.text = _clock12()
 			small.text = tr_(data["places"][cur["to"]])

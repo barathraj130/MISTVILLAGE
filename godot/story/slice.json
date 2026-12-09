@@ -15586,9 +15586,10 @@
     "ta": "ஆயுள் தண்டனை"
    },
    "small": {
-    "en": "Part 1 ends here, this way. The ledger was the proof. Back to the morning of Day 18, to try again.",
-    "ta": "பாகம் 1 இங்க, இப்படி முடியுது. அந்த லெட்ஜர் தான் ஆதாரம். பதினெட்டாம் நாள் காலைக்கு திரும்பி, மறுபடியும்."
-   }
+    "en": "Part 1 ends here, this way. Back to the morning of Day 18, to try again.",
+    "ta": "பாகம் 1 இங்க, இப்படி முடியுது. பதினெட்டாம் நாள் காலைக்கு திரும்பி, மறுபடியும்."
+   },
+   "missed": true
   },
   {
    "do": "retry",
