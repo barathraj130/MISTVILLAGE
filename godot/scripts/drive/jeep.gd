@@ -150,6 +150,8 @@ var _v_prev := Vector3.ZERO
 var hit_velocity := Vector3.ZERO   # the last crash: its velocity just before, and the way the other pushed it (world)
 var hit_normal := Vector3.ZERO
 var hit_point := Vector3.ZERO      # (world)
+var hit_collider: Object = null     # (what it hit, and which of its shapes: testing, --kerbtest)
+var hit_shape := -1
 var _dents := {}                   # the meshes a crash has dented → their originals (dents.gd)
 var _stage_keep := {}              # damage_stages.gd's originals for this vehicle
 var damage_stage := 0              # 0 pristine … 5 burnt-out (damage_stages.gd)
@@ -2342,6 +2344,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	hit_velocity = before
 	hit_normal = state.get_contact_local_normal(best)
 	hit_point = state.get_contact_local_position(best)
+	hit_collider = state.get_contact_collider_object(best)
+	hit_shape = state.get_contact_collider_shape(best)
 	_hit(zone, severity, state.get_contact_collider_object(best))
 
 
