@@ -1338,17 +1338,24 @@ def curl_fingers(a, side, deg, thumb_deg, straight=()):
                 @ Quaternion(Vector((0.0, 0.0, 1.0)), math.radians(zs * thumb_deg * fz))
     bpy.context.view_layer.update()
 
-def hang_arm(a, side, out=0.10, back=0.04, bend=0.18):
+ARM_OUT = 0.10                                         # the hanging arm's elbow out from the body (hang_arm), and
+FORE_OUT = 0.03                                        # the forearm's; main() sets them wider for a churidar: the
+                                                       # kameez flares from the chest and at 0.10 the arms hung
+                                                       # inside it (Amma's hands hidden in her kameez)
+
+
+def hang_arm(a, side, out=None, back=0.04, bend=0.18):
     """An arm hanging at the side (the character faces -Y, its left is +X): the elbow just out from the waist and a
     little behind the shoulder line, the forearm a touch forward, the wrist straight, the palm towards the thigh."""
     sg = 1.0 if side == "l" else -1.0
+    out = ARM_OUT if out is None else out
     sh = head_of(a, "upperarm_" + side)
     l1 = (head_of(a, "lowerarm_" + side) - sh).length
     elbow = sh + Vector((sg * out, back, -1.0)).normalized() * l1
     aim(a, "upperarm_" + side, lambda: head_of(a, "lowerarm_" + side), elbow)
     el = head_of(a, "lowerarm_" + side)
     l2 = (head_of(a, "hand_" + side) - el).length
-    wrist = el + Vector((sg * 0.03, -bend, -1.0)).normalized() * l2
+    wrist = el + Vector((sg * FORE_OUT, -bend, -1.0)).normalized() * l2
     aim(a, "lowerarm_" + side, lambda: head_of(a, "hand_" + side), wrist)
     fdir = (head_of(a, "hand_" + side) - el).normalized()
     mid = "middle_01_" + side
@@ -1795,7 +1802,7 @@ def loco_measure(arm):
 
 
 def main():
-    global stride
+    global stride, ARM_OUT, FORE_OUT
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     only = args[args.index("--only") + 1].split(",") if "--only" in args else [c[0] for c in CAST]
     os.makedirs(OUT, exist_ok=True)
@@ -1804,6 +1811,7 @@ def main():
             continue
         clear()
         stride = STRIDE.get(c[9], 1.0)
+        ARM_OUT, FORE_OUT = (0.30, 0.12) if c[9] == "churidar" else (0.10, 0.03)   # (clear of the kameez's flare)
         arm, objs = build(c)
         if c[9] == "churidar":                             # (the churidar suit: tools/humans/churidar.py)
             from churidar import churidar as dress_churidar
