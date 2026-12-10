@@ -22,10 +22,10 @@ const STEP_DIST := 0.36                  # covered in a cycle (crowd_clips.py gu
 const MOVES := {
 	"Jab":        {"len": 9.0 / FPS,  "hit": 0.4 * 9.0 / FPS,   "hand": "l", "dmg": 7.0,  "cost": 7.0,  "reach": 0.82},
 	"Cross":      {"len": 12.0 / FPS, "hit": 0.45 * 12.0 / FPS, "hand": "r", "dmg": 12.0, "cost": 10.0, "reach": 0.76},
-	"Hook":       {"len": 13.0 / FPS, "hit": 0.5 * 13.0 / FPS,  "hand": "l", "dmg": 14.0, "cost": 12.0, "reach": 0.6},
+	"Hook":       {"len": 13.0 / FPS, "hit": 0.5 * 13.0 / FPS,  "hand": "l", "dmg": 14.0, "cost": 12.0, "reach": 0.53},   # (0.6 till the hook was bent to 90°: 7 cm in)
 	"Heavy":      {"len": 23.0 / FPS, "hit": 0.58 * 23.0 / FPS, "hand": "r", "dmg": 24.0, "cost": 18.0, "reach": 0.78, "heavy": true},
 	"JabR":       {"len": 10.0 / FPS, "hit": 0.4 * 10.0 / FPS,  "hand": "r", "dmg": 8.0,  "cost": 8.0,  "reach": 0.74},
-	"HookR":      {"len": 13.0 / FPS, "hit": 0.5 * 13.0 / FPS,  "hand": "r", "dmg": 15.0, "cost": 13.0, "reach": 0.6},
+	"HookR":      {"len": 13.0 / FPS, "hit": 0.5 * 13.0 / FPS,  "hand": "r", "dmg": 15.0, "cost": 13.0, "reach": 0.52},   # (8 cm in, as the left)
 	"Uppercut":   {"len": 14.0 / FPS, "hit": 0.55 * 14.0 / FPS, "hand": "r", "dmg": 16.0, "cost": 13.0, "reach": 0.47},
 	"FrontKick":  {"len": 15.0 / FPS, "hit": 0.45 * 15.0 / FPS, "bone": "ball_r", "dmg": 10.0, "cost": 12.0, "reach": 0.85},
 	"LowKick":    {"len": 14.0 / FPS, "hit": 0.5 * 14.0 / FPS,  "bone": "foot_r", "dmg": 11.0, "cost": 12.0, "reach": 0.7, "low": true},

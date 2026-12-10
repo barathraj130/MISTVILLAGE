@@ -28,7 +28,7 @@ import os
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -405,7 +405,7 @@ def haymaker(a, u):
     swing = sh + Vector((-(0.45 * math.cos(ang) - 0.25), -0.45 * math.sin(ang) - 0.05, 0.02))
     g = _guard_wrist(a, "r")
     w = _reach(a, "r", g.lerp(back, lo) if e <= 0.0 else back.lerp(swing, min(1.0, e * 1.3)), 0.92)
-    SM.arm_to(a, "r", w, w + Vector((-0.8, 0.5, 0.3)), w + Vector((0.12, -0.05, 0.0)))
+    SM.arm_to(a, "r", w, Vector((-0.8, 0.5, 0.3)), w + Vector((0.12, -0.05, 0.0)))   # (a direction, not w + it)
     SC.curl_fingers(a, "r", 88.0, 45.0)
 
 
@@ -466,14 +466,52 @@ def _plant(a, feet, side, at, toe_deg, lift=0.0, knee=None, heel=0.0, ball=None)
     SC._leg_to(a, side, ank, bp, pole)
 
 
+def _fist(a, side, deg=88.0, thumb=50.0):
+    """A closed fist: each finger joint bent about its own X axis (on this rig +X brings the tip in to the palm, in
+    any pose). SC.curl_fingers guesses the side from the thumb's place, and in a raised guard it guessed wrong: the
+    fingers bent back, open claws instead of fists. deg: the curl (88 a tight fist), thumb: the thumb across."""
+    for f in ("index", "middle", "ring", "pinky"):
+        for j, share in ((1, 0.85), (2, 1.05), (3, 0.65)):
+            b = "%s_0%d_%s" % (f, j, side)
+            if b in a.pose.bones:
+                pb = a.pose.bones[b]
+                pb.rotation_mode = 'QUATERNION'
+                pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(deg * share))
+    zs = -1.0 if side == "l" else 1.0                   # (the thumb across the front of the curled fingers: +X folds it in,
+    for j, fx, fz in ((1, 0.5, 0.6), (2, 0.6, 0.4), (3, 0.6, 0.0)):   #  Z toward the middle finger: -Z left, +Z right)
+        b = "thumb_0%d_%s" % (j, side)
+        if b in a.pose.bones:
+            pb = a.pose.bones[b]
+            pb.rotation_mode = 'QUATERNION'
+            pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(thumb * fx)) \
+                @ Quaternion(Vector((0.0, 0.0, 1.0)), math.radians(zs * thumb * fz))
+    bpy.context.view_layer.update()
+
+
+GUARD_W = 0.15     # the wrists either side of the chin (m): 0.1 put the fists together before it, clasped, not a guard
+GUARD_UP = -0.04   # below the chin's mark (m): the fists at the cheekbones (was -0.06)
+GUARD_REAR = -0.08 # the rear (right) fist ahead of the chin (m): at -0.04 it pressed on his mouth
+
+
+def _body_off(a, v):
+    """v (x his left, y his back, z up: the rest pose's axes) in the frame of his shoulders as they are now. In the
+    side-on stance the body is turned ~28°: offsets in world axes put the rear fist across his face."""
+    sx = SC.head_of(a, "upperarm_l") - SC.head_of(a, "upperarm_r")
+    sx.z = 0.0
+    if sx.length < 1e-4:
+        return Vector(v)
+    sx.normalize()
+    back = Vector((0.0, 0.0, 1.0)).cross(sx)           # (rest: +Y, his back; he faces -Y)
+    return sx * v[0] + back * v[1] + Vector((0.0, 0.0, v[2]))
+
+
 def _arms_guard(a, k=0.0, skip=()):
-    chin = SC.head_of(a, "head") + Vector((0.0, -0.12, -0.08))
     for side, sg in (("l", 1.0), ("r", -1.0)):
         if side in skip:
             continue
-        w = chin + Vector((sg * 0.1, -0.13 if side == "l" else -0.04, -0.06 + 0.01 * k))
-        SM.arm_to(a, side, w, Vector((sg * 0.6, 0.3, -1.0)), w + Vector((0.0, -0.06, 0.1)))
-        SC.curl_fingers(a, side, 80.0, 40.0)
+        w = _guard_wrist(a, side) + Vector((0.0, 0.0, 0.01 * k))
+        SM.arm_to(a, side, w, _body_off(a, (sg * 0.6, 0.3, -1.0)), w + _body_off(a, (0.0, -0.06, 0.1)))
+        _fist(a, side, 80.0, 40.0)
 
 
 def _reach(a, side, w, frac=0.97):
@@ -487,8 +525,8 @@ def _reach(a, side, w, frac=0.97):
 
 def _guard_wrist(a, side):
     sg = 1.0 if side == "l" else -1.0
-    chin = SC.head_of(a, "head") + Vector((0.0, -0.12, -0.08))
-    return chin + Vector((sg * 0.1, -0.13 if side == "l" else -0.04, -0.06))
+    chin = SC.head_of(a, "head") + _body_off(a, (0.0, -0.12, -0.08))
+    return chin + _body_off(a, (sg * GUARD_W, -0.13 if side == "l" else GUARD_REAR, GUARD_UP))
 
 
 def _stance(a, shift=0.0, turn=0.0, low=0.0, k=0.0, feet_at=None, toes=None, travel=None, heels=None):
@@ -543,8 +581,9 @@ def _straight(a, side, u, contact, reach, turn, weight, pivot_deg, drop=0.0):
     out = _reach(a, side, sh + Vector((-sg * 0.1, -reach, 0.03 - drop)))
     home = _guard_wrist(a, side)
     w = _reach(a, side, home.lerp(out, e))
-    SM.arm_to(a, side, w, Vector((sg * 0.7, 0.3, -0.7 + 0.5 * e)), w + Vector((0.0, -0.1, 0.0)))
-    SC.curl_fingers(a, side, 88.0, 50.0)
+    SM.arm_to(a, side, w, _body_off(a, (sg * 0.35, 0.3, -1.0 + 0.4 * e)), w + _body_off(a, (0.0, -0.1, 0.0)))   # (the elbow
+                                                        #  down and in behind the punch, not flared out to the side)
+    _fist(a, side, 88.0, 50.0)
 
 
 def jab(a, u):
@@ -578,11 +617,18 @@ def hook(a, u, side="l"):
     _arms_guard(a, skip=(side,))
     sh = SC.head_of(a, "upperarm_" + side)
     ang = math.radians(10.0 + 75.0 * e)                  # (round from his side across to the front)
-    out = sh + Vector((sg * (0.42 * math.cos(ang) - 0.2), -0.42 * math.sin(ang) - 0.05, 0.0))
+    out = sh + Vector((sg * (0.34 * math.cos(ang) - 0.2), -0.34 * math.sin(ang) - 0.05, 0.05))   # (z: toward the chin; 0.34
+                                                        #  not 0.42: in close, the arm bent ~90°, not near straight)
     home = _guard_wrist(a, side)
-    w = _reach(a, side, home.lerp(out, min(1.0, e * 1.2)), 0.9)
-    SM.arm_to(a, side, w, w + Vector((sg * 0.9, 0.3, 0.35)), w + Vector((-sg * 0.12, -0.04, 0.0)))
-    SC.curl_fingers(a, side, 88.0, 50.0)
+    w = _reach(a, side, home.lerp(out, min(1.0, e * 1.2)), 0.85)
+    pole = _body_off(a, (sg * 0.9, 0.3, 0.05))         # (a direction, as two_bone takes it: out to his side and
+                                                        #  level. It was w + that: a point ~1.4 m up, so the elbow
+                                                        #  always went up over the fist, the forearm hanging)
+    SM.arm_to(a, side, w, pole, w + Vector((-sg * 0.12, -0.04, 0.0)))
+    fore = w - SC.head_of(a, "lowerarm_" + side)       # the wrist straight: the fist on the forearm's line (aimed
+    if fore.length > 1e-4:                              #  across, it hung down off a bent wrist)
+        SM.arm_to(a, side, w, pole, w + fore.normalized() * 0.12)
+    _fist(a, side, 88.0, 50.0)
 
 
 def hook_r(a, u):
@@ -613,8 +659,8 @@ def uppercut(a, u):
     top = sh + Vector((0.12, -0.36, -0.02))
     g = _guard_wrist(a, "r")
     w = _reach(a, "r", g.lerp(low_, lo) if e <= 0.0 else low_.lerp(top, e), 0.9)
-    SM.arm_to(a, "r", w, w + Vector((-0.35, 0.25, -1.0)), w + Vector((0.0, -0.04, 0.12)))
-    SC.curl_fingers(a, "r", 90.0, 50.0)
+    SM.arm_to(a, "r", w, _body_off(a, (-0.35, 0.25, -1.0)), w + Vector((0.0, -0.04, 0.12)))   # (a direction, not w + it)
+    _fist(a, "r", 90.0, 50.0)
 
 
 def _path(keys, u):
@@ -650,7 +696,7 @@ def _balance_arm(a, side, e):
     w = g.lerp(low_, e)
     el = sh + Vector((sg * 0.03, 0.22, -0.25))          # (the elbow's way: down and back along the body, not out)
     SM.arm_to(a, side, w, el, w + (w - el).normalized() * 0.1)
-    SC.curl_fingers(a, side, 80.0 - 20.0 * e, 40.0)
+    _fist(a, side, 80.0 - 20.0 * e, 40.0)
 
 
 def front_kick(a, u):
@@ -708,8 +754,8 @@ def knee_strike(a, u):
         sh = SC.head_of(a, "upperarm_" + side)
         clinch = sh + Vector((-sg * 0.05, -0.42, -0.02 - 0.12 * e))
         w = _reach(a, side, g.lerp(clinch, reach), 0.95)
-        SM.arm_to(a, side, w, w + Vector((sg * 0.5, 0.3, -0.8)), w + Vector((-sg * 0.05, -0.12, -0.04)))
-        SC.curl_fingers(a, side, 55.0, 30.0)
+        SM.arm_to(a, side, w, _body_off(a, (sg * 0.5, 0.3, -0.8)), w + Vector((-sg * 0.05, -0.12, -0.04)))   # (a direction)
+        _fist(a, side, 55.0, 30.0)
 
 
 def side_kick(a, u):
@@ -745,8 +791,8 @@ def guard_low(a, k):
     chin = SC.head_of(a, "head") + Vector((0.0, -0.12, -0.08))
     for side, sg in (("l", 1.0), ("r", -1.0)):
         w = chin + Vector((sg * 0.13, -0.12 if side == "l" else -0.05, -0.3 + 0.01 * k))
-        SM.arm_to(a, side, w, Vector((sg * 0.6, 0.3, -1.0)), w + Vector((0.0, -0.08, 0.08)))
-        SC.curl_fingers(a, side, 70.0, 35.0)
+        SM.arm_to(a, side, w, _body_off(a, (sg * 0.6, 0.3, -1.0)), w + Vector((0.0, -0.08, 0.08)))
+        _fist(a, side, 70.0, 35.0)
 
 
 def heavy(a, u):
@@ -770,18 +816,24 @@ def heavy(a, u):
     out = _reach(a, "r", sh + Vector((0.12, -0.68, -0.03)))
     w = _reach(a, "r", _guard_wrist(a, "r").lerp(back, lo) if e <= 0.0 else back.lerp(out, e))
     SM.arm_to(a, "r", w, Vector((-0.8, 0.4, -0.3 + 0.6 * e)), w + Vector((0.0, -0.1, -0.02)))
-    SC.curl_fingers(a, "r", 90.0, 50.0)
+    _fist(a, "r", 90.0, 50.0)
+
+
+def _block_wrist(a, side, back=0.0):
+    """The high block's wrist: in front of the face, the forearms upright, the fists at the brow, a fist's width apart
+    (it was 6 cm either side of the head's root, world axes on a turned body: the forearms crossed over his head)."""
+    sg = 1.0 if side == "l" else -1.0
+    return SC.head_of(a, "head") + _body_off(a, (sg * 0.09, -0.24 + back, 0.0))
 
 
 def block(a, k):
     """Forearms up before the face, the head down behind them, the weight back a little."""
     _stance(a, shift=0.03, low=0.02, k=k)
     SC.turn(a, "neck_01", 'X', 12.0)
-    f = SC.head_of(a, "head") + Vector((0.0, -0.2, 0.0))
     for side, sg in (("l", 1.0), ("r", -1.0)):
-        w = f + Vector((sg * 0.06, -0.04, 0.05))
-        SM.arm_to(a, side, w, Vector((sg * 0.3, -0.2, -1.0)), w + Vector((0.0, 0.0, 0.15)))
-        SC.curl_fingers(a, side, 80.0, 40.0)
+        w = _block_wrist(a, side)
+        SM.arm_to(a, side, w, _body_off(a, (sg * 0.4, -0.1, -1.0)), w + _body_off(a, (0.0, -0.02, 0.12)))
+        _fist(a, side, 80.0, 40.0)
 
 
 def block_hit(a, u):
@@ -791,11 +843,10 @@ def block_hit(a, u):
     _stance(a, shift=0.03 + 0.07 * e, turn=-6.0 * e, low=0.02 + 0.02 * e)
     SC.turn(a, "spine_01", 'X', -9.0 * e)
     SC.turn(a, "neck_01", 'X', 12.0 - 8.0 * e)
-    f = SC.head_of(a, "head") + Vector((0.0, -0.2 + 0.07 * e, 0.0))
     for side, sg in (("l", 1.0), ("r", -1.0)):
-        w = f + Vector((sg * 0.06, -0.04, 0.05))
-        SM.arm_to(a, side, w, Vector((sg * 0.3, -0.2, -1.0)), w + Vector((0.0, 0.0, 0.15)))
-        SC.curl_fingers(a, side, 80.0, 40.0)
+        w = _block_wrist(a, side, back=0.07 * e)          # (driven back toward his face)
+        SM.arm_to(a, side, w, _body_off(a, (sg * 0.4, -0.1, -1.0)), w + _body_off(a, (0.0, -0.02, 0.12)))
+        _fist(a, side, 80.0, 40.0)
 
 
 def guard_break(a, u):
@@ -811,7 +862,7 @@ def guard_break(a, u):
         open_ = sh + Vector((sg * 0.3, -0.24, -0.16))       # (thrown open, the elbows still bent)
         w = g.lerp(open_, e)
         SM.arm_to(a, side, w, Vector((sg * 0.7, 0.4, -0.6)), w + Vector((sg * 0.1, -0.1, 0.0)))
-        SC.curl_fingers(a, side, 60.0, 30.0)
+        _fist(a, side, 60.0, 30.0)
 
 
 def _travel_feet(u, dist, d, lead, wins):
@@ -865,8 +916,8 @@ def stagger(a, u, name):
     for side, sg in (("l", 1.0), ("r", -1.0)):
         g = _guard_wrist(a, side)
         w = g + Vector((sg * 0.12 * e, 0.06 * e, -0.2 * e))
-        SM.arm_to(a, side, w, Vector((sg * 0.6, 0.3, -1.0)), w + Vector((0.0, -0.06, 0.1)))
-        SC.curl_fingers(a, side, 70.0, 35.0)
+        SM.arm_to(a, side, w, _body_off(a, (sg * 0.6, 0.3, -1.0)), w + Vector((0.0, -0.06, 0.1)))
+        _fist(a, side, 70.0, 35.0)
 
 
 def hit_react(a, u):
@@ -979,8 +1030,8 @@ def _body(a, keys, u, breath=0.0):
         h = _mix(k0[4 if side == "l" else 5], k1[4 if side == "l" else 5], f)
         if h is None:
             g = _guard_wrist(a, side)
-            SM.arm_to(a, side, g, Vector((sg * 0.6, 0.3, -1.0)), g + Vector((0.0, -0.06, 0.1)))
-            SC.curl_fingers(a, side, 80.0, 40.0)
+            SM.arm_to(a, side, g, _body_off(a, (sg * 0.6, 0.3, -1.0)), g + Vector((0.0, -0.06, 0.1)))
+            _fist(a, side, 80.0, 40.0)
             continue
         if h == "knee":
             w = SC.head_of(a, "calf_" + side) + Vector((0.0, -0.06, 0.07))
@@ -991,7 +1042,7 @@ def _body(a, keys, u, breath=0.0):
             w.z = max(w.z, floor + 0.07)
             pt = w + Vector((sg * 0.03, -0.15, -0.02 if on_floor else 0.0))
         w = _reach(a, side, w, 0.98)
-        SM.arm_to(a, side, w, w + Vector((sg * 0.5, 0.3, 0.6)), pt)
+        SM.arm_to(a, side, w, Vector((sg * 0.5, 0.3, 0.6)), pt)   # (a direction, not w + it)
         SC.curl_fingers(a, side, 8.0, 5.0)
 
 
@@ -1030,7 +1081,7 @@ def sit_floor(a, k, pray=False):
         c = SC.head_of(a, "spine_03") + Vector((0.0, -0.22, 0.02))
         for side, sg in (("l", 1.0), ("r", -1.0)):
             w = c + Vector((sg * 0.02, 0.0, 0.0))
-            SM.arm_to(a, side, w, w + Vector((sg * 0.6, 0.2, -0.5)), w + Vector((0.0, -0.02, 0.15)))
+            SM.arm_to(a, side, w, Vector((sg * 0.6, 0.2, -0.5)), w + Vector((0.0, -0.02, 0.15)))   # (a direction)
             SC.curl_fingers(a, side, 5.0, 5.0)
 
 
