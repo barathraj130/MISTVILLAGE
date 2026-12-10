@@ -166,11 +166,14 @@ def churidar(h, arm, objs, colour, rng, spec=None):
     hip_z = (arm.matrix_world @ arm.data.bones["thigh_l"].head_local).z
     sgn = 1.0 if arm.data.bones["thigh_l"].head_local.x > 0 else -1.0
     kg = {nm: ko.vertex_groups.new(name=nm) for nm in ("spine_01", "pelvis", "thigh_l", "thigh_r")}
+    kcy = sum(v.co.y for v in ko.data.vertices) / max(len(ko.data.vertices), 1)   # (the kameez's own front-back middle)
     for v in ko.data.vertices:                             # (the kurti swings with each leg below the hips, as cloth does)
         up = max(0.0, min(1.0, (v.co.z - hip_z - 0.05) / 0.12))
         pel = max(0.0, min(1.0, (v.co.z - (hip_z - 0.12)) / 0.12)) * (1.0 - up)
-        thigh = max(0.0, 1.0 - pel - up) * 0.65
-        pel += max(0.0, 1.0 - pel - up) * 0.35
+        front = max(0.0, min(1.0, (kcy - v.co.y + 0.02) / 0.08))   # (her front: -Y. The front panel goes with the thighs
+        share = 0.65 + 0.33 * front                        #  when she sits; at 0.65 it hung to the floor between her knees)
+        thigh = max(0.0, 1.0 - pel - up) * share
+        pel += max(0.0, 1.0 - pel - up) * (1.0 - share)
         side = max(0.0, min(1.0, 0.5 + 1.6 * sgn * v.co.x / 0.2))
         kg["spine_01"].add([v.index], up, 'REPLACE')
         kg["pelvis"].add([v.index], pel, 'REPLACE')
@@ -222,7 +225,7 @@ def _ankle_gathers(legs, arm, colour):
         if calf is None:
             continue
         side = 1.0 if (arm.matrix_world @ calf.head_local).x > 0 else -1.0
-        for k, z in enumerate((0.11, 0.135, 0.16, 0.185, 0.21)):
+        for k, z in enumerate((0.105, 0.12, 0.135, 0.15, 0.165, 0.18)):   # (close, touching: bunched cloth; 2.5 cm apart they read as a spring)
             band = [p for p in verts if abs(p.z - z) < 0.012 and p.x * side > 0.02]
             if not band:
                 continue
@@ -232,7 +235,7 @@ def _ankle_gathers(legs, arm, colour):
             r = rs[int(len(rs) * 0.9)] + 0.003                 # (round the leg, not its stray points)
             if r > 0.08:                                       # (not a leg there: no ring)
                 continue
-            bpy.ops.mesh.primitive_torus_add(location=(cx, cy, z), major_radius=r, minor_radius=0.0055 + 0.001 * (k % 2),
+            bpy.ops.mesh.primitive_torus_add(location=(cx, cy, z), major_radius=r, minor_radius=0.0085 + 0.0015 * (k % 2),
                                              major_segments=24, minor_segments=6)
             o = bpy.context.active_object
             o.name = "Gather_" + sd

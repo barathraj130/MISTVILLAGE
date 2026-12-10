@@ -18,9 +18,9 @@ const SRC := {"m": "res://assets/people/npc_loco_m.glb", "w": "res://assets/peop
 const S := {"Walk": 1.45, "WalkShort": 1.044, "Run": 2.62, "WalkPhone": 1.45, "WalkCarry": 1.45}   # m a cycle on the
 # source body (karthik_loco.py NPC: WalkPhone and WalkCarry are the walk with crowd_clips.py's phone and bag arms)
 
-## Who walks in a saree or a veshti (short steps), and who is a woman, by model (crowd_cast.py CROWD, story_cast.py CAST).
-const SHORT := ["crowd_m3", "crowd_w1", "crowd_w2", "crowd_w3", "crowd_w6", "story_amma", "story_raghavan",
-	"story_muniyandi"]
+## Who walks with short steps (the women in a churidar), and who is a woman, by model (crowd_cast.py CROWD, story_cast.py
+## CAST). (No veshti now, 2026-12-10: crowd_m3, Raghavan and Muniyandi wear trousers and walk as other men.)
+const SHORT := ["crowd_w1", "crowd_w2", "crowd_w3", "crowd_w6", "story_amma"]
 const WOMEN := ["story_amma", "story_divya", "story_selvi"]
 
 static var _src := {}                                   # sex → {"anims": {name: Animation}, "leg": m, "pelvis": Vector3}

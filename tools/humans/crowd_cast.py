@@ -33,7 +33,7 @@ CROWD = [
      (0.45, 0.62, 0.85), 1101),
     ("m2", 1.0, 45, 0.62, 0.45, 0.5, "middleage_african_male", "short04", "eyebrow004", "trousers",
      (0.93, 0.93, 0.9), 1102),
-    ("m3", 1.0, 62, 0.55, 0.4, 0.48, "old_african_male", "short01", "eyebrow004", "veshti",
+    ("m3", 1.0, 62, 0.55, 0.4, 0.48, "old_african_male", "short01", "eyebrow004", "trousers",   # (no veshti: the user, 2026-12-10)
      (0.95, 0.95, 0.92), 1103),
     ("m4", 1.0, 21, 0.42, 0.5, 0.6, "young_african_male", "short02", "mindfront_eyebrows_03", "trousers",
      (0.12, 0.13, 0.16), 1104),

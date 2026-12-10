@@ -30,7 +30,7 @@ OUT = os.path.join(HERE, "..", "..", "godot", "assets", "people")
 CAST = [
     ("karthik", 1.0, 28, 0.5, 0.55, 0.58, "young_asian_male", "sf:hair09", "eyebrow004", "trousers",
      (0.25, 0.42, 0.7), 404),
-    ("raghavan", 1.0, 61, 0.6, 0.45, 0.52, "old_african_male", "short01", "eyebrow004", "veshti",
+    ("raghavan", 1.0, 61, 0.6, 0.45, 0.52, "old_african_male", "short01", "eyebrow004", "trousers",   # (no veshti: the user, 2026-12-10)
      (0.95, 0.95, 0.92), 303),
     ("suresh", 1.0, 46, 0.68, 0.5, 0.55, "middleage_asian_male", "short04", "eyebrow004", "trousers",
      (0.82, 0.76, 0.62), 909),
@@ -44,7 +44,7 @@ CAST = [
      (0.85, 0.55, 0.25), 812),
     ("ashwin", 1.0, 27, 0.5, 0.5, 0.6, "young_asian_male", "short02", "mindfront_eyebrows_03", "trousers",
      (0.15, 0.15, 0.17), 913),
-    ("muniyandi", 1.0, 63, 0.48, 0.42, 0.47, "old_african_male", "short01", "eyebrow004", "veshti",   # the watchman
+    ("muniyandi", 1.0, 63, 0.48, 0.42, 0.47, "old_african_male", "short01", "eyebrow004", "trousers",   # the watchman (trousers, not a veshti)
      (0.95, 0.95, 0.92), 1313),
     ("murugesan", 1.0, 50, 0.68, 0.6, 0.55, "middleage_african_male", "short04", "eyebrow004", "trousers",   # the inspector
      (0.55, 0.43, 0.25), 1414),
@@ -159,10 +159,13 @@ def build(c):
                     v.co.x = cx + (v.co.x - cx) * loose
                     v.co.y = cy + (v.co.y - cy) * loose
             mw = wo.matrix_world.copy()
-            wo.parent = arm
-            wo.parent_type = 'BONE'
-            wo.parent_bone = "spine_03" if wo.name.startswith("Pallu") else "pelvis"   # the drape rides the chest
-            wo.matrix_world = mw                          # (stays where it was, now moving with the body)
+            if wo.type == 'MESH' and not wo.name.startswith("Pallu"):
+                _skin_to_legs(wo, arm)                    # (a cloth round the legs follows them: it rode the pelvis
+            else:                                         #  bone, a rigid tube the feet stuck out of, walking or sitting)
+                wo.parent = arm
+                wo.parent_type = 'BONE'
+                wo.parent_bone = "spine_03" if wo.name.startswith("Pallu") else "pelvis"   # the drape rides the chest
+                wo.matrix_world = mw                      # (stays where it was, now moving with the body)
             objs.append(wo)
     # flatten the shape keys (the body's targets) so the modifiers can be exported
     for o in objs:
@@ -1342,6 +1345,34 @@ ARM_OUT = 0.10                                         # the hanging arm's elbow
 FORE_OUT = 0.03                                        # the forearm's; main() sets them wider for a churidar: the
                                                        # kameez flares from the chest and at 0.10 the arms hung
                                                        # inside it (Amma's hands hidden in her kameez)
+
+
+def _skin_to_legs(o, arm):
+    """A cloth worn round the legs (the veshti) skinned to them: the pelvis at the waist, each thigh down to its knee,
+    each calf below, by the side a vertex is on, blended across the middle (a hard split tore it between the legs)."""
+    W = arm.matrix_world
+    hip_z = (W @ arm.data.bones["thigh_l"].head_local).z
+    knee_z = (W @ arm.data.bones["calf_l"].head_local).z
+    ank_z = (W @ arm.data.bones["foot_l"].head_local).z
+    lx = (W @ arm.data.bones["thigh_l"].head_local).x
+    rx = (W @ arm.data.bones["thigh_r"].head_local).x
+    mid, half = (lx + rx) * 0.5, max(abs(lx - rx) * 0.5, 0.05)
+    g = {n: (o.vertex_groups.get(n) or o.vertex_groups.new(name=n)) for n in ("pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r")}
+    ow = o.matrix_world
+    for v in o.data.vertices:
+        p = ow @ v.co
+        t = max(0.0, min(1.0, (hip_z - 0.04 - p.z) / max(hip_z - 0.04 - knee_z, 0.05)))   # 0 at the hips, 1 at the knee
+        u = max(0.0, min(1.0, (knee_z + 0.04 - p.z) / max(knee_z - ank_z, 0.05)))          # below the knee: to the calf
+        s = max(0.0, min(1.0, 0.5 + 0.5 * (p.x - mid) / half * (1.0 if lx > rx else -1.0)))  # 1: the left leg's side
+        wp, wt, wc = 1.0 - t, t * (1.0 - u), t * u
+        g["pelvis"].add([v.index], wp, 'REPLACE')
+        g["thigh_l"].add([v.index], wt * s, 'REPLACE')
+        g["thigh_r"].add([v.index], wt * (1.0 - s), 'REPLACE')
+        g["calf_l"].add([v.index], wc * s, 'REPLACE')
+        g["calf_r"].add([v.index], wc * (1.0 - s), 'REPLACE')
+    o.parent = arm
+    o.matrix_world = ow
+    o.modifiers.new("Armature", 'ARMATURE').object = arm
 
 
 def hang_arm(a, side, out=None, back=0.04, bend=0.18):

@@ -8,7 +8,7 @@ extends RefCounted
 
 const CROWD := "res://assets/people/crowd_%s.glb"
 const CROWD_WHO := ["m1", "m2", "m3", "m4", "m5", "m6", "w1", "w2", "w3", "w4", "w5", "w6"]
-const STRIDE := {"m3": 1.0, "w1": 0.85, "w2": 0.85, "w3": 0.85, "w6": 0.85}   # m a Walk cycle (saree, veshti: shorter)
+const STRIDE := {"w1": 0.85, "w2": 0.85, "w3": 0.85, "w6": 0.85}   # m a Walk cycle (a churidar: shorter; m3's veshti gone)
 const DIR := "res://assets/people/person_%s.glb"
 const WHO := ["man_shirt", "man_shirt", "man_lungi", "woman_kurta", "woman_kurta", "woman_kurta", "woman_kurta",
 	"elder", "schoolkid"]
