@@ -1246,7 +1246,7 @@ def strip(arm, out_dir):
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for key, sex in ((("m1", "m"),) if "--manonly" in args else (("m1", "m"), ("w1", "w"))):
+    for key, sex in ((("m1", "m"),) if "--manonly" in args else (("w1", "w"),) if "--womanonly" in args else (("m1", "m"), ("w1", "w"))):
         c = [c for c in CC.CROWD if c[0] == key][0]
         SC.clear()
         SC.stride = SC.STRIDE.get(c[9], 1.0)
