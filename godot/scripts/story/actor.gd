@@ -6,6 +6,7 @@ extends Node3D
 
 const PEOPLE := "res://assets/people/%s.glb"
 const NpcLoco := preload("res://scripts/people/npc_loco.gd")
+const HandRelax := preload("res://scripts/people/hand_relax.gd")
 const WALK_STRIDE := {"story_raghavan": 1.0}  # m a Walk cycle: shorter steps in a veshti (Amma wears a churidar now: her own stride)
 
 var model: Node3D
@@ -42,6 +43,7 @@ func setup(person: String, key: String, height_fn: Callable, hair := Color(0, 0,
 		                                                 #  animated every frame: the story's people are watched)
 		for a in anim.get_animation_list():             # (every clip loops: Sit breathes, SitEat goes on eating)
 			anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+		HandRelax.apply(anim)                           # (their hands relaxed, not claws: people/hand_relax.gd)
 	play("Idle")
 
 

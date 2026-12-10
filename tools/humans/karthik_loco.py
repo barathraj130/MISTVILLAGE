@@ -396,6 +396,10 @@ def export(arm):
     for name, (fn, frames, loop) in list(AIR.items()) + list(CROUCH.items()) + list(ACTIONS.items()):
         clip(arm, name, [(1 + k, (lambda kk, f, nf, lp: (lambda a: f(a, (kk % nf) / float(nf) if lp else kk / float(nf))))(k, fn, frames, loop))
                             for k in range(frames + 1)])
+    for pose in ("relaxed", "open", "point", "phone", "papers", "fist", "grip"):   # (his hands alone, laid over any clip by
+        SC.HAND_NOW = pose                                                        #  gait.gd; made with the corrected
+        clip(arm, "Hand" + pose.capitalize(), [(1, lambda a: None), (2, lambda a: None)])   #  curl: they were claws)
+    SC.HAND_NOW = "relaxed"
     for tr in arm.animation_data.nla_tracks:
         tr.mute = False
     SC.rest(arm)

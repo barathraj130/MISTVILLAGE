@@ -28,6 +28,7 @@ const Prof := preload("res://scripts/drive/prof.gd")
 const HeadLook := preload("res://scripts/story/head_look.gd")
 const PoseFade := preload("res://scripts/pose_fade.gd")
 const Surfaces := preload("res://scripts/surfaces.gd")
+const HandRelax := preload("res://scripts/people/hand_relax.gd")
 
 const SLOW := 0.9
 const WALK := 1.4
@@ -140,7 +141,8 @@ static func use_path_clips(anim: AnimationPlayer) -> bool:
 		return false
 	var sap := aps[0] as AnimationPlayer
 	var n := 0
-	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"], ["Crouch"], ["CrouchWalk"], ["PickUp"], ["Surprise"]]:
+	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"], ["Crouch"], ["CrouchWalk"], ["PickUp"], ["Surprise"],
+			["HandOpen"], ["HandPoint"], ["HandPhone"], ["HandPapers"], ["HandFist"], ["HandGrip"], ["HandRelaxed"]]:   # (the hands: re-made, not claws)
 		var nm := StringName(pt[0])
 		if sap.has_animation(nm) and not lib.has_animation(nm):       # (the air: new)
 			lib.add_animation(nm, sap.get_animation(nm).duplicate())
@@ -151,6 +153,7 @@ static func use_path_clips(anim: AnimationPlayer) -> bool:
 			if pt.size() > 1:                            # (the five paces: all must be there for their strides)
 				n += 1
 	src.free()
+	HandRelax.apply(anim)                                # (his own Idle, Tired: the fingers relaxed, not claws)
 	lib.set_meta("loco_path", n == POINTS_PATH.size())
 	return n == POINTS_PATH.size()
 

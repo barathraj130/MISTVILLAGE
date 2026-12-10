@@ -1414,9 +1414,12 @@ def curl_finger(a, side, finger, k1, k2, k3, splay=0.0):
         out = 1.0 if (tail_of(a, chain[0]) - mid).length > d0 else -1.0
         pb.rotation_quaternion = base @ Quaternion(Vector((0, 0, 1)), out * math.radians(splay))
         bpy.context.view_layer.update()
-    target = _palm_point(a, side)
-    for b, k in zip(chain, (k1, k2, k3)):
-        _hinge(a, b, k, target, chain[2])
+    for b, k in zip(chain, (k1, k2, k3)):           # each joint SET to its angle (measured about its own X, the way
+        pb = a.pose.bones[b]                         #  this rig's fingers bend to the palm): added to the rest pose's
+        pb.rotation_mode = 'QUATERNION'              #  bend, with its side guessed from a point by the palm, the
+        d = k - _flex(a, b)                          #  hands came out as claws, the knuckles straight)
+        pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(d))
+        bpy.context.view_layer.update()
 
 
 # The hands' poses (degrees at the knuckle, middle and end joints of each finger; the thumb's three; the splay):
@@ -1424,8 +1427,8 @@ def curl_finger(a, side, finger, k1, k2, k3, splay=0.0):
 # pointing (the index straight, the rest closed); round a phone (fingers wrapped behind it, the thumb free over the
 # screen); holding papers (the thumb over, the fingers flat under); round a steering wheel.
 HANDS = {
-    "relaxed": {"index": (12, 18, 10), "middle": (16, 22, 12), "ring": (20, 25, 14), "pinky": (24, 28, 16), "thumb": (6, 10, 8), "splay": 2.0},
-    "walk": {"index": (14, 20, 12), "middle": (18, 25, 14), "ring": (22, 28, 16), "pinky": (26, 30, 18), "thumb": (8, 12, 10), "splay": 1.5},
+    "relaxed": {"index": (22, 28, 16), "middle": (26, 32, 18), "ring": (30, 35, 20), "pinky": (34, 38, 22), "thumb": (6, 10, 8), "splay": 2.0},   # (set, not added: a resting hand's curl)
+    "walk": {"index": (24, 30, 18), "middle": (28, 34, 20), "ring": (32, 37, 22), "pinky": (36, 40, 24), "thumb": (8, 12, 10), "splay": 1.5},
     "run": {"index": (34, 40, 28), "middle": (36, 42, 28), "ring": (36, 41, 28), "pinky": (36, 38, 26), "thumb": (18, 14, 10), "splay": 0.0},
     "fist": {"index": (75, 90, 60), "middle": (78, 92, 60), "ring": (80, 92, 60), "pinky": (82, 90, 58), "thumb": (35, 30, 25), "splay": 0.0},
     "open": {"index": (4, 5, 3), "middle": (5, 6, 3), "ring": (6, 7, 4), "pinky": (7, 8, 4), "thumb": (0, 4, 2), "splay": 5.0},
