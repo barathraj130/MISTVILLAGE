@@ -1296,30 +1296,47 @@ def ride(a):
                 qturn(a, bn, Quaternion((0, 0, 1), math.radians(-sg * 12)))
 
 
-def curl_fingers(a, side, deg, thumb_deg):
-    """Close the fingers towards the palm by deg at each joint (less at the knuckle), the thumb a little in. The bend
-    axis is the knuckle line (index to pinky); its sign is whichever brings the fingertip towards the palm."""
-    knuckles = head_of(a, "index_01_" + side) - head_of(a, "pinky_01_" + side)
-    if knuckles.length < 1e-4:
-        return
-    axis = knuckles.normalized()
-    palm = head_of(a, "thumb_01_" + side)
+def _flex(a, b):
+    """How far a finger joint is bent now (degrees, + toward the palm): the bone's turn from its parent's line about
+    its own X axis (on this rig a finger bends toward the palm about its local +X, in any pose)."""
+    pb = a.pose.bones[b]
+    m = a.matrix_world @ pb.matrix
+    pm = a.matrix_world @ pb.parent.matrix
+    pd = (pm.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+    cd = (m.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+    ax = (m.to_3x3() @ Vector((1.0, 0.0, 0.0))).normalized()
+    pd2, cd2 = pd - ax * pd.dot(ax), cd - ax * cd.dot(ax)
+    if pd2.length < 1e-6 or cd2.length < 1e-6:
+        return 0.0
+    return math.degrees(pd2.normalized().angle(cd2.normalized())) * (1.0 if pd.cross(cd).dot(ax) >= 0.0 else -1.0)
+
+
+def curl_fingers(a, side, deg, thumb_deg, straight=()):
+    """The hand closed by deg (0: open and straight; ~25: relaxed; ~60: holding; ~88: a fist). Each joint SET to its
+    share (the knuckle 95 %, the middle joint 105 %, the tip 65 % of deg), measured from where it is, about the
+    bone's own X axis: added to the rest pose's bend and with its side guessed from the thumb, the old curl made
+    claws (the knuckle straight, the other joints bent) and in some poses bent fingers back. straight: fingers left
+    open (("index",) points). The thumb folds in and across toward the middle finger by thumb_deg."""
     for f in ("index", "middle", "ring", "pinky"):
-        chain = ["%s_0%d_%s" % (f, j, side) for j in (1, 2, 3)]
-        if any(b not in a.pose.bones for b in chain):
-            continue
-        tip = lambda: tail_of(a, chain[2])                               # noqa: E731
-        d0 = (tip() - palm).length
-        qturn(a, chain[0], Quaternion(axis, math.radians(10)))
-        sgn = 1.0 if (tip() - palm).length < d0 else -1.0
-        qturn(a, chain[0], Quaternion(axis, math.radians(-10)))
-        for j, b in enumerate(chain):
-            qturn(a, b, Quaternion(axis, sgn * math.radians(deg * (0.7 if j == 0 else 1.0))))
-    for j in (1, 2, 3):
+        target = 3.0 if f in straight else deg
+        for j, share in ((1, 0.95), (2, 1.05), (3, 0.65)):
+            b = "%s_0%d_%s" % (f, j, side)
+            if b not in a.pose.bones:
+                continue
+            pb = a.pose.bones[b]
+            pb.rotation_mode = 'QUATERNION'
+            d = target * share - _flex(a, b)
+            pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(d))
+            bpy.context.view_layer.update()
+    zs = -1.0 if side == "l" else 1.0                   # (+X folds the thumb in, Z toward the middle finger: -Z
+    for j, fx, fz in ((1, 0.5, 0.6), (2, 0.6, 0.4), (3, 0.6, 0.0)):   #  on the left hand, +Z on the right)
         b = "thumb_0%d_%s" % (j, side)
         if b in a.pose.bones:
-            qturn(a, b, Quaternion(axis, math.radians(thumb_deg) * (1 if side == "l" else -1)))
-
+            pb = a.pose.bones[b]
+            pb.rotation_mode = 'QUATERNION'
+            pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(thumb_deg * fx)) \
+                @ Quaternion(Vector((0.0, 0.0, 1.0)), math.radians(zs * thumb_deg * fz))
+    bpy.context.view_layer.update()
 
 def hang_arm(a, side, out=0.10, back=0.04, bend=0.18):
     """An arm hanging at the side (the character faces -Y, its left is +X): the elbow just out from the waist and a

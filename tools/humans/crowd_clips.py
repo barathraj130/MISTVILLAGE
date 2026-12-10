@@ -100,6 +100,7 @@ def wave(a, k):
     sh = SC.head_of(a, "upperarm_r")
     w = sh + Vector((-0.18, -0.12, 0.2))
     SM.arm_to(a, "r", w, Vector((-1.0, 0.2, -0.6)), w + Vector((-0.04 * k, 0.0, 0.12)))
+    SC.curl_fingers(a, "r", 6.0, 0.0)                  # (the palm open: left as it was, the rest pose's claw)
 
 
 def nod(a, k):
@@ -145,7 +146,7 @@ def point(a, k):
     sh = SC.head_of(a, "upperarm_r")
     w = sh + Vector((-0.45, -0.32, 0.0 + 0.02 * k))
     SM.arm_to(a, "r", w, Vector((-0.5, 0.2, -1.0)), w + Vector((-0.2, -0.15, 0.0)))
-    SC.curl_fingers(a, "r", 60.0, 10.0)
+    SC.curl_fingers(a, "r", 70.0, 30.0, straight=("index",))   # (the index out: it was a closed fist)
     SC.turn(a, "head", 'Z', -22.0)                         # looking where he points (his right)
 
 
@@ -467,26 +468,8 @@ def _plant(a, feet, side, at, toe_deg, lift=0.0, knee=None, heel=0.0, ball=None)
 
 
 def _fist(a, side, deg=88.0, thumb=50.0):
-    """A closed fist: each finger joint bent about its own X axis (on this rig +X brings the tip in to the palm, in
-    any pose). SC.curl_fingers guesses the side from the thumb's place, and in a raised guard it guessed wrong: the
-    fingers bent back, open claws instead of fists. deg: the curl (88 a tight fist), thumb: the thumb across."""
-    for f in ("index", "middle", "ring", "pinky"):
-        for j, share in ((1, 0.85), (2, 1.05), (3, 0.65)):
-            b = "%s_0%d_%s" % (f, j, side)
-            if b in a.pose.bones:
-                pb = a.pose.bones[b]
-                pb.rotation_mode = 'QUATERNION'
-                pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(deg * share))
-    zs = -1.0 if side == "l" else 1.0                   # (the thumb across the front of the curled fingers: +X folds it in,
-    for j, fx, fz in ((1, 0.5, 0.6), (2, 0.6, 0.4), (3, 0.6, 0.0)):   #  Z toward the middle finger: -Z left, +Z right)
-        b = "thumb_0%d_%s" % (j, side)
-        if b in a.pose.bones:
-            pb = a.pose.bones[b]
-            pb.rotation_mode = 'QUATERNION'
-            pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(thumb * fx)) \
-                @ Quaternion(Vector((0.0, 0.0, 1.0)), math.radians(zs * thumb * fz))
-    bpy.context.view_layer.update()
-
+    """A closed fist (SC.curl_fingers: each joint set about its own axis, the thumb across the front)."""
+    SC.curl_fingers(a, side, deg, thumb)
 
 GUARD_W = 0.15     # the wrists either side of the chin (m): 0.1 put the fists together before it, clasped, not a guard
 GUARD_UP = -0.04   # below the chin's mark (m): the fists at the cheekbones (was -0.06)
@@ -1249,6 +1232,16 @@ def strip(arm, out_dir):
             print("FLOOR %s: under the floor: %s" % (name, ", ".join("%s %.2f" % (n, z - fz) for n, z in low[:6])), flush=True)
         sc.render.filepath = os.path.join(out_dir, "%s_%s.jpg" % (arm.name.split(".")[0], name))
         bpy.ops.render.render(write_still=True)
+        if "--hands" in sys.argv:                       # (each hand close, from the front and a little out: --hands)
+            keep = (cam.location.copy(), cam.rotation_euler.copy(), sc.render.resolution_x, sc.render.resolution_y)
+            sc.render.resolution_x = sc.render.resolution_y = 360
+            for side, sg in (("l", 1.0), ("r", -1.0)):
+                c = (SC.head_of(arm, "hand_" + side) + SC.head_of(arm, "middle_01_" + side)) * 0.5
+                cam.location = c + Vector((sg * 0.12, -0.32, 0.06))
+                cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
+                sc.render.filepath = os.path.join(out_dir, "%s_%s_h%s.jpg" % (arm.name.split(".")[0], name, side))
+                bpy.ops.render.render(write_still=True)
+            cam.location, cam.rotation_euler, sc.render.resolution_x, sc.render.resolution_y = keep
 
 
 def main():
