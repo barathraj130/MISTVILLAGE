@@ -81,7 +81,8 @@ static func step() -> String:
 static func render_scale(vp: Viewport) -> float:
 	var p: Dictionary = PRESETS[preset()]
 	var s := float(p["scale"])
-	var sz := vp.get_visible_rect().size
+	var sz: Vector2 = Vector2((vp as Window).size) if vp is Window else vp.get_visible_rect().size   # (the window's real
+	# pixels: with the UI stretched (project.godot canvas_items) the visible rect is the 1600x900 layout, not what's drawn)
 	var cap := float(p.get("max_px", 0))
 	if cap > 0.0 and sz.x * sz.y > 0.0:
 		s = minf(s, sqrt(cap / (sz.x * sz.y)))
