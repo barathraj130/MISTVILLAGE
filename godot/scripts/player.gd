@@ -63,6 +63,8 @@ const FootIK := preload("res://scripts/foot_ik.gd")
 const Gait := preload("res://scripts/gait.gd")
 const WaterPhysics := preload("res://scripts/physics/water_physics.gd")
 const Splash := preload("res://scripts/physics/splash.gd")
+const Profiles := preload("res://scripts/world/physics_profiles.gd")
+var _lean_t := 0.0                     # how long he has been leaning into a movable (its push grows: physics_profiles.gd)
 const Reach := preload("res://scripts/reach.gd")
 const Ragdoll := preload("res://scripts/ragdoll.gd")
 var ragdoll: Node                    # ragdoll.gd: a hard knock lets him fall limp (stage A5)
@@ -304,16 +306,17 @@ func _physics_process_timed(delta: float) -> void:
 	var was_air := not is_on_floor()
 	var pre := Vector3(velocity.x, 0.0, velocity.z)
 	move_and_slide()
+	var pushing := false
 	for i in get_slide_collision_count():               # (a chair in his way: he pushes it, as a man walking does)
 		var col := get_slide_collision(i)
 		var rb := col.get_collider() as RigidBody3D
 		if rb and (pre.length() > 0.02 or _want_yaw != INF):   # (leaning into it: his walk, not what's left of his speed)
 			var nrm := col.get_normal()
-			# (about 70 N while he leans into it, a person's push; more for a run; at the contact, low on it)
-			var force := 70.0 * clampf(maxf(pre.length(), 1.0), 1.0, 2.0)
-			var push := -Vector3(nrm.x, 0.0, nrm.z).normalized() * force * get_physics_process_delta_time()
-			rb.sleeping = false                          # (asleep at rest: wake it, or the push is lost)
-			rb.apply_impulse(push, col.get_position() - rb.global_position)
+			# by momentum and a man's strength, the longer he leans in the harder (physics_profiles.gd push): a bottle
+			# is nudged along at his walk, a crate slides, a full rice sack stays put
+			Profiles.push(rb, -nrm, pre.length(), _lean_t, get_physics_process_delta_time(), col.get_position())
+			pushing = true
+	_lean_t = _lean_t + get_physics_process_delta_time() if pushing else 0.0
 	if gait and _down == 0.0 and pre.length() > 1.0:     # into a wall or a post: a flinch; at a run, a stumble back
 		for i in get_slide_collision_count():
 			var c := get_slide_collision(i)

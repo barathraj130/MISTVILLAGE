@@ -21,7 +21,23 @@ const PROFILES := {
 	"bottle":      {"mass": 0.5,  "friction": 0.4,  "damp": 0.1, "adamp": 1.0, "push": true, "material": "plastic"},
 	"plank":       {"mass": 6.0,  "friction": 0.55, "damp": 0.1, "adamp": 3.0, "push": true, "material": "wood"},
 	"brick":       {"mass": 3.2,  "friction": 0.7,  "damp": 0.1, "adamp": 3.0, "push": true, "material": "stone"},
+	# (heavier things: a full LPG cylinder, a rice sack in a godown: a man leaning in can shift the cylinder, not the sack)
+	"gas_cylinder": {"mass": 30.0, "friction": 0.4, "damp": 0.1, "adamp": 4.0, "push": true, "material": "metal"},   # 14.2 kg gas + 15.5 kg steel
+	"sack":        {"mass": 50.0, "friction": 0.75, "damp": 0.1, "adamp": 6.0, "push": true, "material": "card"},     # 50 kg of rice in jute
 }
+## How much a thing bounces off a hard floor, by what it's made of (the coefficient of restitution, roughly: a plastic
+## bottle or bucket comes off a tiled floor a little, steel rings and hops, wood and stone barely, card and jute not at
+## all). Before, every material landed dead (0).
+const BOUNCE := {"plastic": 0.3, "metal": 0.22, "wood": 0.12, "stone": 0.06, "card": 0.03}
+## A person pushing (player.gd, and anyone walking into a movable): how hard, how fast. A bump is ~90 N; leaning in for
+## half a second it's ~240 N (a man's steady push). It is MOMENTUM, not a fixed shove: never more than it takes to
+## bring the thing up to his own pace (a light thing is carried or nudged along at his walk, a touch ahead if it's
+## under 2 kg: kicked), and the floor's friction (the engine's) decides what the force can move at all: a crate
+## slides, a drum moves with effort, a full rice sack (μ·m·g ≈ 370 N) stays where it is.
+const PUSH_BUMP := 90.0
+const PUSH_LEAN := 240.0
+const PUSH_POWER := 220.0                # W: a man's steady pushing power (F x v): a heavy load slows him (a drum at a
+                                         # stroll, a crate a little under his walk), a light one doesn't
 const DEFAULT := "box"
 
 
@@ -39,7 +55,7 @@ static func apply(rb: RigidBody3D, kind: String) -> void:
 	if not _mats.has(kind):
 		var m := PhysicsMaterial.new()
 		m.friction = float(p["friction"])
-		m.bounce = 0.0
+		m.bounce = float(BOUNCE.get(str(p.get("material", "wood")), 0.1))
 		_mats[kind] = m
 	rb.physics_material_override = _mats[kind]
 	rb.linear_damp = float(p["damp"])
@@ -53,3 +69,22 @@ static func apply(rb: RigidBody3D, kind: String) -> void:
 		im.name = "Impacts"
 		im.material = str(p.get("material", "wood"))
 		rb.add_child(im)
+
+
+## A push from someone walking at `pace` (m/s) along `dir` (flat), leaning in for `lean` seconds, at world point `at`;
+## for this physics tick (dt). Returns the impulse given (N·s).
+static func push(rb: RigidBody3D, dir: Vector3, pace: float, lean: float, dt: float, at: Vector3) -> float:
+	dir.y = 0.0
+	if dir.length() < 1e-4 or rb == null:
+		return 0.0
+	dir = dir.normalized()
+	var force := lerpf(PUSH_BUMP, PUSH_LEAN, clampf(lean / 0.5, 0.0, 1.0))
+	force = minf(force, PUSH_POWER / maxf(rb.linear_velocity.dot(dir), 0.3))   # (his power: the faster it goes, the less he can add)
+	var target := maxf(pace, 0.5) * (1.25 if rb.mass < 2.0 else 1.0)   # (a kick sends a light thing a little ahead)
+	var need := rb.mass * (target - rb.linear_velocity.dot(dir))         # (the momentum it lacks, to move with him)
+	if need <= 0.0:
+		return 0.0
+	var j := minf(force * dt, need)
+	rb.sleeping = false                                  # (asleep at rest: wake it, or the push is lost)
+	rb.apply_impulse(dir * j, at - rb.global_position)
+	return j

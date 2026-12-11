@@ -4,6 +4,11 @@ extends SceneTree
 ##   falling    (it lands at about 4.8 m/s: √(2 g 1.2), as it should, not slowed by damping) a crate, a steel pot, a bucket, a bottle, a brick and a carton dropped from 1.2 m onto a tiled floor:
 ##              each lands, is heard (impacts.gd: a hit, its strength), comes to rest, stays on the floor
 ##   pushed     a chair shoved at 3 m/s into a wall: it stops at the wall, heard
+##   walker     (light and heavy as they are) eight things, 0.5 kg to 50 kg, each pushed by a man walking at 1.3 m/s for
+##              2 s (physics_profiles.gd push: momentum, his strength growing as he leans in): a light thing goes with
+##              him, never faster than a kick (1.25 x his pace); a crate, a drum, a gas cylinder slide; a 50 kg rice sack
+##              doesn't move
+##   bounce     dropped from 1 m: plastic comes back up off the tiles, steel hops, stone and card barely
 ## One PHYSOBJ line per check, PASS or FAIL. Pictures with --out=DIR.
 ##   godot --path . --audio-driver Dummy --script tests/physics_objects_test.gd -- [--out=DIR]
 
@@ -158,5 +163,99 @@ func _run() -> void:
 	var cim: Node = chair.get_node("Impacts")
 	_ok("chair shoved at 4 m/s at the wall", chair.position.x < 5.85 and chair.position.x > 4.5 and int(cim.count) >= 1,
 		"stopped at x %.2f (the wall's face at 5.85), %d hits heard, the hardest %.1f m/s" % [chair.position.x, int(cim.count), float(cim.strongest)])
+	for rb in stack + fallen + [chair]:
+		(rb as Node).queue_free()
+	await _wait(0.1)
+	await _walker()
+	await _bounce()
 	print("PHYSOBJ done: %d failed" % fails)
 	quit()
+
+
+func _walker() -> void:
+	var things := [["bottle", Vector3(0.08, 0.25, 0.08), true], ["bucket", Vector3(0.3, 0.3, 0.3), true],
+		["box", Vector3(0.4, 0.3, 0.3), false], ["chair", Vector3(0.45, 0.85, 0.45), false], ["crate", Vector3(0.5, 0.4, 0.5), false],
+		["drum", Vector3(0.55, 0.85, 0.55), true], ["gas_cylinder", Vector3(0.32, 0.9, 0.32), true], ["sack", Vector3(0.6, 0.35, 0.45), false]]
+	var bodies: Array = []
+	for i in things.size():
+		var t: Array = things[i]
+		var sz: Vector3 = t[1]
+		bodies.append(_thing(str(t[0]), sz, Vector3(-6.2, sz.y * 0.5 + 0.005, -4.4 + i * 1.15), Color(0.5, 0.55, 0.6), t[2]))
+	await _wait(0.6)                                       # (settled on the floor)
+	var x0: Array = []
+	var top: Array = []
+	var t1: Array = []                                    # when it first reached 1 m/s
+	for rb in bodies:
+		x0.append((rb as RigidBody3D).global_position.x)
+		top.append(0.0)
+		t1.append(-1.0)
+	var pace := 1.3
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var lean := 0.0
+	while lean < 2.0:
+		for k in bodies.size():
+			var rb: RigidBody3D = bodies[k]
+			var sz: Vector3 = (things[k] as Array)[1]
+			Profiles.push(rb, Vector3(1, 0, 0), pace, lean, dt, rb.global_position + Vector3(-sz.x * 0.5, -sz.y * 0.2, 0.0))
+			top[k] = maxf(float(top[k]), rb.linear_velocity.x)
+			if float(t1[k]) < 0.0 and rb.linear_velocity.x >= 1.0:
+				t1[k] = lean
+		await physics_frame
+		lean += dt
+	await _wait(1.0)                                       # (then he stops: it slides to rest on the floor's friction)
+	for k in bodies.size():
+		var rb: RigidBody3D = bodies[k]
+		var kind := str((things[k] as Array)[0])
+		var moved := rb.global_position.x - float(x0[k])
+		var fast := float(top[k])
+		var ok := false
+		if kind == "sack":
+			ok = moved < 0.03
+		elif rb.mass < 2.0:
+			ok = moved > 2.0 and fast <= pace * 1.25 + 0.15 and fast >= pace * 0.9
+		else:
+			ok = moved > 0.6 and fast <= pace + 0.15
+		_ok("%s (%.1f kg) pushed by a walker at %.1f m/s for 2 s" % [kind, rb.mass, pace], ok,
+			"moved %.2f m, its fastest %.2f m/s%s" % [moved, fast, " (too heavy for one man: as it should be)" if kind == "sack" and ok else ""])
+		rb.queue_free()
+	var st := {}
+	for k in bodies.size():
+		st[str((things[k] as Array)[0])] = float(t1[k])
+	_ok("heavier loads take longer to get going", st["bottle"] < st["box"] and st["box"] <= st["chair"] and st["chair"] < st["crate"] and st["crate"] < st["drum"],
+		"seconds to 1 m/s: bottle %.2f, bucket %.2f, box %.2f, chair %.2f, crate %.2f, drum %.2f, gas cylinder %.2f; the sack never" % [st["bottle"], st["bucket"], st["box"], st["chair"], st["crate"], st["drum"], st["gas_cylinder"]])
+	await _wait(0.1)
+
+
+func _bounce() -> void:
+	var drops := [["bottle", Vector3(0.08, 0.25, 0.08), true], ["pot", Vector3(0.24, 0.16, 0.24), true],
+		["brick", Vector3(0.23, 0.075, 0.11), false], ["box", Vector3(0.4, 0.3, 0.3), false]]
+	var bodies: Array = []
+	for i in drops.size():
+		var d: Array = drops[i]
+		var sz: Vector3 = d[1]
+		var rb := _thing(str(d[0]), sz, Vector3(-2.0 + i * 1.2, 1.0 + sz.y * 0.5, 2.5), Color(0.6, 0.6, 0.6), d[2])
+		bodies.append(rb)
+	var low: Array = []
+	var back: Array = []
+	var hit: Array = []
+	for rb in bodies:
+		low.append(99.0)
+		back.append(0.0)
+		hit.append(false)
+	var t := 0.0
+	while t < 1.4:
+		await physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		for k in bodies.size():
+			var rb: RigidBody3D = bodies[k]
+			var y := rb.global_position.y
+			if not hit[k] and rb.linear_velocity.y > 0.05 and y < 0.5:
+				hit[k] = true                              # (the first contact: on its way back up)
+			if hit[k]:
+				low[k] = minf(float(low[k]), y)
+				back[k] = maxf(float(back[k]), y - float(low[k]))
+	var res := {}
+	for k in bodies.size():
+		res[str((drops[k] as Array)[0])] = float(back[k]) * 100.0
+	_ok("bounce by material, dropped from 1 m", res["bottle"] > res["brick"] and res["bottle"] > res["box"] and res["pot"] > res["brick"],
+		"plastic bottle %.1f cm, steel pot %.1f cm, brick %.1f cm, carton %.1f cm back up" % [res["bottle"], res["pot"], res["brick"], res["box"]])
