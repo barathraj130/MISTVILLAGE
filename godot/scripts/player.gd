@@ -310,6 +310,8 @@ func _physics_process_timed(delta: float) -> void:
 	for i in get_slide_collision_count():               # (a chair in his way: he pushes it, as a man walking does)
 		var col := get_slide_collision(i)
 		var rb := col.get_collider() as RigidBody3D
+		if rb is VehicleBody3D:                          # (a car is on its brake or in gear: a man leaning on it doesn't
+			continue                                     #  roll 1.2 tonnes; he just stops against it)
 		if rb and (pre.length() > 0.02 or _want_yaw != INF):   # (leaning into it: his walk, not what's left of his speed)
 			var nrm := col.get_normal()
 			# by momentum and a man's strength, the longer he leans in the harder (physics_profiles.gd push): a bottle
@@ -317,6 +319,7 @@ func _physics_process_timed(delta: float) -> void:
 			Profiles.push(rb, -nrm, pre.length(), _lean_t, get_physics_process_delta_time(), col.get_position())
 			pushing = true
 	_lean_t = _lean_t + get_physics_process_delta_time() if pushing else 0.0
+	_struck_check(get_physics_process_delta_time())
 	if gait and _down == 0.0 and pre.length() > 1.0:     # into a wall or a post: a flinch; at a run, a stumble back
 		for i in get_slide_collision_count():
 			var c := get_slide_collision(i)
@@ -499,6 +502,65 @@ func _try_step_up(delta: float) -> float:
 
 ## Pushed: by someone running into him, a shove, landing hard. push is horizontal, m/s of shove. Light (under 2.4,
 ## not hard): he stumbles a few steps to catch himself; harder: he goes over.
+## Struck by something moving (a crate a car sent flying, a drum rolling, a car or an auto edging into him): the
+## physics engine never lets a body shove a character, so this does it by momentum. Whatever closes on him (a loose
+## thing's own velocity; a vehicle's, or a traffic car's from how it moved since the last tick) shares its momentum
+## with his ~70 kg: his kick (1 + e)·m·v / (m + 70), e ≈ 0.2. Under 0.5 m/s he doesn't notice (a bottle at 10 m/s:
+## 0.08); up to 2.4 m/s he stumbles (knock); beyond it he goes over (a 50 kg sack at 6 m/s: 3; a car at 3 m/s: ~3.6).
+## Each body once in 0.6 s. Approximations: the contact is his capsule a hand wider; a traffic car weighs 1.2 t.
+const STRUCK_MASS := 70.0
+var _struck_last := {}                  # body id → [its last position, the time it last struck him (ms), the tick seen]
+var _struck_tick := 0
+var _struck_q: PhysicsShapeQueryParameters3D
+
+
+func _struck_check(dt: float) -> void:
+	if _down > 0.0 or scripted or not active or dt <= 0.0:
+		return
+	if _struck_q == null:
+		var cap := CapsuleShape3D.new()
+		cap.radius = _capsule.radius + 0.12
+		cap.height = _capsule.height
+		_struck_q = PhysicsShapeQueryParameters3D.new()
+		_struck_q.shape = cap
+		_struck_q.collide_with_areas = false
+	_struck_q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * _capsule.height * 0.5)
+	_struck_q.exclude = [get_rid()]
+	var now := Time.get_ticks_msec()
+	_struck_tick += 1
+	var me := Vector3(velocity.x, 0.0, velocity.z)
+	for hit in get_world_3d().direct_space_state.intersect_shape(_struck_q, 8):
+		var c = hit.get("collider")
+		if not (c is RigidBody3D or c is AnimatableBody3D) or (c as Node).is_ancestor_of(self) or is_ancestor_of(c):
+			continue
+		var b := c as Node3D
+		var id := b.get_instance_id()
+		var last: Array = _struck_last.get(id, [b.global_position, -9999, -9])
+		var fresh := int(last[2]) == _struck_tick - 1        # (a moved body's speed only from the tick just before: a
+		_struck_last[id] = [b.global_position, last[1], _struck_tick]   #  stale position would read as a leap)
+		if not (c is RigidBody3D) and not fresh:
+			continue
+		var v: Vector3 = (c as RigidBody3D).linear_velocity if c is RigidBody3D else (b.global_position - (last[0] as Vector3)) / dt
+		var m: float = (c as RigidBody3D).mass if c is RigidBody3D else 1200.0
+		var n := global_position - b.global_position
+		n.y = 0.0
+		if n.length() < 1e-3:
+			continue
+		n = n.normalized()
+		var closing := (Vector3(v.x, 0.0, v.z) - me).dot(n)
+		if closing < 0.4 or now - int(last[1]) < 600:
+			continue
+		var kick := 1.2 * m / (m + STRUCK_MASS) * closing
+		if kick < 0.5:
+			continue
+		_struck_last[id] = [b.global_position, now, _struck_tick]
+		print("STRUCK by %s (%.1f kg) closing at %.1f m/s: his kick %.2f m/s (%s)" % [b.name, m, closing, kick, "down" if kick >= 2.4 else "stumbles"])
+		knock(n * kick, kick >= 2.4)
+		return
+	if _struck_last.size() > 64:                         # (bodies long gone)
+		_struck_last.clear()
+
+
 func knock(push: Vector3, hard := false) -> void:
 	push.y = 0.0
 	var s := push.length()

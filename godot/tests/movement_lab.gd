@@ -83,7 +83,7 @@ func _run() -> void:
 	var only := OS.get_environment("LABONLY")             # (e.g. LABONLY=starts,crouch: just those)
 	if only != "":
 		for part in only.split(","):
-			await call("_" + {"starts": "starts_stops", "crouch": "crouch", "sit": "sit", "jump": "jump", "snap": "snap_walk", "fall": "falls", "reach": "reaches", "look": "looks", "acts": "acts", "pick": "picks"}.get(part, part))
+			await call("_" + {"starts": "starts_stops", "crouch": "crouch", "sit": "sit", "jump": "jump", "snap": "snap_walk", "fall": "falls", "reach": "reaches", "look": "looks", "acts": "acts", "pick": "picks", "struck": "struck"}.get(part, part))
 		print("MOVE done")
 		get_tree().quit()
 		return
@@ -107,6 +107,7 @@ func _run() -> void:
 	await _looks()
 	await _acts()
 	await _picks()
+	await _struck()
 	print("MOVE done")
 	get_tree().quit()
 
@@ -755,3 +756,85 @@ func _picks() -> void:
 		_report("pick_" + case[0], {"done": flag["ok"], "secs": snappedf(t, 0.01), "hand_to_object_cm": snappedf(gap * 100.0, 0.1),
 			"finger_under_floor_cm": snappedf(under * 100.0, 0.1), "worst_deg": _worst(worst), "stood": not w.gait.crouched,
 			"tree_back": w.gait.tree.active})
+
+
+## Struck (player.gd _struck_check): things sent at him standing, and a vehicle edging into him; and he walks into a
+## parked car (a man leaning on it doesn't roll it). "MOVE {test: struck_<case>}": what he did (nothing, stumbled,
+## down), the kick momentum gave him, and the car's drift.
+const Profiles := preload("res://scripts/world/physics_profiles.gd")
+func _struck() -> void:
+	var cases := [["bottle", 0.5, Vector3(0.08, 0.25, 0.08), 10.0], ["crate_slow", 18.0, Vector3(0.5, 0.4, 0.5), 2.0],
+		["crate_fast", 18.0, Vector3(0.5, 0.4, 0.5), 8.0], ["drum", 25.0, Vector3(0.55, 0.85, 0.55), 3.0],
+		["sack", 50.0, Vector3(0.6, 0.35, 0.45), 6.0], ["car_crawl", 1200.0, Vector3(1.8, 1.4, 4.2), 0.8], ["car_bump", 1200.0, Vector3(1.8, 1.4, 4.2), 4.0]]
+	for i in cases.size():
+		var cs: Array = cases[i]
+		await _place(Vector3(-140 - i * 12.0, 0, -40))
+		var sz: Vector3 = cs[2]
+		var start := w.global_position + Vector3(-(2.6 + sz.x * 0.5), sz.y * 0.5 + 0.02, 0)
+		var body: Node3D
+		var speed: float = cs[3]
+		if str(cs[0]).begins_with("car"):                 # (a traffic car: kinematic, as city_traffic.gd's)
+			var ab := AnimatableBody3D.new()
+			ab.sync_to_physics = false
+			var c := CollisionShape3D.new()
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(sz.z, sz.y, sz.x)
+			c.shape = bx
+			ab.add_child(c)
+			add_child(ab)
+			ab.global_position = w.global_position + Vector3(-(sz.z * 0.5 + 0.5), sz.y * 0.5, 0)
+			body = ab
+		else:
+			var rb := RigidBody3D.new()
+			var c := CollisionShape3D.new()
+			var bx := BoxShape3D.new()
+			bx.size = sz
+			c.shape = bx
+			rb.add_child(c)
+			Profiles.apply(rb, "crate")
+			rb.mass = float(cs[1])
+			rb.gravity_scale = 0.0                         # (sent flat at him: a thing thrown, not a fall)
+			add_child(rb)
+			rb.global_position = start
+			rb.linear_velocity = Vector3(speed, 0, 0)
+			body = rb
+		var t := 0.0
+		var stumbled := false
+		var down := false
+		while t < 2.5:
+			if body is AnimatableBody3D:
+				body.global_position += Vector3(speed / 60.0, 0, 0)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			stumbled = stumbled or w._stumble > 0.0
+			down = down or w._down > 0.0
+		var kick := 1.2 * float(cs[1]) / (float(cs[1]) + 70.0) * speed
+		_report("struck_" + str(cs[0]), {"kg": cs[1], "at_ms": speed, "kick_ms": snappedf(kick, 0.01),
+			"did": "down" if down else ("stumbled" if stumbled else "nothing")})
+		body.queue_free()
+		while w._down > 0.0 and t < 14.0:                  # (let him get up)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+	# leaning on a parked car (a VehicleBody3D on its brake)
+	await _place(Vector3(-240, 0, -40))
+	var car := VehicleBody3D.new()
+	var cc := CollisionShape3D.new()
+	var cb := BoxShape3D.new()
+	cb.size = Vector3(1.8, 1.4, 4.2)
+	cc.shape = cb
+	car.add_child(cc)
+	car.mass = 1200.0
+	add_child(car)
+	car.global_position = w.global_position + Vector3(0, 0.71, -3.4)
+	for i in 30:
+		await get_tree().physics_frame
+	var c0 := car.global_position
+	w.auto_input = Vector2(0, -1)                         # (forward: -Z, toward the car)
+	var t2 := 0.0
+	while t2 < 3.0:
+		await get_tree().physics_frame
+		t2 += 1.0 / 60.0
+	w.auto_input = Vector2.ZERO
+	_report("struck_lean_on_car", {"car_moved_m": snappedf(Vector2(car.global_position.x - c0.x, car.global_position.z - c0.z).length(), 0.001),
+		"he_reached_it": w.global_position.z < c0.z + 2.6, "he_stood": w._down == 0.0})
+	car.queue_free()

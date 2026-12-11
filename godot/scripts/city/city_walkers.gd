@@ -623,8 +623,8 @@ func _turn(q: Dictionary, dt: float, moving: bool) -> void:
 
 
 ## (world physics stage 5) A person his vehicle runs into. Slower than a walk: pushed out of its way, and cross with
-## him (crowd/Argue). Faster: knocked down along its way (as far as the speed carries them, a quarter of a metre a
-## m/s up to 4 m), on the ground a few seconds (longer the harder), then up (crowd/GetUp) and on, limping no worse;
+## him (crowd/Argue). Faster: knocked down along its way (thrown and sliding to a stop: v² / (2·0.8·g) + 0.3 m, up
+## to 9 m), on the ground a few seconds (longer the harder), then up (crowd/GetUp) and on, limping no worse;
 ## nobody is killed in this game. The vehicle gives up the momentum it gave them (a person ~70 kg), jolts, and a
 ## hard hit dents its front. People round come to look (citizens.gd gather); it's rash driving (fines.gd RASH, a
 ## collision reported), and it shakes him (stress). Someone already down is moved clear of the wheels, not hit again.
@@ -664,7 +664,9 @@ func _struck(q: Dictionary, node: Node3D) -> bool:
 		_play(q, "crowd/Argue", 1.0)
 		return true
 	var dir := hv / v
-	var fly := clampf(v * 0.25, 0.6, 4.0)
+	var fly := clampf(v * v / (2.0 * 9.81 * 0.8) + 0.3, 0.6, 9.0)   # (thrown, then sliding to a stop on the road,
+	                                                                   #  μ ≈ 0.8: ~4.7 m at 30 km/h, as a pedestrian
+	                                                                   #  throw goes. It was v x 0.25: 2 m at 30)
 	var to: Vector3 = node.global_position + dir * fly + away * maxf(hw + 0.4 - absf(side), 0.0)
 	var y: float = city.streamer.ground_near(to.x, node.global_position.y, to.z, 1.0, 1.5)
 	node.global_position = Vector3(to.x, y if not is_nan(y) else node.global_position.y, to.z)
