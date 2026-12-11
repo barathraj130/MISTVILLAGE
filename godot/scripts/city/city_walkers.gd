@@ -378,6 +378,8 @@ func _spawn(q: Dictionary, at: Vector3) -> bool:
 func _think(q: Dictionary, i: int, dt: float, me: Node3D, on_foot: bool, vel: Vector3, d: float) -> void:
 	var node: Node3D = q["node"]
 	q["timer"] = float(q["timer"]) - dt
+	if q.get("test_hold", false):                         # (testing, --strucktest: stood still, no dodging, so the
+		return                                            #  car meets them; a hit still knocks them down as ever)
 	# a vehicle coming along the footpath at them: off it, quickly
 	if not on_foot and d < 9.0 and vel.length() > 3.0:
 		var to_me := me.global_position - node.global_position
@@ -662,6 +664,7 @@ func _struck(q: Dictionary, node: Node3D) -> bool:
 		node.rotation.y = q["yaw"]
 		q["want"] = q["yaw"]
 		_play(q, "crowd/Argue", 1.0)
+		print("WALKER nudged aside at %.0f km/h: moved %.1f m, cross with him" % [v * 3.6, hw + 0.35 - absf(side)])
 		return true
 	var dir := hv / v
 	var fly := clampf(v * v / (2.0 * 9.81 * 0.8) + 0.3, 0.6, 9.0)   # (thrown, then sliding to a stop on the road,
@@ -982,6 +985,15 @@ func _left(st: Dictionary, s: float, dir: float) -> Vector3:
 func _struck_test() -> void:
 	var tree := get_tree()
 	await tree.create_timer(14.0).timeout
+	if city.walker != null:                              # (he must be driving: people only check for his vehicle
+		var wp: Vector3 = city.walker.global_position    #  then, `not on_foot`; on foot the car met nobody, ever)
+		city.car.linear_velocity = Vector3.ZERO
+		city.car.global_position = wp + Vector3(1.6, 0.8, 0.0)
+		for i in 30:
+			await tree.physics_frame
+		city.toggle_on_foot()
+		await tree.create_timer(1.0).timeout
+		print("WALKER test: he's in the car (on foot: %s)" % str(city.walker != null))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://struck"))
 	var cam := Camera3D.new()
 	add_child(cam)
@@ -999,14 +1011,21 @@ func _struck_test() -> void:
 			break
 		var node: Node3D = pick["node"]
 		var car = city.car
-		var p: Vector3 = node.global_position
+		# (the person stood on the road in the car's own lane, ahead of it: driven at from across their footpath, the
+		#  car was stopped by the kerb or a parked or passing vehicle first and never met them)
+		var cf: Vector3 = car.forward()
+		cf = Vector3(cf.x, 0, cf.z).normalized()
+		var from: Vector3 = car.global_position
+		var p: Vector3 = from + cf * (9.0 if run[1] == "fast" else 3.0)
+		var gy: float = city.streamer.ground_near(p.x, from.y, p.z, 1.0, 2.0)
+		p.y = gy if not is_nan(gy) else from.y - 0.5
+		node.global_position = p
+		pick["yaw"] = atan2(cf.z, -cf.x)                   # (side on to the car, as if crossing)
+		node.rotation.y = pick["yaw"]
 		var hd := Vector3(sin(float(pick["yaw"])), 0, cos(float(pick["yaw"])))
-		var from := p - hd.cross(Vector3.UP) * (9.0 if run[1] == "fast" else 3.0)   # (from their side)
-		var to_p := Vector3(p.x - from.x, 0, p.z - from.z).normalized()
-		car.global_transform = Transform3D(Basis.looking_at(to_p, Vector3.UP), from + Vector3.UP * 0.9)
-		if (car.forward() as Vector3).dot(to_p) < 0.0:
-			car.global_transform = Transform3D(Basis.looking_at(-to_p, Vector3.UP), from + Vector3.UP * 0.9)
-		pick["state"] = "pause"                            # (held where they are for the test)
+		var to_p := cf
+		pick["state"] = "pause"                            # (held where they are for the test, not hopping clear)
+		pick["test_hold"] = true
 		pick["timer"] = 6.0
 		car.linear_velocity = to_p * float(run[0])
 		car.autopilot = true
@@ -1017,6 +1036,21 @@ func _struck_test() -> void:
 		cam.look_at(p + Vector3.UP * 0.8)
 		cam.make_current()
 		print("WALKER test %s: the car %.0f m off at %.0f km/h" % [run[1], from.distance_to(p), float(run[0]) * 3.6])
+		var tt := 0.0                                      # (kept on the car's actual line until it's about on them:
+		while tt < 4.0 and str(pick["state"]) == "pause":  #  the car drifts on the road's camber or a kerb, and passed
+			await tree.physics_frame                       #  a metre or three wide of where it was pointed)
+			tt += 1.0 / Engine.physics_ticks_per_second
+			var cv: Vector3 = Vector3(car.linear_velocity.x, 0, car.linear_velocity.z)
+			if cv.length() < 0.5:
+				continue
+			var vd := cv.normalized()
+			var rel: Vector3 = node.global_position - car.global_position
+			var ahead: float = rel.dot(vd)
+			if ahead < 3.5:
+				break
+			var at: Vector3 = car.global_position + vd * ahead
+			var gy2: float = city.streamer.ground_near(at.x, node.global_position.y, at.z, 1.0, 2.0)
+			node.global_position = Vector3(at.x, gy2 if not is_nan(gy2) else node.global_position.y, at.z)
 		for k in 24:
 			await tree.create_timer(0.5).timeout
 			if k == 3 or k == 8 or k == 20:
@@ -1025,7 +1059,8 @@ func _struck_test() -> void:
 			if k == 6:
 				car.in_throttle = 0.0
 				car.in_brake = 1.0
-		print("WALKER test %s: their state now %s, %.1f m from where they were" % [run[1], str(pick["state"]), node.global_position.distance_to(p)])
+		print("WALKER test %s: their state now %s, %.1f m from where they were (the car now %.0f km/h)" % [run[1], str(pick["state"]), node.global_position.distance_to(p), Vector3(car.linear_velocity.x, 0, car.linear_velocity.z).length() * 3.6])
 		car.autopilot = false
+		pick.erase("test_hold")
 	print("WALKER test done")
 	tree.quit()
