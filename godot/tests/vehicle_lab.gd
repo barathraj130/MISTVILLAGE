@@ -11,12 +11,18 @@ extends Node3D
 ## --rc=sedan: that vehicle as the raycast-wheel prototype (raycast_car.gd) too, its runs reported as "sedan_rc"
 ## (the ones it has: upright, accel, brake, wet, gravel, mud, turn, corner, bumps)
 ## Run: Godot --headless --fixed-fps 60 --path godot scenes/vehicle_lab.tscn -- --vehicles=karthik_scooter,sedan
+## --impacts: only the impacts run: at 30 km/h into each movable (physics_profiles.gd: a bottle to a 50 kg rice sack),
+##   one at a time: the thing's speed after, the vehicle's speed lost, damage taken ("LAB {test: impact_<kind>}")
 ## (default: the story's own and a spread of the fleet). Numbers are for comparing before/after a change, not claims
 ## about real vehicles.
 
 const Jeep := preload("res://scripts/drive/jeep.gd")
 const RaycastCar := preload("res://scripts/drive/raycast_car.gd")
 const DEFAULT := ["karthik_scooter", "bike", "auto", "hatchback", "sedan", "luxury_suv", "bus"]
+const Profiles := preload("res://scripts/world/physics_profiles.gd")
+const IMPACT_THINGS := [["bottle", Vector3(0.08, 0.25, 0.08), true], ["bucket", Vector3(0.3, 0.3, 0.3), true],
+	["box", Vector3(0.4, 0.3, 0.3), false], ["chair", Vector3(0.45, 0.85, 0.45), false], ["crate", Vector3(0.5, 0.4, 0.5), false],
+	["drum", Vector3(0.55, 0.85, 0.55), true], ["gas_cylinder", Vector3(0.32, 0.9, 0.32), true], ["sack", Vector3(0.6, 0.35, 0.45), false]]
 
 var car: RigidBody3D                                  # jeep.gd (VehicleBody3D), or raycast_car.gd with --rc
 var results: Array = []
@@ -126,6 +132,11 @@ func _vehicle(kind: String) -> void:
 	add_child(car)
 	car.configure(kind)
 	car.autopilot = true
+	if "--impacts" in OS.get_cmdline_user_args():
+		await _impact(kind, ["none", Vector3(0.1, 0.1, 0.1), false], 30.0)   # (the baseline: the same half second, nothing hit)
+		for t in IMPACT_THINGS:
+			await _impact(kind, t, 30.0)
+		return
 	await _upright(kind)
 	await _accel(kind)
 	await _brake(kind, "brake", 1.0)
@@ -419,3 +430,65 @@ func _bump(kind: String, kmh: float) -> void:
 		if z > target + 10.0:
 			break
 	_report(kind, "bump%d" % int(kmh), {"airborne_s": snappedf(off, 0.01), "peak_jolt": snappedf(jolt, 0.1), "pitch_deg": snappedf(pitch, 0.1), "speed_kmh": snappedf(car.speed * 3.6, 0.1)})
+
+
+## At kmh into one movable standing in the lane (x = 1500): its fastest after, the vehicle's speed just before and
+## half a second after, and the damage it took (a bottle shouldn't dent a car; a 50 kg sack might mark it).
+func _impact(kind: String, thing: Array, kmh: float) -> void:
+	await _place(Vector3(1500, 0, -90))
+	car.repair()
+	var sz: Vector3 = thing[1]
+	var rb := RigidBody3D.new()
+	var cs := CollisionShape3D.new()
+	if thing[2]:
+		var c := CylinderShape3D.new()
+		c.radius = sz.x * 0.5
+		c.height = sz.y
+		cs.shape = c
+	else:
+		var b := BoxShape3D.new()
+		b.size = sz
+		cs.shape = b
+	rb.add_child(cs)
+	Profiles.apply(rb, str(thing[0]))
+	add_child(rb)
+	rb.global_position = Vector3(1500, sz.y * 0.5 + 0.01, 0.0) if str(thing[0]) != "none" else Vector3(1600, 0.06, 0.0)
+	car.freeze = true                                     # (the thing settles on the ground first: its spawn's own jolt
+	for i in 40:                                          #  isn't the hit)
+		await get_tree().physics_frame
+	car.freeze = false
+	var hits: Array = []
+	var got := func(zone: String, sev: float, _o: Object) -> void:
+		hits.append([zone, snappedf(sev, 0.01)])
+	car.impacted.connect(got)
+	var t := 0.0
+	var before := 0.0
+	var hit_t := -1.0
+	var after := 0.0
+	var fastest := 0.0
+	while t < 25.0:
+		if hit_t < 0.0:
+			_cruise(kmh / 3.6)
+		else:
+			car.in_throttle = 0.0                          # (off the pedal once it's hit: what's left is the impact's)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		var ov := rb.linear_velocity.length()
+		if hit_t < 0.0:
+			before = car.speed
+			if (ov > 0.5 and car.global_position.distance_to(rb.global_position) < 6.0) or (str(thing[0]) == "none" and car.global_position.z > -1.0):
+				hit_t = t
+		else:
+			fastest = maxf(fastest, ov)
+			if t - hit_t <= 0.5:
+				after = car.speed
+			else:
+				break
+	car.impacted.disconnect(got)
+	var m_c: float = car.mass
+	var m_o: float = rb.mass
+	_report(kind, "impact_" + str(thing[0]), {"thing_kg": m_o, "car_kg": m_c, "car_before_kmh": snappedf(before * 3.6, 0.1),
+		"car_after_kmh": snappedf(after * 3.6, 0.1), "car_lost_pct": snappedf(100.0 * (before - after) / maxf(before, 0.1), 0.1),
+		"thing_fastest_ms": snappedf(fastest, 0.01), "thing_over_car": snappedf(fastest / maxf(before, 0.1), 0.01),
+		"momentum_says_ms": snappedf(1.2 * m_c / (m_c + m_o) * before, 0.01), "hits": hits, "dented": car._dents.size()})
+	rb.queue_free()

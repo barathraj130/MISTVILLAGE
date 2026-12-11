@@ -2325,6 +2325,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var before := _v_prev
 	_v_prev = state.linear_velocity
 	if dv.length() < 3.0:
+		_thing_hit(state, before)
 		return
 	var best := -1
 	var most := 0.0
@@ -2348,6 +2349,38 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	hit_collider = state.get_contact_collider_object(best)
 	hit_shape = state.get_contact_collider_shape(best)
 	_hit(zone, severity, state.get_contact_collider_object(best))
+
+
+## A loose thing struck (a movable: physics_profiles.gd's crate, drum, gas cylinder, rice sack): what marks a panel is
+## the blow on it, not the whole car's change of speed (a 50 kg sack at 30 km/h barely slows a sedan, ~9 %, but its
+## ~450 N·s on the bumper would crack it; a bottle's ~5 N·s wouldn't). Over ~120 N·s on one contact: a light hit,
+## scaled by the impulse; each thing once in half a second (its contact lasts a few ticks).
+var _thing_hit_at := {}                 # collider id → the time it last marked us (ms)
+func _thing_hit(state: PhysicsDirectBodyState3D, before: Vector3) -> void:
+	for i in state.get_contact_count():
+		var o := state.get_contact_collider_object(i)
+		if not (o is RigidBody3D) or o is VehicleBody3D or not (o as Node).has_meta("movable"):
+			continue
+		var n := state.get_contact_local_normal(i)
+		if n.y > 0.6:
+			continue
+		var imp := state.get_contact_impulse(i).length()
+		if imp < 120.0:
+			continue
+		var now := Time.get_ticks_msec()
+		var id := (o as Object).get_instance_id()
+		if now - int(_thing_hit_at.get(id, -1000)) < 500:
+			continue
+		_thing_hit_at[id] = now
+		var ln := global_basis.inverse() * n
+		var zone := "front" if ln.z < -0.5 else ("rear" if ln.z > 0.5 else ("left" if ln.x < 0.0 else "right"))
+		hit_velocity = before
+		hit_normal = n
+		hit_point = state.get_contact_local_position(i)
+		hit_collider = o
+		hit_shape = state.get_contact_collider_shape(i)
+		_hit(zone, clampf((imp - 120.0) / 1800.0, 0.05, 0.35), o)   # (a thing, however heavy, isn't a wall)
+		return
 
 
 ## The wheels: burnt-out takes their tyres too (the rest of the time they're left as they are).
