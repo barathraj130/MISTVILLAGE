@@ -691,5 +691,9 @@ func look_test() -> void:
 		await tree.create_timer(0.8).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://look_wall.jpg"), 0.85)
+		story.wall.set("_hover", "claim_1")             # (a claim still standing, under the mouse: its nudge)
+		await tree.create_timer(0.4).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://look_wall_hover.jpg"), 0.85)
 		tree.quit()
 		return

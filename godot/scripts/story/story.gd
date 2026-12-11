@@ -3495,6 +3495,20 @@ const CLAIM_TITLES := [["9:52 PM: the message from my phone", "இரவு 9:52
 	["I withdrew four lakhs that day", "அன்னைக்கு நாலு லட்சம் நான் எடுத்தேன்"],
 	["I needed money: Divya's fees", "எனக்கு பணம் தேவை: திவ்யா ஃபீஸ்"],
 	["My alibi is only my delivery app", "என் அலிபி என் டெலிவரி ஆப் மட்டும்தான்"]]
+## What would answer each claim: a nudge on his wall's red card while it stands (wall.gd), never the evidence itself.
+## Before, he learned what he'd missed only from the conviction card, after the trial.
+const CLAIM_HINTS := [["Where was my phone at 9:40? Someone at the office building saw who went in.",
+		"9:40-க்கு என் ஃபோன் எங்க இருந்தது? ஆஃபீஸ் கட்டடத்துல யார் உள்ள போனாங்கன்னு யாரோ பார்த்திருப்பாங்க."],
+	["Was that driver really me? Something that shows how the real one dresses, or where I was.",
+		"ஓட்டினது நிஜமா நானா? உண்மையானவன் எப்படி உடுத்துவான், இல்ல நான் எங்க இருந்தேன்னு காட்டுற ஏதாவது."],
+	["Who else could have had the key that night? The garage knows who asked for one.",
+		"அன்னைக்கு ராத்திரி வேற யார் கிட்ட சாவி இருந்திருக்கலாம்? யார் சாவி கேட்டாங்கன்னு கேரேஜுக்கு தெரியும்."],
+	["What was the cash for? Sir would have written it down somewhere.",
+		"அந்தப் பணம் எதுக்கு? சார் எங்கயாவது எழுதி வச்சிருப்பார்."],
+	["Someone needed money more than me. Who was in debt, and to whom?",
+		"என்னை விட வேற ஒருத்தருக்கு பணம் அதிகமா தேவைப்பட்டது. யாருக்கு கடன், யார் கிட்ட?"],
+	["Not just my phone: proof that I was at the drops myself. A face, a camera at a door.",
+		"ஃபோன் மட்டும் இல்ல, நானே டெலிவரியில இருந்தேன்னு ஆதாரம். ஒரு முகம், ஒரு வாசல் கேமரா."]]
 
 
 func _claim_cards() -> Array:
@@ -3504,8 +3518,9 @@ func _claim_cards() -> Array:
 			var cl: Array = s.get("claims", [])
 			for i in cl.size():
 				var t: Array = CLAIM_TITLES[i] if i < CLAIM_TITLES.size() else ["Their claim", "அவங்க குற்றச்சாட்டு"]
+				var hn: Array = CLAIM_HINTS[i] if i < CLAIM_HINTS.size() else ["", ""]
 				out.append({"id": "claim_%d" % i, "kind": "claim", "title": {"en": "Their claim", "ta": "அவங்க குற்றச்சாட்டு"},
-					"body": {"en": t[0], "ta": t[1]}, "answers": cl[i].get("answers", [])})
+					"body": {"en": t[0], "ta": t[1]}, "answers": cl[i].get("answers", []), "hint": {"en": hn[0], "ta": hn[1]}})
 			break
 	return out
 

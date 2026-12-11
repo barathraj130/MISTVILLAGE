@@ -275,8 +275,8 @@ func _k() -> float:
 func _card(i: int) -> Rect2:
 	var vs := get_viewport_rect().size
 	var k := _k()
-	var w := 250.0 * k
-	var h := 132.0 * k
+	var w := 280.0 * k
+	var h := 150.0 * k
 	var gap := 14.0 * k
 	var cols := maxi(1, mini(_tags.size(), int((vs.x - 80.0 * k) / (w + gap))))
 	var rows := ceili(_tags.size() / float(cols))
@@ -414,10 +414,10 @@ func _draw_claims(vs: Vector2, k: float) -> void:
 			draw_set_transform(Vector2.ZERO)
 	# the tray: his evidence
 	var top := _card(0).position.y if not _tags.is_empty() else vs.y
-	Style.text(self, Vector2(x0, top - 22.0 * k), L({"en": "Your evidence", "ta": "உங்க சாட்சியம்"}).to_upper(), 13.0 * k, Style.DIM, 600)
+	Style.text(self, Vector2(x0, top - 22.0 * k), L({"en": "Your evidence", "ta": "உங்க சாட்சியம்"}).to_upper(), 15.0 * k, Style.DIM, 600)
 	if _tray_hint:
 		var hint := L({"en": "click a card to put it before the court  ·  right-click to read it", "ta": "கார்டை கிளிக் பண்ணி கோர்ட் முன்னாடி வைங்க  ·  ரைட்-கிளிக்: படிக்க"})
-		_at(Vector2(x0 + colw, top - 22.0 * k), hint, 14.0 * k, Color(1, 1, 1, 0.5 + 0.2 * sin(_clock * 2.5)), 400, HORIZONTAL_ALIGNMENT_RIGHT)
+		_at(Vector2(x0 + colw, top - 22.0 * k), hint, 16.0 * k, Color(1, 1, 1, 0.65 + 0.2 * sin(_clock * 2.5)), 400, HORIZONTAL_ALIGNMENT_RIGHT)
 	var wb := str(wall_broken.get("claim_%d" % _i, ""))      # (worked out on his wall: a pin on that card, no more)
 	for i in _tags.size():
 		if not _fly.is_empty() and str(_fly["tag"]) == str(_tags[i]):
@@ -463,9 +463,9 @@ func _draw_card(r: Rect2, i: int, k: float, pinned: bool, alpha := 1.0) -> void:
 	if i < 9:
 		Style.text(self, r.position + Vector2(r.size.x - 22.0 * k, 28.0 * k), str(i + 1), 13.0 * k, Color(0.4, 0.35, 0.3, alpha), 600)
 	draw_multiline_string(Style.font(600), r.position + Vector2(14.0 * k, 32.0 * k), L(ev.get("title", tag)), HORIZONTAL_ALIGNMENT_LEFT,
-		r.size.x - 44.0 * k, int(16.0 * k), 2, ink)
+		r.size.x - 44.0 * k, int(18.0 * k), 2, ink)
 	draw_multiline_string(Style.font(), r.position + Vector2(14.0 * k, 76.0 * k), L(ev.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
-		r.size.x - 28.0 * k, int(12.5 * k), 3, Color(0.3, 0.27, 0.22, alpha))
+		r.size.x - 28.0 * k, int(15.0 * k), 3, Color(0.3, 0.27, 0.22, alpha))
 	if paid:
 		Style.text(self, r.position + Vector2(14.0 * k, r.size.y - 10.0 * k), L({"en": "BOUGHT", "ta": "வாங்கியது"}), 11.0 * k, Color(Style.RED, alpha), 700)
 	if used:
