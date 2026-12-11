@@ -82,9 +82,28 @@ func _look_step(dt: float) -> void:
 			var a = story.cast[k]
 			if is_instance_valid(a) and (a as Node3D).visible and (a as Node3D).global_position.distance_to(wp) < 2.5:
 				_near = ""
+	_in_room = false
+	if _near == "" and story != null and story.room != null and is_instance_valid(story.room):
+		# (a room scene: he isn't walking, the scene has him; the clue set out in this room, the lobby camera in Kathir's
+		#  shop, the ledger in the godown, could never be looked at, its observation never reached the wall. E, free in a
+		#  room scene (its lines go on with Enter), looks at it now)
+		for tag in _shown:
+			var th = _shown[tag]
+			if not is_instance_valid(th) or story.flags.get("noticed_" + str(tag), false):
+				continue
+			var c: Dictionary = (th as Node).get_meta("clue")
+			if str((c.get("at_scene", {}) as Dictionary).get("by", "")) == "room" and (story.room as Node).is_ancestor_of(c.get("_anchor")):
+				_near = str(tag)
+				_in_room = true
 	_show_hint(_near != "", story)
 	if _near != "" and pressed:
 		_look_start(_near, story)
+
+
+var _in_room := false                      # the clue E would look at is a room scene's (no walking there)
+var _was_active := true                    # his walking before a look, given back after
+var _was_line: Array = []                  # [box shown, who, said]: the line up before a look
+var _was_model_vis := true                 # his model shown before a look
 
 
 func _show_hint(on: bool, story) -> void:
@@ -103,7 +122,13 @@ func _show_hint(on: bool, story) -> void:
 		var ta: bool = story != null and str(story.lang) == "ta"
 		_hint.text = "E: கிட்ட பாருங்க" if ta else "E: look closer"
 		var vs := get_viewport().get_visible_rect().size
-		_hint.position = Vector2(vs.x * 0.5 - 70.0, vs.y * 0.74)
+		if _in_room:                                     # (above the scene's lines, not under them)
+			var th = _shown.get(_near)
+			var lb: Dictionary = (th as Node).get_meta("clue").get("label", {}) if th != null else {}
+			_hint.text += ": " + str(lb.get("ta" if ta else "en", "")) if not lb.is_empty() else ""
+			_hint.position = Vector2(vs.x * 0.5 - _hint.get_minimum_size().x * 0.5, vs.y * 0.12)
+		else:
+			_hint.position = Vector2(vs.x * 0.5 - 70.0, vs.y * 0.74)
 
 
 func _look_start(tag: String, story) -> void:
@@ -115,18 +140,23 @@ func _look_start(tag: String, story) -> void:
 	_look_cam.near = 0.03
 	add_child(_look_cam)
 	var front: Vector3 = th.global_basis.z
-	var small: bool = str(c.get("mount", "ground")) == "wall"
+	var small: bool = str(c.get("mount", "ground")) == "wall" or (c.get("at_scene", {}) as Dictionary).has("wall")   # (set on
+	# a wall by the scene: framed close and level, as a wall thing; framed as one on the floor, 0.85 m above the lobby camera
+	# high on Kathir's wall, the look was from over the ceiling, at the roof slab)
 	var side: Vector3 = front.cross(Vector3.UP).normalized()
 	var wk = city.get("walker")
 	if wk != null and side.dot(wk.global_position - th.global_position) > 0.0:
 		side = -side                                       # (from the side he isn't standing on)
 	_look_cam.global_position = th.global_position + front * (0.7 if small else 1.2) + side * (0.25 if small else 0.7) \
 		+ Vector3.UP * (0.05 if small else 0.85)
+	_was_model_vis = wk != null and wk.get("model") != null and (wk.model as Node3D).visible
 	if wk != null and wk.get("model") != null:            # (his own head out of the way while he looks)
 		(wk.model as Node3D).visible = false
 	_look_cam.look_at(th.global_position + Vector3.UP * (0.0 if small else 0.4), Vector3.UP)
 	_look_cam.make_current()
 	_look_t = 0.0
+	_was_active = city.walker.active if city.walker else false
+	_was_line = [story.box.visible, story.who.text, story.said.text]   # (a room scene's line, given back after)
 	if city.walker:
 		city.walker.active = false
 	_hint.visible = false
@@ -145,11 +175,15 @@ func _look_end(story) -> void:
 	_look_cam = null
 	var wk = city.get("walker")
 	if wk != null and wk.get("model") != null:
-		(wk.model as Node3D).visible = true
+		(wk.model as Node3D).visible = _was_model_vis
 	if story:
-		story.box.visible = false
+		story.box.visible = bool(_was_line[0]) if _was_line.size() == 3 else false
+		if _was_line.size() == 3 and bool(_was_line[0]):
+			story.who.text = str(_was_line[1])
+			story.said.text = str(_was_line[2])
 	if city.walker:
-		city.walker.active = true
+		city.walker.active = _was_active                  # (as it was: in a room scene he wasn't walking)
+	_was_line = []
 
 
 func _process(dt: float) -> void:
@@ -609,12 +643,14 @@ func look_test() -> void:
 			continue
 		var tag: String = _shown.keys()[0]
 		var th: Node3D = _shown[tag]
+		var in_room: bool = str((th.get_meta("clue").get("at_scene", {}) as Dictionary).get("by", "")) == "room"
 		var front: Vector3 = th.global_basis.z
-		var at: Vector3 = th.global_position + front * 1.0
-		var g: float = city.streamer.height_at(at.x, at.z)
-		w.global_position = Vector3(at.x, (g if not is_nan(g) else at.y) + 0.05, at.z)
-		if w.get("model") != null:
-			(w.model as Node3D).global_rotation = Vector3(0, atan2(-front.x, -front.z), 0)
+		if not in_room:                               # (a room scene's: he isn't walking; E alone, from the scene)
+			var at: Vector3 = th.global_position + front * 1.0
+			var g: float = city.streamer.height_at(at.x, at.z)
+			w.global_position = Vector3(at.x, (g if not is_nan(g) else at.y) + 0.05, at.z)
+			if w.get("model") != null:
+				(w.model as Node3D).global_rotation = Vector3(0, atan2(-front.x, -front.z), 0)
 		var story = city.story
 		for k in story.cast:                          # (the test only: nobody standing near, so E is the thing's)
 			(story.cast[k] as Node3D).visible = false
@@ -624,7 +660,9 @@ func look_test() -> void:
 		print("LOOKTEST near %s (wanted %s) · active %s · distance %.2f · facing %.2f · walker at %s, thing at %s" % [_near, tag,
 			str(w.get("active")), Vector2(d2.x, d2.z).length(), f2.normalized().dot(Vector3(d2.x, 0, d2.z).normalized()),
 			str(w.global_position.snapped(Vector3.ONE * 0.1)), str(th.global_position.snapped(Vector3.ONE * 0.1))])
-		story.box.visible = false                     # (the test only: no line up, as before a talk)
+		if not in_room:
+			story.box.visible = false                 # (the test only: no line up, as before a talk)
+		print("LOOKTEST %s: in a room scene %s, the hint %s" % [tag, str(in_room), str(_hint != null and _hint.visible)])
 		var ev := InputEventKey.new()
 		ev.keycode = KEY_E
 		ev.pressed = true
