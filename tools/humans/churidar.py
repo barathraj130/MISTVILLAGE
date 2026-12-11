@@ -76,8 +76,9 @@ def churidar(h, arm, objs, colour, rng, spec=None):
     for (r1, z1), (r2, z2) in zip(rings, rings[1:]):
         for i in range(segs):
             j = (i + 1) % segs
-            if z2 < 0.86 and abs(math.cos(i / segs * math.tau)) > 0.985:   # the side slits from the hip down
-                continue
+            if z2 < 0.86 and abs(math.cos(i / segs * math.tau)) > 0.97:    # the side slits from the hip down (~14°
+                continue                                                         #  each side: at ~4° the panels pulled
+                                                                                 #  each other into a hoop over her lap)
             f = bm.faces.new((r1[i], r2[i], r2[j], r1[j]))
             f.material_index = 1 if z2 < 0.49 else 0          # (the hem's border band)
             for lp, (u, v) in zip(f.loops, ((i, z1), (i, z2), (i + 1, z2), (i + 1, z1))):
@@ -170,8 +171,10 @@ def churidar(h, arm, objs, colour, rng, spec=None):
     for v in ko.data.vertices:                             # (the kurti swings with each leg below the hips, as cloth does)
         up = max(0.0, min(1.0, (v.co.z - hip_z - 0.05) / 0.12))
         pel = max(0.0, min(1.0, (v.co.z - (hip_z - 0.12)) / 0.12)) * (1.0 - up)
-        front = max(0.0, min(1.0, (kcy - v.co.y + 0.02) / 0.08))   # (her front: -Y. The front panel goes with the thighs
-        share = 0.65 + 0.33 * front                        #  when she sits; at 0.65 it hung to the floor between her knees)
+        front = max(0.0, min(1.0, 0.5 + (kcy - v.co.y) / 0.04))   # (her front: -Y; the slits part the panels: the front
+        share = 0.15 + 0.83 * front                        #  goes with her thighs, over the lap when she sits; the back
+                                                           #  hangs from her hips behind. At 0.65 for both the back came
+                                                           #  forward over the lap: a hoop)
         thigh = max(0.0, 1.0 - pel - up) * share
         pel += max(0.0, 1.0 - pel - up) * (1.0 - share)
         side = max(0.0, min(1.0, 0.5 + 1.6 * sgn * v.co.x / 0.2))
