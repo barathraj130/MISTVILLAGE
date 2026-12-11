@@ -13,7 +13,7 @@ const CRUISE := {"trunk": 15.0, "primary": 13.0, "secondary": 11.5, "tertiary": 
 	"residential": 7.5, "living_street": 5.0}
 const BIG := {"trunk": 3.0, "primary": 2.5, "secondary": 2.0, "tertiary": 1.5}
 const DIMS := {"hatchback": Vector3(1.7, 1.5, 3.9), "sedan": Vector3(1.75, 1.45, 4.4), "taxi": Vector3(1.75, 1.45, 4.4),
-	"auto": Vector3(1.4, 1.75, 2.7), "bus": Vector3(2.55, 3.2, 11.0), "lorry": Vector3(2.5, 3.3, 8.2)}
+	"auto": Vector3(1.4, 1.75, 2.7), "bus": Vector3(2.55, 3.2, 10.5), "lorry": Vector3(2.5, 3.7, 8.0)}   # (the AI-made bus and lorry: tools/heavy/ai_clean.py)
 ## our own sedans that are longer than the fleet's (tools/cars/build_car.py SPECS): their own boxes
 const MODEL_DIMS := {"zyren_meridian": Vector3(1.8, 1.47, 4.6), "zyren_solenne": Vector3(1.85, 1.45, 4.9)}
 const MASS := {"hatchback": 1050.0, "sedan": 1250.0, "taxi": 1250.0, "auto": 400.0, "bus": 11000.0, "lorry": 9000.0}
