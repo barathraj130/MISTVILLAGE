@@ -413,6 +413,7 @@ func _middle(c: Dictionary, act: String, key: String, raw, at: Vector2) -> void:
 		var dest := _spot_for(raw, p, 0)
 		if dest[0] == Vector3.INF:
 			c["mid_path"] = []
+			c["mid_pi"] = 0                          # (read next time round, when the act and the key are the same)
 			return
 		c["mid_dest"] = dest
 		c["mid_path"] = _route(start, dest[0]) if act == "walk" or c["pos"].distance_to(dest[0]) > 3.0 else []
