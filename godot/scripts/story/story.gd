@@ -66,6 +66,7 @@ const Doorbell := preload("res://scripts/story/doorbell.gd")
 const Keypad := preload("res://scripts/story/keypad.gd")
 const Jigsaw := preload("res://scripts/story/jigsaw.gd")
 const Pattern := preload("res://scripts/story/pattern.gd")
+const HomeLife := preload("res://scripts/story/home_life.gd")
 const Shop := preload("res://scripts/story/shop.gd")
 const Dealer := preload("res://scripts/story/dealer.gd")
 const Standing := preload("res://scripts/story/standing.gd")
@@ -1161,10 +1162,22 @@ func _cast(spec: Dictionary) -> void:
 			act.place(Vector3(float(d["world"][0]), 0.0, float(d["world"][1])), Vector3(float(d["look_world"][0]), 0.0, float(d["look_world"][1])))
 		elif d.has("pos"):
 			act.place(_w2(d["pos"]), _w2(d.get("look", [0.0, 0.0])))
+		var busy := act.get_node_or_null("HomeLife")
 		if d.has("anim"):
+			if busy:                                     # (the scene's own pose: her chores stop)
+				busy.stop()
 			act.play(str(d["anim"]))
 			if d.has("mark") and room != null and act.has_method("pose_now"):
 				act.pose_now()                           # (put on a mark at the cut: in the pose already, not blending into it)
+		elif room != null and str(room.get_meta("room", "")) == "home" and key in ["amma", "divya"] and d.has("mark"):
+			if busy:                                     # (at home with nothing set: busy with the house: home_life.gd)
+				busy.stop()
+			var hl := HomeLife.new()
+			hl.name = "HomeLife"
+			if hl.setup(act, self, str(key), str(d["mark"])):
+				act.add_child(hl)
+			else:
+				hl.free()
 
 
 func _clear_cast() -> void:

@@ -490,7 +490,9 @@ def _chair_poly(x, y, yaw, colour=None):
         for o in new:
             if o.parent is None:
                 o.location = (x, y, 0)
-                o.rotation_euler = (0, 0, yaw)
+                o.rotation_mode = 'XYZ'                  # (glTF imports in quaternions: the euler turn was ignored,
+                o.rotation_euler = (0, 0, yaw + math.pi)  #  every chair faced the door; yaw is the way the sitter faces,
+                                                         #  as a mark's +Y: the model's own front is its -Y, 2026-12-14)
             if colour and o.type == 'MESH':
                 for ms in o.material_slots:
                     if ms.material:
@@ -907,10 +909,10 @@ def home(T):
     box((-3.25, -1.62, 1.0), (0.14, 0.08, 0.16), black, 0.03)
     cyl((-3.25, -1.2, 0.86), 0.06, 0.03, steel, 16, rot=(0, math.pi / 2, 0))
     box((-3.35, -1.2, 0.78), (0.4, 0.4, 0.04), mat("cloth_pink", (0.85, 0.42, 0.55), 0.9), 0.01)
-    chair_poly(-2.75, -1.4, -math.pi / 2, (0.7, 0.12, 0.1))
+    chair_poly(-2.75, -1.4, math.pi / 2, (0.7, 0.12, 0.1))             # (at the sewing machine, facing it)
     # the hall: plastic chairs, a TV on its cabinet, the steel almirah, a mat rolled in the corner
-    for x, y, yaw in ((-0.4, 0.9, math.pi), (0.4, 0.9, math.pi), (-0.2, -0.6, 0.0)):
-        chair_poly(x, y, yaw, (0.72, 0.12, 0.1))
+    for x, y in ((-0.4, 0.9), (0.4, 0.9), (-0.2, -0.6)):       # (each turned to the TV: the user, 2026-12-14)
+        chair_poly(x, y, math.atan2(x, 2.7 - y), (0.72, 0.12, 0.1))
     box((0.0, 2.65, 0.32), (1.1, 0.42, 0.64), wood, 0.01)
     box((0.0, 2.7, 0.92), (0.82, 0.08, 0.5), mat("tv_black", (0.02, 0.02, 0.025), 0.15), 0.01)
     almirah(1.08, -2.45, -math.pi / 2)
@@ -1660,7 +1662,8 @@ def home_detail(T):
     cyl((-1.9, 1.7, 0.53), 0.13, 0.26, steel, 20, r2=0.08)
     for k in range(2):
         cyl((-1.78 + k * 0.08, 1.58, 0.44), 0.03, 0.08, steel, 12, r2=0.035)
-    sketchfab("idli_south_indian_food", (-1.35, 1.2, 0.012), 0.48, yaw=-0.3, drop=("Material.026",), by="width")
+    table(-1.35, 1.3, 0.8, 0.55, 0.74, wood, wood)                       # (the breakfast on a small table: it sat on the
+    sketchfab("idli_south_indian_food", (-1.35, 1.25, 0.742), 0.48, yaw=-0.3, drop=("Material.026",), by="width")   # floor, the user)
     sketchfab("tea_glass__chai_glass_indian_style", (-2.02, 1.82, 0.4), 0.1, drop=("Object_11",))
     # a calendar text, a small family sign
     text("2026", (0.8, D / 2 - 0.035, 1.47), 0.06, mat("ink_red", (0.7, 0.05, 0.05), 0.6), "-y")
