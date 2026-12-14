@@ -65,6 +65,7 @@ const Dvr := preload("res://scripts/story/dvr.gd")
 const Doorbell := preload("res://scripts/story/doorbell.gd")
 const Keypad := preload("res://scripts/story/keypad.gd")
 const Jigsaw := preload("res://scripts/story/jigsaw.gd")
+const Pattern := preload("res://scripts/story/pattern.gd")
 const Shop := preload("res://scripts/story/shop.gd")
 const Dealer := preload("res://scripts/story/dealer.gd")
 const Standing := preload("res://scripts/story/standing.gd")
@@ -128,6 +129,7 @@ var _outfit := {}                      # what he bought and has on ({"top": colo
 var day_top := ""                      # the shirt he put on this morning (dress3d.gd), under anything bought
 var keypad: Control                   # a thing with a PIN, worked up close: Bala's key programmer (keypad.gd)
 var jigsaw: Control                   # a torn-up paper put back together (jigsaw.gd)
+var pattern_ui: Control               # a phone's pattern lock, read from the smudges (pattern.gd)
 var _kp := {}                          # a "keypad" step as it goes: tries, opened, the skip's own steps
 var _act := {}                         # an "act" step as it goes: which way he went, the skip's time
 var _prov := {}                        # a "provoke" step as it goes: his line, its time, Karthik's anger, what he has seen
@@ -941,6 +943,8 @@ func _next() -> void:
 			_kp = {"tries": 0, "open": false, "seen": {}}
 		"jigsaw":
 			_jg = {}
+		"pattern":
+			_pattern_start()
 		"shop":
 			if city.walker:
 				city.walker.active = false
@@ -1913,6 +1917,40 @@ func _jigsaw_open() -> void:
 	for ln in cur.get("letter", []):
 		lines.append(tr_(ln))
 	jigsaw.open(tr_(cur["title"]), lines, tr_(cur.get("nudge", {"en": ""})), int(cur.get("cols", 3)), int(cur.get("rows", 3)), step)
+
+
+## "pattern": a locked phone put in his hands ("owner"): he draws its pattern lock from the smudges (pattern.gd);
+## right, it opens on its "messages" ([who ("me" or another), {en, ta}]) and sets "flag"; given back, the story goes
+## on either way (the lines after can ask the flag). "pattern": the dots in order, 0..8 row by row; "nudge" his
+## thought after three wrong. Testing: draws it right.
+func _pattern_start() -> void:
+	if city.walker:
+		city.walker.active = false
+	pattern_ui.lang = lang
+	var msgs: Array = []
+	for m in cur.get("messages", []):
+		msgs.append([str(m[0]), tr_(m[1])])
+	pattern_ui.open(tr_(cur["owner"]), cur["pattern"], msgs, tr_(cur.get("nudge", {"en": ""})))
+	if _skip:
+		get_tree().create_timer(0.6).timeout.connect(_shot)
+		get_tree().create_timer(1.0).timeout.connect(pattern_ui.draw_answer)
+		get_tree().create_timer(3.4).timeout.connect(_shot)
+		get_tree().create_timer(4.0).timeout.connect(pattern_ui.close)
+
+
+func _pattern_solved() -> void:
+	if str(cur.get("do", "")) != "pattern":
+		return
+	flags[str(cur.get("flag", "pattern_open"))] = true
+	print("STORY pattern: unlocked")
+
+
+func _pattern_closed() -> void:
+	if str(cur.get("do", "")) != "pattern":
+		return
+	if city.walker:
+		city.walker.active = true
+	_next()
 
 
 func _jigsaw_solved() -> void:
@@ -4963,6 +5001,10 @@ func _build_ui() -> void:
 	dealer.card_closed.connect(_dealer_card_closed)
 	dealer.finance_done.connect(_finance_done)
 	ui.add_child(dealer)
+	pattern_ui = Pattern.new()
+	pattern_ui.solved.connect(_pattern_solved)
+	pattern_ui.closed.connect(_pattern_closed)
+	ui.add_child(pattern_ui)
 	jigsaw = Jigsaw.new()
 	jigsaw.solved.connect(_jigsaw_solved)
 	jigsaw.closed.connect(_jigsaw_closed)

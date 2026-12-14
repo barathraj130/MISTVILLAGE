@@ -13832,6 +13832,109 @@
   },
   {
    "do": "talk",
+   "unless": "pandi_bus_left",
+   "lines": [
+    {
+     "who": "murugesan",
+     "en": "His phone. Locked, and he's saying nothing. The lab will take two weeks to open it.",
+     "ta": "அவன் ஃபோன். பூட்டியிருக்கு, அவன் ஒண்ணும் சொல்லல. லேப் திறக்க ரெண்டு வாரம் ஆகும்.",
+     "emotion": "frustrated",
+     "intensity": "low"
+    },
+    {
+     "who": "karthik",
+     "en": "(He holds it up, screen to the light. Across the glass, the grease a thumb leaves, the same strokes over and over.) Sir. Let me try.",
+     "ta": "(அவர் அத வெளிச்சத்துக்கு காட்டறாரு. கண்ணாடி மேல, ஒரு கட்டைவிரல் விட்ட எண்ணெய் தடம், அதே கோடுகள் திரும்ப திரும்ப.) சார். நான் முயற்சி பண்றேன்."
+    }
+   ]
+  },
+  {
+   "do": "pattern",
+   "unless": "pandi_bus_left",
+   "flag": "pandi_phone_open",
+   "pattern": [
+    0,
+    3,
+    6,
+    4,
+    2,
+    5,
+    8
+   ],
+   "owner": {
+    "en": "Pandi's phone",
+    "ta": "பாண்டி ஃபோன்"
+   },
+   "nudge": {
+    "en": "(The grease is thickest where a thumb starts.)",
+    "ta": "(கட்டைவிரல் ஆரம்பிக்கிற இடத்துல தான் எண்ணெய் அதிகம்.)"
+   },
+   "messages": [
+    [
+     "S",
+     {
+      "en": "Suresh: the 11:40 to Salem. Don't come back till I call.",
+      "ta": "சுரேஷ்: 11:40 சேலம் பஸ். நான் கூப்பிடற வரைக்கும் வராத."
+     }
+    ],
+    [
+     "S",
+     {
+      "en": "Suresh: Burn the cap. And the jacket.",
+      "ta": "சுரேஷ்: தொப்பிய எரிச்சிடு. ஜாக்கெட்டயும்."
+     }
+    ],
+    [
+     "me",
+     {
+      "en": "Done. And the rest of the money?",
+      "ta": "ஆச்சு. மீதி பணம்?"
+     }
+    ],
+    [
+     "S",
+     {
+      "en": "Suresh: When the case is closed.",
+      "ta": "சுரேஷ்: கேஸ் முடிஞ்சதும்."
+     }
+    ]
+   ]
+  },
+  {
+   "do": "talk",
+   "when": "pandi_phone_open",
+   "lines": [
+    {
+     "who": "murugesan",
+     "en": "(He reads it twice. Then he looks at Pandi, and then at me.) ...I'll still need it from the lab, on paper. But now I know where to look.",
+     "ta": "(ரெண்டு தடவ படிக்கிறாரு. அப்புறம் பாண்டிய பாக்கறாரு, அப்புறம் என்ன.) ...லேப்ல இருந்து காகிதத்துல இன்னும் வேணும். ஆனா இப்போ எங்க பாக்கணும்னு தெரியும்.",
+     "emotion": "suspicious",
+     "intensity": "medium"
+    }
+   ]
+  },
+  {
+   "do": "give",
+   "when": "pandi_phone_open",
+   "item": {
+    "id": "pandi_msgs",
+    "kind": "note",
+    "title": {
+     "en": "Pandi's phone: Suresh's messages",
+     "ta": "பாண்டி ஃபோன்: சுரேஷ் மெசேஜ்கள்"
+    },
+    "from": {
+     "en": "read at the bus stand, the inspector beside me",
+     "ta": "பஸ் ஸ்டாண்ட்ல படிச்சது, இன்ஸ்பெக்டர் பக்கத்துல"
+    },
+    "body": {
+     "en": "Suresh to Pandi: 'the 11:40 to Salem, don't come back till I call', 'burn the cap, and the jacket'. Pandi: 'and the rest of the money?' Suresh: 'when the case is closed.'",
+     "ta": "சுரேஷ் பாண்டிக்கு: '11:40 சேலம் பஸ், நான் கூப்பிடற வரைக்கும் வராத', 'தொப்பிய எரிச்சிடு, ஜாக்கெட்டயும்'. பாண்டி: 'மீதி பணம்?' சுரேஷ்: 'கேஸ் முடிஞ்சதும்.'"
+    }
+   }
+  },
+  {
+   "do": "talk",
    "when": "pandi_bus_left",
    "lines": [
     {
