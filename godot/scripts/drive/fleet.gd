@@ -19,6 +19,10 @@ const LORRY_PAINT := [Color(0.85, 0.42, 0.05), Color(0.9, 0.7, 0.05), Color(0.1,
 const VARIANTS := {
 	"sedan": [["sedan", 6], ["kovira_sereno", 4], ["zyren_meridian", 3], ["kovira_heritage", 1], ["zyren_solenne", 1]],
 	"car": [["hatchback", 5], ["kovira_sereno", 2], ["zyren_meridian", 1], ["zyren_vanta", 1]],
+	## the AI-made heavy vehicles (tools/heavy/ai_clean.py): the town bus or a colourful private one; a lorry or a
+	## small goods carrier
+	"bus": [["bus", 3], ["bus_private", 2]],
+	"lorry": [["lorry", 3], ["minitruck", 3]],
 }
 ## our own cars' paints: their palettes, not the fleet's (an old Heritage is white or pale blue; a Vanta red or black)
 const OWN_PAINT := {
@@ -57,6 +61,8 @@ static func pick(kind: String, rng: RandomNumberGenerator) -> String:
 
 ## A paint for that model: our own cars' palettes where they have one, else the kind's.
 static func paint_of(kind: String, model_name: String, rng: RandomNumberGenerator) -> Color:
+	if model_name in ["bus_private", "minitruck"]:
+		return Color.WHITE
 	if OWN_PAINT.has(model_name):
 		var ps: Array = OWN_PAINT[model_name]
 		return ps[rng.randi() % ps.size()]
@@ -69,10 +75,8 @@ static func paint_for(kind: String, rng: RandomNumberGenerator) -> Color:
 			return Color(0.9, 0.72, 0.05) if rng.randf() < 0.5 else Color(0.88, 0.88, 0.86)
 		"auto":
 			return Color(0.1, 0.33, 0.12) if rng.randf() < 0.7 else Color(0.08, 0.08, 0.08)
-		"bus":
-			return BUS_PAINT[rng.randi() % BUS_PAINT.size()]
-		"lorry":
-			return LORRY_PAINT[rng.randi() % LORRY_PAINT.size()]
+		"bus", "lorry":                          # (the AI-made ones wear their own painted texture: one key, one copy)
+			return Color.WHITE
 	var total := 0
 	for p in CAR_PAINT:
 		total += p[1]
