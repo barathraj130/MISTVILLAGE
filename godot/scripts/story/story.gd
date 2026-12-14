@@ -301,6 +301,7 @@ func _process(dt: float) -> void:
 		if back:
 			city.walker.global_position = back.global_position + Vector3.UP * 0.2
 			print("STORY fell out of the room: put back by its door")
+	_door_thought(dt)
 	var _p0 := Time.get_ticks_usec()
 	_process_timed(dt)
 	Prof.add("story", _p0)
@@ -1278,6 +1279,31 @@ func _next_shot() -> void:
 ## The room's doorway is only a gap in its front wall, and the room hangs 200 m under the street: walked through,
 ## he fell under the city (the user, 2026-12-14). An invisible wall just outside the front closes it (a room is
 ## left by its Mark_door visit, never by walking out); the safety net in _process puts him back if he ever drops.
+## At the door before the house is done with him: his thought says what's still to do (the user couldn't go out
+## and didn't know why). Not when leaving is the thing to do (a visit "to": "door").
+var _door_t := 0.0
+
+
+func _door_thought(dt: float) -> void:
+	_door_t = maxf(0.0, _door_t - dt)
+	if room == null or city == null or city.walker == null or _door_t > 0.0 or str(cur.get("do", "")) != "home":
+		return
+	for v in cur.get("visits", []):
+		if str(v.get("to", "")) == "door":
+			return
+	var d := _mark("door")
+	if d == null or Vector2(city.walker.global_position.x - d.global_position.x, city.walker.global_position.z - d.global_position.z).length() > 1.0:
+		return
+	var what := _goal_first if _goal_first != "" else ""
+	_ensure_lines()
+	_sub.text = ("(Not yet. First: %s.)" % what.to_lower()) if lang == "en" else ("(இன்னும் இல்ல. முதல்ல: %s.)" % what)
+	_sub.visible = true
+	_door_t = 4.0
+	get_tree().create_timer(3.5).timeout.connect(func():
+		if _sub and _door_t <= 0.6:
+			_sub.visible = false)
+
+
 func _door_wall(body: StaticBody3D) -> void:
 	var box := AABB()
 	var first := true
@@ -3311,9 +3337,9 @@ func _walk_in(at_mark: String) -> void:
 	car.visible = false
 	car.freeze = true
 	_cams_back()
-	map.visible = false                                   # (no city map or speedometer indoors)
-	hud.visible = false
-	city.walker.camera.make_current()
+	map.visible = false                                   # (no city map indoors; the HUD stays for the time and what
+	hud.visible = true                                    #  to do next: without it, nothing said what the house wanted
+	city.walker.camera.make_current()                     #  of him, the user, 2026-12-14; its speedometer hides on foot)
 	if _ring == null:                                    # a soft ring on the floor where to go next
 		_ring = MeshInstance3D.new()
 		var tm := TorusMesh.new()
