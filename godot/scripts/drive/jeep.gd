@@ -122,6 +122,7 @@ var in_handbrake := false
 var speed := 0.0                   # forward speed, m/s
 var lights_on := false
 var honked := false
+var last_honk_ms := -1                  # (when he last sounded the horn: the traffic and the people ahead make way)
 var gear := 1                      # 0 = reverse, 1..6
 var rpm := IDLE
 var drive_kind := "diesel_suv"     # this vehicle's DRIVE profile, and what it reads from it:
@@ -2025,6 +2026,8 @@ func set_lights(on: bool) -> void:
 func honk() -> void:
 	_horn_time = 0.45
 	honked = true
+	if not autopilot:
+		last_honk_ms = Time.get_ticks_msec()
 
 
 ## 2.2 L diesel: 450 N·m across 1,600–2,800 rpm.

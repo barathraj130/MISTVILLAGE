@@ -222,6 +222,7 @@ func _process_timed(dt: float) -> void:
 	var on_foot := city.walker != null
 	if not on_foot and city.car:
 		vel = city.car.linear_velocity
+		_hurry_check(dt, vel)
 	for i in people.size():
 		var q: Dictionary = people[i]
 		if i >= want:                                          # (fewer out at this hour: they go when unseen)
@@ -482,6 +483,7 @@ func _think(q: Dictionary, i: int, dt: float, me: Node3D, on_foot: bool, vel: Ve
 					node.visible = false
 					return
 				crossed += 1
+				q.erase("hurry")
 				q["strip"] = j
 				q["pts"] = cr2["pts"]
 				q["s"] = cr2["s"]
@@ -507,6 +509,30 @@ func _think(q: Dictionary, i: int, dt: float, me: Node3D, on_foot: bool, vel: Ve
 ## How fast they're going now (m/s), eased toward what they mean to do: picking up to their pace over a second or
 ## so, slowing to a stop over a step or two (a sudden run off the footpath quicker); the walk's clip played at
 ## the pace they're actually going, so a step covers the ground it should, starting and stopping too.
+## His horn (or him stopped behind them for a few seconds): anyone crossing in front of his car hurries over, a run,
+## and round nothing on the way (they don't stand in the road waiting for a gap by a parked car).
+var _honk_seen := -1
+var _car_held := 0.0
+
+
+func _hurry_check(dt: float, vel: Vector3) -> void:
+	var car: Node3D = city.car
+	_car_held = _car_held + dt if vel.length() < 1.0 else 0.0
+	var hk := int(car.get("last_honk_ms")) if car.get("last_honk_ms") != null else -1
+	var honked := hk > 0 and hk != _honk_seen
+	_honk_seen = hk
+	if not honked and _car_held < 3.0:
+		return
+	var f: Vector3 = car.call("forward") if car.has_method("forward") else -car.global_basis.z
+	for q in people:
+		if q["state"] != "cross" or q.get("hurry", false):
+			continue
+		var rel: Vector3 = (q["node"] as Node3D).global_position - car.global_position
+		if rel.dot(f) > -2.0 and rel.length() < 30.0:
+			q["hurry"] = true
+			_anim(q, "Run", 1.2)
+
+
 func _pace(q: Dictionary, dt: float, want: float) -> float:
 	var v := float(q.get("v", 0.0))
 	var rate := 1.3 if want > v else 2.0                 # (m/s²: away gently, a stop over ~0.6 s)
@@ -544,10 +570,12 @@ func _move(q: Dictionary, dt: float) -> void:
 		if way.length() > 0.5:                           # (round a vehicle parked at the kerb, never through it)
 			var go := PedSteer.steer(get_world_3d().direct_space_state, node.global_position, way.normalized(),
 				city.streamer.parked_body, minf(PedSteer.LOOK, way.length()))
+			if go == Vector3.ZERO and q.get("hurry", false):
+				go = way.normalized()                    # (hurried: straight on over)
 			if go == Vector3.ZERO:
 				_pace(q, dt, 0.0)
 				return                                   # (in the way, for now: wait)
-			var v := _pace(q, dt, float(q["speed"]) * 1.15)
+			var v := _pace(q, dt, float(q["speed"]) * (2.6 if q.get("hurry", false) else 1.15))
 			node.global_position += go * minf(v * dt, way.length())
 			q["want"] = atan2(go.x, go.z)
 		else:
