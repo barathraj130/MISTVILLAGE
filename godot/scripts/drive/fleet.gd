@@ -22,7 +22,7 @@ const VARIANTS := {
 	## the AI-made heavy vehicles (tools/heavy/ai_clean.py): the town bus or a colourful private one; a lorry or a
 	## small goods carrier
 	"bus": [["bus", 3], ["bus_private", 2]],
-	"lorry": [["lorry", 3], ["minitruck", 3]],
+	"lorry": [["lorry", 3], ["minitruck", 3], ["tanker", 2]],
 }
 ## our own cars' paints: their palettes, not the fleet's (an old Heritage is white or pale blue; a Vanta red or black)
 const OWN_PAINT := {
@@ -61,7 +61,7 @@ static func pick(kind: String, rng: RandomNumberGenerator) -> String:
 
 ## A paint for that model: our own cars' palettes where they have one, else the kind's.
 static func paint_of(kind: String, model_name: String, rng: RandomNumberGenerator) -> Color:
-	if model_name in ["bus_private", "minitruck"]:
+	if model_name in ["bus_private", "minitruck", "tanker"]:
 		return Color.WHITE
 	if OWN_PAINT.has(model_name):
 		var ps: Array = OWN_PAINT[model_name]

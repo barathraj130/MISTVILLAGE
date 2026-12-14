@@ -16,7 +16,7 @@ const DIMS := {"hatchback": Vector3(1.7, 1.5, 3.9), "sedan": Vector3(1.75, 1.45,
 	"auto": Vector3(1.4, 1.75, 2.7), "bus": Vector3(2.55, 3.2, 10.5), "lorry": Vector3(2.5, 3.7, 8.0)}   # (the AI-made bus and lorry: tools/heavy/ai_clean.py)
 ## our own sedans that are longer than the fleet's (tools/cars/build_car.py SPECS): their own boxes
 const MODEL_DIMS := {"zyren_meridian": Vector3(1.8, 1.47, 4.6), "zyren_solenne": Vector3(1.85, 1.45, 4.9),
-	"bus_private": Vector3(2.55, 3.3, 11.0), "minitruck": Vector3(1.55, 1.9, 3.8)}
+	"bus_private": Vector3(2.55, 3.3, 11.0), "minitruck": Vector3(1.55, 1.9, 3.8), "tanker": Vector3(2.5, 3.3, 7.8)}
 const MASS := {"hatchback": 1050.0, "sedan": 1250.0, "taxi": 1250.0, "auto": 400.0, "bus": 11000.0, "lorry": 9000.0}
 const LIFT := 0.09                         # road surface above its centreline points (= streamer RANK + 0.06)
 const Dents := preload("res://scripts/drive/dents.gd")
@@ -243,6 +243,7 @@ func _physics_process_timed(delta: float) -> void:
 		_gather_peds()
 	Prof.add("tr_grid_peds", _q)
 	_q = Time.get_ticks_usec()
+	_make_way_scan(delta)
 	for i in vehicles.size():
 		var vi: Dictionary = vehicles[i]
 		vi["far"] = (vi["pos"] as Vector3).distance_to(me) > FAR
@@ -1885,7 +1886,7 @@ func _place(v: Dictionary) -> void:
 	var fwd := (b - a)
 	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
 	var left := Vector3(flat.z, 0, -flat.x)
-	var c := a.lerp(b, float(v["t"])) + left * (_lane(r) - float(v.get("pass", 0.0))) + Vector3(0, LIFT, 0)
+	var c := a.lerp(b, float(v["t"])) + left * (_lane(r) - float(v.get("pass", 0.0)) + float(v.get("aside", 0.0))) + Vector3(0, LIFT, 0)
 	v["pos"] = c
 	v["fwd"] = flat
 	c += v.get("off", Vector3.ZERO)
@@ -2129,6 +2130,7 @@ func _knocked(v: Dictionary, delta: float) -> bool:
 
 
 func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
+	_aside_step(v, delta, me)
 	if _knocked(v, delta):
 		return
 	if v.has("visit"):                                    # (at the petrol bunk: off the road, its own path)
@@ -2256,7 +2258,16 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 			gap = minf(gap, aq - float(v["half"]) - 1.5)
 	var relp := me - pos
 	var alongp := relp.dot(fwd)
-	if alongp > 0.0 and alongp < 40.0 and absf(relp.dot(Vector3(fwd.z, 0, -fwd.x))) < 2.4:
+	var latp := absf(relp.dot(Vector3(fwd.z, 0, -fwd.x)))
+	var in_car := _player_car()
+	if in_car and alongp > 0.0 and alongp < 30.0 and (player.call("forward") as Vector3).dot(fwd) < -0.5 \
+			and latp < float(v["w"]) + 1.85:              # (him over the middle into my half: not just passing)
+		v["mw"] = maxf(float(v.get("mw", 0.0)), 2.0)       # (him coming at me in my half, overtaking: over to my kerb,
+		if latp < float(v["w"]) + 1.25:                      #  onto the shoulder if need be, and by him slowly; not
+			gap = minf(gap, alongp - 2.4 - float(v["half"]))     #  nose to nose in the middle of the road, both stopped)
+		else:
+			target = minf(target, 2.5 + maxf(alongp - 8.0, 0.0) * 0.4)
+	elif alongp > 0.0 and alongp < 40.0 and latp < (float(v["w"]) + 1.25 if in_car else 2.4):
 		gap = minf(gap, alongp - 2.4 - float(v["half"]))
 	if gap < 40.0:                                        # (as far behind as this driver keeps: a time gap)
 		target = minf(target, maxf(0.0, (gap - 3.0) / float(dd["headway"])))
@@ -2292,6 +2303,94 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 	if gap < 1.0 and float(v["speed"]) < 3.0 and not v.has("blind"):   # (creeping up to the one ahead: stopped, not into it)
 		v["speed"] = 0.0
 	_move(v, target, delta)
+
+
+## ---- making way for him: the horn, or him held up behind something that isn't moving ----
+## A vehicle told to make way (v["mw"], seconds) eases over towards its own kerb (v["aside"], metres to its left,
+## onto the shoulder if the road is narrow), and back into its lane once he's by. Stopped at a bus stop or a stand it
+## keeps its wait, by the kerb; a U-turn stand-off ends (it turns back the way it came); a driver sitting stunned
+## after a knock gets going. Held up 12 s by one that still can't move and is out of sight: it's gone.
+const MW_RANGE := 35.0
+var _honk_seen := -1
+var held := 0.0                                  # (seconds he's been stopped in his car)
+var _mw_t := 0.0
+
+
+func _player_car() -> bool:
+	return player != null and player.has_method("honk") and player.has_method("forward")
+
+
+func _aside_step(v: Dictionary, delta: float, me: Vector3) -> void:
+	var mw := float(v.get("mw", 0.0))
+	var aside := float(v.get("aside", 0.0))
+	if mw <= 0.0 and aside == 0.0:
+		return
+	v["mw"] = maxf(mw - delta, 0.0)
+	var want := 0.0
+	if mw > 0.0:
+		var r: Dictionary = v["road"]
+		want = clampf(float(r["w"]) * 0.5 - _lane(r) - float(v["w"]) + 0.45, 0.0, 2.2)
+	elif ((v["pos"] as Vector3) - me).length() < 9.0:     # (he's alongside: stay over till he's by)
+		want = aside
+	v["aside"] = move_toward(aside, want, delta * 1.1)
+
+
+func _red_ahead(v: Dictionary) -> bool:
+	var pos: Vector3 = v["pos"]
+	var fwd: Vector3 = v["fwd"]
+	for s in _near(sig_grid, pos):
+		var rel2: Vector3 = (s[0] as Vector3) - pos
+		var ahead2 := rel2.dot(fwd)
+		if ahead2 < 2.0 or ahead2 > 40.0 or absf(rel2.dot(Vector3(fwd.z, 0, -fwd.x))) > 12.0:
+			continue
+		if Vector3(sin(float(s[1])), 0, cos(float(s[1]))).dot(fwd) <= -0.7 and Streamer.signal_state(float(s[2])) != 0:
+			return true
+	return false
+
+
+func _make_way_scan(delta: float) -> void:
+	if not _player_car():
+		held = 0.0
+		return
+	var lv = player.get("linear_velocity")
+	var spd: float = (lv as Vector3).length() if lv is Vector3 else 0.0
+	held = held + delta if spd < 1.0 else 0.0
+	var hk := int(player.get("last_honk_ms")) if player.get("last_honk_ms") != null else -1
+	var honked := hk > 0 and hk != _honk_seen
+	_honk_seen = hk
+	_mw_t -= delta
+	if not honked and (held < 3.0 or _mw_t > 0.0):
+		return
+	_mw_t = 0.5                                           # (held up: looked at twice a second)
+	var me: Vector3 = player.global_position
+	var pf: Vector3 = player.call("forward")
+	pf = Vector3(pf.x, 0.0, pf.z).normalized()
+	var ps := Vector3(pf.z, 0.0, -pf.x)
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var gone: Array = []
+	for v in _near(_veh_grid, me):
+		var rel: Vector3 = (v["pos"] as Vector3) - me
+		var along := rel.dot(pf)
+		if along < -3.0 or along > MW_RANGE or absf(rel.dot(ps)) > float(v["w"]) + 1.0 + (1.6 if honked else 0.6):
+			continue                                      # (not in his way)
+		if not honked and float(v["speed"]) > 1.0:
+			continue                                      # (moving: it isn't what holds him)
+		if not honked and _red_ahead(v) and not v.has("uturn"):
+			continue                                      # (a queue at a red light: he waits like everyone)
+		v["mw"] = maxf(float(v.get("mw", 0.0)), 7.0)
+		if v.has("uturn"):
+			_uturn_abort_flip(v)
+		if float(v["stunned"]) > 1.0 and not v.has("out"):
+			v["stunned"] = 1.0
+		if honked and float(v["wait"]) > 4.0:
+			v["wait"] = 4.0                               # (the bus moves off a little sooner for the horn)
+		if held > 12.0 and float(v["speed"]) < 0.5 and (cam == null or not cam.is_position_in_frustum(v["pos"])):
+			gone.append(v)
+	for v in gone:
+		stats["made_way_gone"] = int(stats.get("made_way_gone", 0)) + 1
+		_remove(v)
+	if honked:
+		stats["honks"] = int(stats.get("honks", 0)) + 1
 
 
 func _move(v: Dictionary, target: float, delta: float) -> void:

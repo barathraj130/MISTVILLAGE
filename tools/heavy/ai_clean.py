@@ -113,8 +113,19 @@ def main():
     for bd in [b for b in (arg("--rear-name", "") or "").split(";") if b.strip()]:   # (the operator's name, on white)
         z, bw, bh, txt = bd.split(",", 3)
         decal(tree, L, 0.0, float(z), float(bw), float(bh), False, (0.93, 0.93, 0.92), txt, (0.72, 0.05, 0.05), 0.0)
+    if arg("--beacons"):                                      # (flashing lamps on the roof bar: hospital.gd flashes
+        bz, by = [float(v) for v in arg("--beacons").split(",")]   #  what wears "Light blue" / "Light red")
+        for s_, name, col in ((1, "Light blue", (0.05, 0.25, 1.0)), (-1, "Light red", (1.0, 0.05, 0.03))):
+            hit = tree.ray_cast(Vector((L, s_ * by, bz)), Vector((-1, 0, 0)), 2 * L)
+            bx = (hit[0].x if hit[0] else L / 2) - 0.1
+            lamp("Beacon_" + ("L" if s_ > 0 else "R"), (bx, s_ * by, bz), (0.26, 0.42, 0.13), mat(name, col, 3.0))
     if arg("--views"):
         views(arg("--views"), L, W, H)
+    if arg("--face", "+X") == "-Y":                           # (hospital.gd's 108 faces -Y, as tools/ambulance.py's did)
+        turn = Matrix.Rotation(-math.pi / 2, 4, 'Z')
+        for o in bpy.context.scene.objects:
+            if o.parent is None:
+                o.matrix_world = turn @ o.matrix_world
     if out:                                                   # (before the preview's ground and stand-in person)
         bpy.ops.object.select_all(action='SELECT')
         bpy.ops.export_scene.gltf(filepath=os.path.abspath(out), export_format='GLB', use_selection=True,

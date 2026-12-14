@@ -24,3 +24,12 @@ c --src art/heavy_ai/bus_private_ai.glb --out $V/fleet_bus_private.glb --nose -Y
 c --src art/heavy_ai/minitruck_ai.glb --out $V/fleet_minitruck.glb --nose -Y --length 3.8 --height 1.9 \
   --fill "1.5,2.1,-0.06,0.07,0.93,0.985" --plate "TN 66 AL 3092" --plate-z "0.49,0.54" \
   --lamp-z "0.63,0.72" --lamp-y 0.52
+
+c --src art/heavy_ai/tanker_ai.glb --out $V/fleet_tanker.glb --nose -X --length 7.8 --height 3.3 \
+  --fill "3.3,4.1,-0.98,-0.78,0.96,1.08" --plate "TN 38 W 6120" --plate-z "1.0,0.89" --lamp-z "0.56,1.0" \
+  --rear-name "2.35,1.4,0.34,DRINKING WATER"
+
+# the 108 (hospital.gd): faces -Y as tools/ambulance.py's did; its roof beacons wear "Light blue" / "Light red"
+c --src art/heavy_ai/ambulance_ai.glb --out $V/ambulance.glb --nose -Y --length 5.6 --height 2.75 \
+  --fill "2.2,3.0,-0.16,0.16,0.8,0.98,30;-3.0,-2.3,-0.08,0.06,1.39,1.5" --plate "TN 38 G 1080" --plate-z "0.41,0.59" \
+  --lamp-z "1.0,1.2" --lamp-y 0.85 --beacons "2.65,0.42" --face -Y
