@@ -1131,6 +1131,8 @@ func _cast(spec: Dictionary) -> void:
 			act.place(_w2(d["pos"]), _w2(d.get("look", [0.0, 0.0])))
 		if d.has("anim"):
 			act.play(str(d["anim"]))
+			if d.has("mark") and room != null and act.has_method("pose_now"):
+				act.pose_now()                           # (put on a mark at the cut: in the pose already, not blending into it)
 
 
 func _clear_cast() -> void:
@@ -1219,6 +1221,9 @@ func _next_shot() -> void:
 		pass                                             # dialogue: framed on whoever is speaking (rooms too)
 	elif sh.get("cam") is String and room != null:
 		_room_cam(str(sh["cam"]))                        # a planned shot of the room (wide, the photos...)
+		if sh.has("line") and not _sees(str(sh["line"]["who"])):   # (but whoever speaks must be in it: the jail's wide shot
+			_auto_frame(str(sh["line"]["who"]), str(sh["line"].get("to", "")))   #  looked at a wall while he lay in the
+			#  barrack behind it; the visit's shot was straight behind him, his back filling it)
 	elif sh.has("cam_world"):                            # (a place's own shot, wherever he parked: the fair from its gate)
 		_put_cam(_wg(sh["cam_world"]), _wg(sh["look_world"]))
 	elif sh.has("cam"):
@@ -1457,7 +1462,7 @@ func _auto_frame(who: String, to := "") -> bool:
 			li = o
 	if to != "" and cast.has(to) and (cast[to] as Node3D).visible:   # a line said to someone in particular
 		li = cast[to]
-	var head := sp.global_position + Vector3.UP * (1.05 if sp.get("seated") else 1.45)     # (seated: lower)
+	var head := _head_of(sp)                             # (his head bone: seated, standing, tall or short)
 	if li != null:
 		sp.face(li.global_position, true)                # people talk to each other, not to the camera (at the cut)
 		if not li.get("seated") and li != city.walker:
@@ -1480,7 +1485,7 @@ func _auto_frame(who: String, to := "") -> bool:
 	var at: Vector3 = cands[-1]
 	var pick := -1
 	for i in cands.size():
-		if _clear(cands[i], head):
+		if _clear(cands[i], head) and not _blocked_by_cast(cands[i], head, sp):   # (and no one else's back in the way)
 			at = cands[i]
 			pick = i
 			break
@@ -1498,10 +1503,19 @@ func _auto_frame(who: String, to := "") -> bool:
 			li.who if li else "-", pick, cands.size(), str(at.snapped(Vector3.ONE * 0.1)),
 			fw.dot((at - sp.global_position).normalized())])
 	scene_cam.global_position = at
+	_aim_at(head)
+	_key_light(sp, at)
+	var shot_now := [step, shot_i]
+	get_tree().create_timer(0.45).timeout.connect(func() -> void:   # (once the clip has blended in: sat down, stood up)
+		if is_instance_valid(sp) and [step, shot_i] == shot_now and scene_cam.global_position.is_equal_approx(at):
+			_aim_at(_head_of(sp)))
+	return true
+
+
+func _aim_at(head: Vector3) -> void:
+	var at := scene_cam.global_position
 	scene_cam.look_at(head - Vector3.UP * 0.12, Vector3.UP)
 	scene_cam.fov = clampf(rad_to_deg(2.0 * atan(0.42 / maxf(at.distance_to(head), 0.5))), 12.0, 50.0)   # head and shoulders fill it
-	_key_light(sp, at)
-	return true
 
 
 ## A soft key light from beside the camera onto the speaker's face (the way films light close-ups).
@@ -1533,10 +1547,73 @@ func _pull_in(head: Vector3, cand: Vector3) -> Vector3:
 	return at if at.distance_to(head) >= 1.0 else Vector3.INF
 
 
+## Another person of the scene standing in the way between the camera and the speaker's face (people aren't solid to
+## _clear's ray): their chest or head within ~0.24 m of the line, and nearer the camera than the speaker.
+func _blocked_by_cast(from: Vector3, head: Vector3, sp: Node3D) -> bool:
+	var dir := head - from
+	var dist := dir.length()
+	if dist < 0.1:
+		return false
+	dir /= dist
+	for k in cast:
+		var o: Node3D = cast[k]
+		if o == sp or not is_instance_valid(o) or not o.visible:
+			continue
+		for hgt in [1.25, 1.55]:                          # (the chest and the head)
+			var p: Vector3 = o.global_position + Vector3.UP * float(hgt)
+			var t: float = (p - from).dot(dir)
+			if t > 0.15 and t < dist - 0.3 and (p - (from + dir * t)).length() < 0.24:   # (an over-the-shoulder shot keeps the
+				#  listener ~0.3 m off the line, a shoulder in the frame; straight behind them is 0)
+				return true
+	return false
+
+
+## Does the scene camera, as it stands, show this person's face: in the picture (above the lines' box), not behind a
+## wall, nobody in the way? (Someone not in the scene, or a voice: yes, nothing to show.)
+func _sees(who: String) -> bool:
+	var sp: Node3D = cast.get(who)
+	if sp == null or not is_instance_valid(sp) or not sp.visible:
+		return true
+	var head := _head_of(sp)
+	if not scene_cam.is_position_in_frustum(head):
+		return false
+	var vs := get_viewport().get_visible_rect().size
+	var sc := scene_cam.unproject_position(head)
+	if sc.x < vs.x * 0.06 or sc.x > vs.x * 0.94 or sc.y < vs.y * 0.06 or sc.y > vs.y * 0.74:
+		return false
+	return _clear(scene_cam.global_position, head) and not _blocked_by_cast(scene_cam.global_position, head, sp)
+
+
 func _clear(from: Vector3, to: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(from, to)
 	var space: PhysicsDirectSpaceState3D = car.get_world_3d().direct_space_state
-	return space.intersect_ray(q).is_empty()
+	var a := from
+	for i in 4:                                          # (through up to three thin things: a mesh, bars, a grille)
+		var hh := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, to))
+		if hh.is_empty():
+			return true
+		var hp: Vector3 = hh["position"]
+		var back := space.intersect_ray(PhysicsRayQueryParameters3D.create(to, hp - (to - a).normalized() * 0.01))
+		var far_side: Vector3 = back["position"] if not back.is_empty() else to
+		if far_side.distance_to(hp) > 0.08:              # (a wall: 15 cm and more; the visitors' wire mesh is a few mm,
+			return false                                 #  seen through as a camera at the window would)
+		a = far_side + (to - a).normalized() * 0.02
+	return false
+
+
+## Where a person's face is: their head bone (the cast differ in height, sit on a chair or a mat), else a guess. At the
+## cut a new clip is only starting to blend in, so _auto_frame aims again once it has.
+func _head_of(sp: Node3D) -> Vector3:
+	var base := sp.global_position + Vector3.UP * (1.05 if sp.get("seated") else 1.45)
+	var sks := sp.find_children("*", "Skeleton3D", true, false)
+	if not sks.is_empty():
+		var sk := sks[0] as Skeleton3D
+		var hb := sk.find_bone("head")
+		if hb >= 0:
+			var hp: Vector3 = sk.global_transform * sk.get_bone_global_pose(hb).origin + Vector3.UP * 0.07
+			var up := hp.y - sp.global_position.y
+			if up > 0.45 and up < 1.9:                   # (a head, sitting or standing, not a bone gone astray)
+				return Vector3(sp.global_position.x, hp.y, sp.global_position.z).lerp(hp, 0.5)
+	return base
 
 
 func _scene(dt: float) -> void:
@@ -2668,10 +2745,10 @@ func _ask_one(key: String) -> void:
 
 ## Talking on foot: the view becomes Karthik's own eyes on the person he's talking to, close, their face and
 ## shoulders filling it in a soft key light, as one sees a face across a counter or a gate.
-func _face_to_face() -> void:
+func _face_to_face(pick: Node3D = null) -> void:
 	var w: Node3D = city.walker
-	var who: Node3D = null
-	for ln in cur.get("lines", []):
+	var who: Node3D = pick
+	for ln in ([] if pick else cur.get("lines", [])):
 		var k := str(ln.get("who", ""))
 		if k != "karthik" and cast.has(k) and (cast[k] as Node3D).visible:
 			who = cast[k]
@@ -4972,6 +5049,11 @@ func _refresh() -> void:
 		"talk", "comfort_verdict", "deliver_verdict":
 			_say(cur["lines"][line_i])
 			_act_line(cur["lines"][line_i])
+			var lw := str(cur["lines"][line_i]["who"])
+			if _f2f and kind == "talk" and lw != "karthik" and lw != str(_f2f.get("who")) and cast.has(lw) \
+					and (cast[lw] as Node3D).visible:      # (someone else in the room speaks: Divya after Amma; look at her)
+				_f2f.play("Idle")
+				_face_to_face(cast[lw])
 			if _f2f and kind == "talk":                  # face to face: he talks when it's his line, listens to Karthik's
 				_f2f.play("Talk" if str(cur["lines"][line_i]["who"]) == str(_f2f.get("who")) else "Idle")
 		"drive":

@@ -399,11 +399,34 @@ func _look(sk: Skeleton3D, right: Vector3) -> void:
 	var yaw := 0.0
 	if flat.length() > 0.01:
 		yaw = clampf(face_fwd.signed_angle_to(flat.normalized(), Vector3.UP), -0.7, 0.7)
+	var pitch0 := clampf(asin(clampf(-to.y, -1.0, 1.0)), -0.05, 0.75)
+	yaw *= lerpf(1.0, 0.35, clampf(pitch0 / 0.6, 0.0, 1.0))   # (looking down at his plate the eyes do the turning;
+	#  the head turned 27° to the hand as well as bowed 45° read as a head hanging to one side)
 	var pitch := clampf(asin(clampf(-to.y, -1.0, 1.0)), -0.05, 0.75)  # (+: down; never thrown back)
-	_turn_bone(sk, "neck_01", Vector3.UP, yaw * 0.35)
-	_turn_bone(sk, "neck_01", right, -pitch * 0.3)      # (about his right: a negative turn tips the face down)
-	_turn_bone(sk, "head", Vector3.UP, yaw * 0.6)
-	_turn_bone(sk, "head", right, -pitch * 0.55)
+	# (each bone turned about its OWN axes: along the neck, then side to side as it then stands. About the world's
+	#  up and the body's right, the turn of a neck already bent over the plate twisted the head over onto his
+	#  shoulder: "while eating the head goes one-sided")
+	for bk in [["neck_01", 0.35, 0.3], ["head", 0.6, 0.55]]:
+		var bn: String = bk[0]
+		_turn_bone(sk, bn, _bone_axis(sk, bn, 1, Vector3.UP), yaw * float(bk[1]))
+		_turn_bone(sk, bn, _bone_axis(sk, bn, 0, right), -pitch * float(bk[2]))   # (a negative turn tips the face down)
+	# and the head kept level side to side (its ear-to-ear line flat), as a person's is, bowed or turned
+	var hx := _bone_axis(sk, "head", 0, right)
+	var hz := _bone_axis(sk, "head", 2, face_fwd)
+	var flat_x := hx - Vector3.UP * hx.dot(Vector3.UP)
+	if flat_x.length() > 0.2:
+		_turn_bone(sk, "head", hz, hx.signed_angle_to(flat_x.normalized(), hz))
+
+
+## One of a bone's own axes as it is posed now, in the world (0: X, side to side; 1: Y, along the bone; 2: Z, the way
+## the face looks), signed to
+## agree with `like`.
+func _bone_axis(sk: Skeleton3D, bone: String, i: int, like: Vector3) -> Vector3:
+	var b := sk.find_bone(bone)
+	if b < 0:
+		return like
+	var ax := (sk.global_basis * sk.get_bone_global_pose(b).basis)[i].normalized()
+	return ax if ax.dot(like) >= 0.0 else -ax
 
 
 ## The hand turned about its own fingers' line until the thumb points toward `want` (world): palm down or up, as

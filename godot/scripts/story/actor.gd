@@ -91,6 +91,19 @@ func play(name: String) -> void:
 		anim.speed_scale = (_speed / _stride) if name == "Walk" else ((_speed / 3.9) if name == "Run" else 1.0)
 
 
+## Be in the clip's pose now, not blending into it (someone the scene cuts to, already sitting on the mat).
+func pose_now() -> void:
+	if anim == null or anim.current_animation == "":
+		return
+	var c := anim.current_animation
+	var t := anim.current_animation_position
+	var sp := anim.speed_scale
+	anim.stop()
+	anim.play(c, 0.0)
+	anim.seek(t, true)
+	anim.speed_scale = sp
+
+
 ## Stand at (x, z) on the ground, facing towards `look` (a point).
 func place(at: Vector3, look: Vector3) -> void:
 	global_position = Vector3(at.x, _h(at.x, at.z), at.z)
