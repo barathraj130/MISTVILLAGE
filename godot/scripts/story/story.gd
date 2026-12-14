@@ -64,6 +64,7 @@ const Hide := preload("res://scripts/story/hide.gd")
 const Dvr := preload("res://scripts/story/dvr.gd")
 const Doorbell := preload("res://scripts/story/doorbell.gd")
 const Keypad := preload("res://scripts/story/keypad.gd")
+const Jigsaw := preload("res://scripts/story/jigsaw.gd")
 const Shop := preload("res://scripts/story/shop.gd")
 const Dealer := preload("res://scripts/story/dealer.gd")
 const Standing := preload("res://scripts/story/standing.gd")
@@ -126,6 +127,7 @@ const APPA_CAR := "kovira_heritage"     # appa's old car (the jeep.gd kind: tool
 var _outfit := {}                      # what he bought and has on ({"top": colour}), until he's home again
 var day_top := ""                      # the shirt he put on this morning (dress3d.gd), under anything bought
 var keypad: Control                   # a thing with a PIN, worked up close: Bala's key programmer (keypad.gd)
+var jigsaw: Control                   # a torn-up paper put back together (jigsaw.gd)
 var _kp := {}                          # a "keypad" step as it goes: tries, opened, the skip's own steps
 var _act := {}                         # an "act" step as it goes: which way he went, the skip's time
 var _prov := {}                        # a "provoke" step as it goes: his line, its time, Karthik's anger, what he has seen
@@ -348,6 +350,8 @@ func _process_timed(dt: float) -> void:
 			_covert(dt)
 		"keypad":
 			_keypad_step()
+		"jigsaw":
+			_jigsaw_step()
 		"ask":
 			_ask_step(dt)
 		"spot":
@@ -935,6 +939,8 @@ func _next() -> void:
 			_covert_start()
 		"keypad":
 			_kp = {"tries": 0, "open": false, "seen": {}}
+		"jigsaw":
+			_jg = {}
 		"shop":
 			if city.walker:
 				city.walker.active = false
@@ -1857,6 +1863,75 @@ func _prop_point(scene: String, v: Array) -> Vector3:
 	return Vector3.INF
 
 
+## Where a thing is: on a prop ("prop", [x, y, z] in it as Blender has it) or by a room's mark ("mark", [right, up,
+## ahead] of it in metres).
+func _spot_at(d: Dictionary, v: Array) -> Vector3:
+	if d.has("mark"):
+		var m := _mark(str(d["mark"]))
+		if m == null:
+			return Vector3.INF
+		return m.global_transform * Vector3(float(v[0]), float(v[1]), -float(v[2]))
+	return _prop_point(str(d.get("prop", "")), v)
+
+
+## "jigsaw": a torn-up paper at the place ("mark"/"prop" and "at"): E there lays its pieces out (jigsaw.gd), he puts
+## them back together, and "flag" is set; the step goes on when he steps back with it whole. "title", "letter" (its
+## lines, each {en, ta}), "nudge" (his thought when stuck), "cols"/"rows". Testing: opens it and sets every piece.
+var _jg := {}
+
+
+func _jigsaw_step() -> void:
+	if jigsaw.visible:
+		return
+	var w: Node3D = city.walker
+	var at := _spot_at(cur, cur.get("at", [0, 0, 0]))
+	if _skip and t_step > 1.0 and not _jg.get("opened", false):
+		_jg["opened"] = true
+		_jigsaw_open()
+		get_tree().create_timer(0.8).timeout.connect(_shot)
+		get_tree().create_timer(1.2).timeout.connect(jigsaw.solve_all)
+		get_tree().create_timer(2.0).timeout.connect(_shot)
+		get_tree().create_timer(2.6).timeout.connect(jigsaw.close)
+		return
+	if w == null or at == Vector3.INF:
+		goal.text = tr_(cur["goal"])
+		return
+	var near := Vector2(w.global_position.x - at.x, w.global_position.z - at.z).length() < 1.6
+	goal.text = tr_(cur["goal"]) + ("\nE: " + tr_(cur["prompt"]) if near else "")
+	goal.visible = true
+	var e := Input.is_key_pressed(KEY_E)
+	if e and not _e_down and near:
+		_jigsaw_open()
+	_e_down = e
+
+
+func _jigsaw_open() -> void:
+	if city.walker:
+		city.walker.active = false
+	jigsaw.lang = lang
+	var lines: Array = []
+	for ln in cur.get("letter", []):
+		lines.append(tr_(ln))
+	jigsaw.open(tr_(cur["title"]), lines, tr_(cur.get("nudge", {"en": ""})), int(cur.get("cols", 3)), int(cur.get("rows", 3)), step)
+
+
+func _jigsaw_solved() -> void:
+	if str(cur.get("do", "")) != "jigsaw":
+		return
+	_jg["solved"] = true
+	flags[str(cur.get("flag", "jigsaw_done"))] = true
+	print("STORY jigsaw: put back together")
+
+
+func _jigsaw_closed() -> void:
+	if str(cur.get("do", "")) != "jigsaw":
+		return
+	if city.walker:
+		city.walker.active = true
+	if _jg.get("solved", false):
+		_next()
+
+
 func _keypad_step() -> void:
 	if keypad.visible:
 		return
@@ -1864,9 +1939,9 @@ func _keypad_step() -> void:
 	if w == null:
 		goal.text = tr_(cur["goal"]) + "\n" + _off_key()
 		return
-	var spots := [{"kind": "device", "at": _prop_point(str(cur["prop"]), cur["device"]), "title": cur["device_name"]}]
+	var spots := [{"kind": "device", "at": _spot_at(cur, cur.get("device", [0, 0, 0])), "title": cur["device_name"]}]
 	for cl in cur.get("clues", []):
-		spots.append({"kind": "clue", "at": _prop_point(str(cur["prop"]), cl["at"]), "title": cl["title"], "text": cl["text"]})
+		spots.append({"kind": "clue", "at": _spot_at(cl if cl.has("mark") else cur, cl["at"]), "title": cl["title"], "text": cl["text"]})
 	if _skip and t_step > 1.0:                          # (testing: each clue, then the pad, the code typed)
 		_kp["skip_i"] = int(_kp.get("skip_i", 0))
 		var k: int = _kp["skip_i"]
@@ -1879,11 +1954,14 @@ func _keypad_step() -> void:
 		elif not _kp["open"]:
 			t_step = 0.0
 			_keypad_open(spots[0])
-			for ch in str(cur["code"]):
-				keypad.press(ch)
-			keypad.press("ok")
-			get_tree().create_timer(1.6).timeout.connect(_shot)
-			get_tree().create_timer(2.2).timeout.connect(keypad.close)
+			get_tree().create_timer(0.5).timeout.connect(_shot)         # (the lock as he first sees it)
+			var code := str(cur["code"])
+			get_tree().create_timer(0.9).timeout.connect(func():
+				for ch in code:
+					keypad.press(ch)
+				keypad.press("ok"))
+			get_tree().create_timer(2.4).timeout.connect(_shot)
+			get_tree().create_timer(3.0).timeout.connect(keypad.close)
 		return
 	var best := {}
 	var bd := 1.6
@@ -1927,7 +2005,7 @@ func _keypad_open(sp: Dictionary) -> void:
 		var lines: Array = []
 		for ln in cur.get("log", []):
 			lines.append(tr_(ln))
-		keypad.show_device(tr_(cur["device_name"]), str(cur["code"]), lines, bool(_kp.get("open", false)))
+		keypad.show_device(tr_(cur["device_name"]), str(cur["code"]), lines, bool(_kp.get("open", false)), str(cur.get("look", "pad")))
 	_shot()
 
 
@@ -4885,6 +4963,10 @@ func _build_ui() -> void:
 	dealer.card_closed.connect(_dealer_card_closed)
 	dealer.finance_done.connect(_finance_done)
 	ui.add_child(dealer)
+	jigsaw = Jigsaw.new()
+	jigsaw.solved.connect(_jigsaw_solved)
+	jigsaw.closed.connect(_jigsaw_closed)
+	ui.add_child(jigsaw)
 	keypad = Keypad.new()
 	keypad.closed.connect(_keypad_closed)
 	keypad.tried.connect(_keypad_tried)

@@ -14710,8 +14710,158 @@
    "lines": [
     {
      "who": "joseph",
-     "en": "(He turns the key. His hands shake.) Om Sakthi Traders' ledger. My copy. Every rupee Suresh borrowed and every rupee he didn't pay back, in the lender's own columns.",
-     "ta": "(சாவிய திருப்பறார். கை நடுங்குது.) ஓம் சக்தி டிரேடர்ஸ் லெட்ஜர். என் நகல். சுரேஷ் வாங்கின ஒவ்வொரு ரூபாயும், திருப்பி கட்டாத ஒவ்வொரு ரூபாயும், வட்டிக்காரரோட சொந்த கணக்குல.",
+     "en": "The almirah's locked inside. Suresh had a safe fitted in it last week, with a number lock. He never told me the number.",
+     "ta": "பீரோக்குள்ள பூட்டியிருக்கு. போன வாரம் சுரேஷ் அதுக்குள்ள ஒரு சேஃப் வச்சாரு, எண் பூட்டோட. எண்ண எனக்கு சொல்லல.",
+     "emotion": "nervous",
+     "intensity": "medium"
+    },
+    {
+     "who": "joseph",
+     "en": "He was here this evening. Tore up a letter, threw it in the bin by the table. He uses dates for everything, that man.",
+     "ta": "இன்னைக்கு சாயங்காலம் இங்க வந்தாரு. ஒரு கடிதத்த கிழிச்சு, டேபிள் பக்கத்து குப்பைத்தொட்டியில போட்டாரு. அந்த ஆளு எல்லாத்துக்கும் தேதி தான் வைப்பாரு.",
+     "emotion": "nervous",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "jigsaw",
+   "mark": "joseph",
+   "at": [
+    0.6,
+    0.4,
+    0.5
+   ],
+   "flag": "letter_whole",
+   "goal": {
+    "en": "The bin by the table: the letter Suresh tore up",
+    "ta": "டேபிள் பக்கத்து குப்பைத்தொட்டி: சுரேஷ் கிழிச்ச கடிதம்"
+   },
+   "prompt": {
+    "en": "put the torn letter together",
+    "ta": "கிழிஞ்ச கடிதத்த சேருங்க"
+   },
+   "title": {
+    "en": "A letter, torn into pieces",
+    "ta": "துண்டு துண்டா கிழிஞ்ச கடிதம்"
+   },
+   "nudge": {
+    "en": "(The heading's in red: that's the top. Start from the corners.)",
+    "ta": "(தலைப்பு சிவப்புல: அது தான் மேல. மூலைகள்ல இருந்து ஆரம்பி.)"
+   },
+   "letter": [
+    {
+     "en": "OM SAKTHI TRADERS, UKKADAM",
+     "ta": "ஓம் சக்தி டிரேடர்ஸ், உக்கடம்"
+    },
+    {
+     "en": "To: S. Suresh Kumar, Kongu Green Estates",
+     "ta": "பெறுநர்: எஸ். சுரேஷ் குமார், கொங்கு கிரீன் எஸ்டேட்ஸ்"
+    },
+    {
+     "en": "Your loan of Rs. 1,80,00,000 is overdue.",
+     "ta": "உங்க ₹1,80,00,000 கடன் தவணை தாண்டிடுச்சு."
+    },
+    {
+     "en": "Seven months of interest unpaid.",
+     "ta": "ஏழு மாச வட்டி கட்டல."
+    },
+    {
+     "en": "LAST DATE TO SETTLE: 14 / 08",
+     "ta": "கடைசி தேதி: 14 / 08"
+    },
+    {
+     "en": "After that we come for the land,",
+     "ta": "அதுக்கப்புறம் நிலத்துக்கு வருவோம்,"
+    },
+    {
+     "en": "and then for you.    - K. Sakthivel",
+     "ta": "அப்புறம் உங்களுக்கு.    - கே. சக்திவேல்"
+    }
+   ]
+  },
+  {
+   "do": "give",
+   "item": {
+    "id": "torn_letter",
+    "kind": "paper",
+    "title": {
+     "en": "The lender's letter (torn, put back together)",
+     "ta": "வட்டிக்காரர் கடிதம் (கிழிஞ்சு, சேர்த்தது)"
+    },
+    "from": {
+     "en": "Om Sakthi Traders, Ukkadam",
+     "ta": "ஓம் சக்தி டிரேடர்ஸ், உக்கடம்"
+    },
+    "body": {
+     "en": "Suresh's loan of Rs. 1.8 crore overdue, seven months' interest unpaid. Last date to settle: 14/08. After that, 'we come for the land, and then for you.' - K. Sakthivel",
+     "ta": "சுரேஷின் ₹1.8 கோடி கடன் தவணை தாண்டிடுச்சு, ஏழு மாச வட்டி கட்டல. கடைசி தேதி: 14/08. அதுக்கப்புறம், 'நிலத்துக்கு வருவோம், அப்புறம் உங்களுக்கு.' - கே. சக்திவேல்"
+    }
+   }
+  },
+  {
+   "do": "keypad",
+   "look": "safe",
+   "mark": "almirah",
+   "device": [
+    0.0,
+    1.0,
+    0.35
+   ],
+   "code": "1408",
+   "flag": "safe_open",
+   "device_name": {
+    "en": "the safe in the almirah",
+    "ta": "பீரோக்குள்ள சேஃப்"
+   },
+   "goal": {
+    "en": "Open the safe in the almirah",
+    "ta": "பீரோக்குள்ள இருக்கிற சேஃப்ப திறங்க"
+   },
+   "nudge": {
+    "en": "(Joseph said he uses dates. The letter gave him one date that mattered.)",
+    "ta": "(அவர் தேதி தான் வைப்பாருன்னு ஜோசப் சொன்னாரு. கடிதத்துல அவருக்கு முக்கியமான ஒரே தேதி.)"
+   },
+   "clues": [
+    {
+     "mark": "almirah",
+     "at": [
+      0.55,
+      1.55,
+      0.35
+     ],
+     "title": {
+      "en": "a calendar on the almirah door",
+      "ta": "பீரோ கதவுல ஒரு காலண்டர்"
+     },
+     "text": {
+      "en": "August. One day circled hard in red ink, the pen gone through the paper. Beside it, in Suresh's hand: 'K.S.'\n\n(K. Sakthivel. The lender.)",
+      "ta": "ஆகஸ்ட். ஒரு நாள சிவப்பு மையில அழுத்தமா வட்டம் போட்டிருக்கு, பேனா பேப்பர கிழிச்சிருக்கு. பக்கத்துல, சுரேஷ் கையெழுத்துல: 'K.S.'\n\n(கே. சக்திவேல். வட்டிக்காரர்.)"
+     }
+    }
+   ],
+   "log": [
+    {
+     "en": "Inside: a cloth-bound ledger, 'OM SAKTHI TRADERS'.",
+     "ta": "உள்ள: துணி அட்டை போட்ட லெட்ஜர், 'ஓம் சக்தி டிரேடர்ஸ்'."
+    },
+    {
+     "en": "Under it, two bundles of cash, still banded.",
+     "ta": "அதுக்கு கீழ, ரெண்டு பணக்கட்டு, பேண்ட் போட்டபடியே."
+    },
+    {
+     "en": "And a white cap, folded flat.",
+     "ta": "அப்புறம் ஒரு வெள்ள தொப்பி, மடிச்சு வச்சது."
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "joseph",
+     "en": "(The safe door swings open. Joseph's hands shake.) Om Sakthi Traders' ledger. My copy. Every rupee Suresh borrowed and every rupee he didn't pay back, in the lender's own columns.",
+     "ta": "(சேஃப் கதவு திறக்குது. ஜோசப் கை நடுங்குது.) ஓம் சக்தி டிரேடர்ஸ் லெட்ஜர். என் நகல். சுரேஷ் வாங்கின ஒவ்வொரு ரூபாயும், திருப்பி கட்டாத ஒவ்வொரு ரூபாயும், வட்டிக்காரரோட சொந்த கணக்குல.",
      "emotion": "nervous",
      "intensity": "high"
     },
