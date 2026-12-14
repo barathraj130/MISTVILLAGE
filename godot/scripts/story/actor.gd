@@ -60,6 +60,16 @@ func tint_cloth(part: String, c: Color) -> void:
 				m3.set_surface_override_material(i, dup)
 
 
+## The clothes' own colour again (as the model came).
+func untint_cloth(part: String) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false) if model else []:
+		var m3 := mi as MeshInstance3D
+		for i in m3.mesh.get_surface_count():
+			var mat := m3.mesh.surface_get_material(i)
+			if mat is BaseMaterial3D and mat.resource_name.to_lower().begins_with(part + " "):
+				m3.set_surface_override_material(i, null)
+
+
 ## The hair's colour (the exported hair texture is a light brown; Blender's tint doesn't survive the export): the
 ## hair material's albedo multiplies its texture.
 func _tint_hair(c: Color) -> void:

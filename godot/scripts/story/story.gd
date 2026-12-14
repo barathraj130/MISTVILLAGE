@@ -1117,6 +1117,16 @@ func _cast(spec: Dictionary) -> void:
 				dvr._cap(a)
 		var act: Node3D = cast[key]
 		act.visible = true
+		for part in ["top", "pants"]:                    # (clothes for this scene: the jail's white shirt and pyjama;
+			if d.has(part):                              #  his own clothes back the next time he's cast without them)
+				act.tint_cloth(part, Color.html(str(d[part])))
+				act.set_meta("worn_" + part, true)
+			elif act.has_meta("worn_" + part):
+				act.remove_meta("worn_" + part)
+				var own: String = str(data["people"].get(key, {}).get(part, ""))
+				act.untint_cloth(part)
+				if own != "":
+					act.tint_cloth(part, Color.html(own))
 		if d.has("mark") and room != null:
 			_to_mark(act, str(d["mark"]))
 			if d.has("turn"):                            # (at the door, facing in: a visitor)
@@ -1422,6 +1432,8 @@ func _room_cam(name: String) -> void:
 		return
 	scene_cam.global_position = c.global_position
 	scene_cam.look_at(l.global_position, Vector3.UP)
+	scene_cam.fov = 50.0                                 # (the room's lens: a close-up before had narrowed it, and the
+	#                                                       "wide" shot came out as a wall filling the picture)
 
 
 ## Place the scene camera at `at` looking at `look`, but never behind a wall: if something solid stands between
@@ -1581,7 +1593,13 @@ func _sees(who: String) -> bool:
 	var sc := scene_cam.unproject_position(head)
 	if sc.x < vs.x * 0.06 or sc.x > vs.x * 0.94 or sc.y < vs.y * 0.06 or sc.y > vs.y * 0.74:
 		return false
-	return _clear(scene_cam.global_position, head) and not _blocked_by_cast(scene_cam.global_position, head, sp)
+	var to_cam := scene_cam.global_position - head
+	var fw: Vector3 = sp.global_basis.z                  # (the model's front)
+	if to_cam.length() < 6.0 and Vector2(fw.x, fw.z).normalized().dot(Vector2(to_cam.x, to_cam.z).normalized()) < -0.3:
+		return false                                     # (near, and his back to us: the visit's shot was over his head)
+	var near := scene_cam.global_position.distance_to(head) < 4.5   # (far off, a wide shot of a full room: someone
+	return _clear(scene_cam.global_position, head) and not (near and _blocked_by_cast(scene_cam.global_position, head, sp))
+	#  half across another in the gallery is still there, as a wide shot shows a crowd)
 
 
 func _clear(from: Vector3, to: Vector3) -> bool:
@@ -1594,8 +1612,8 @@ func _clear(from: Vector3, to: Vector3) -> bool:
 		var hp: Vector3 = hh["position"]
 		var back := space.intersect_ray(PhysicsRayQueryParameters3D.create(to, hp - (to - a).normalized() * 0.01))
 		var far_side: Vector3 = back["position"] if not back.is_empty() else to
-		if far_side.distance_to(hp) > 0.08:              # (a wall: 15 cm and more; the visitors' wire mesh is a few mm,
-			return false                                 #  seen through as a camera at the window would)
+		if far_side.distance_to(hp) > 0.06:              # (a wall, a bench's back, a rail: solid; the visitors' wire mesh
+			return false                                 #  and the bars, a few mm to 3 cm, seen aslant: seen through, as at the window)
 		a = far_side + (to - a).normalized() * 0.02
 	return false
 

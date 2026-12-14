@@ -15432,7 +15432,9 @@
    "cast": {
     "karthik": {
      "mark": "mat",
-     "anim": "Sit"
+     "anim": "Sit",
+     "top": "#eeebe2",
+     "pants": "#e8e5dc"
     }
    },
    "shots": [
@@ -15465,7 +15467,9 @@
    "cast": {
     "karthik": {
      "mark": "count",
-     "anim": "Idle"
+     "anim": "Idle",
+     "top": "#eeebe2",
+     "pants": "#e8e5dc"
     },
     "warder": {
      "mark": "count_warder",
@@ -15502,7 +15506,9 @@
    "cast": {
     "karthik": {
      "mark": "sweep0",
-     "anim": "Idle"
+     "anim": "Idle",
+     "top": "#eeebe2",
+     "pants": "#e8e5dc"
     }
    },
    "shots": [
@@ -15526,7 +15532,9 @@
    "cast": {
     "karthik": {
      "mark": "mulaqat",
-     "anim": "Idle"
+     "anim": "Idle",
+     "top": "#eeebe2",
+     "pants": "#e8e5dc"
     },
     "amma": {
      "mark": "amma",
@@ -15563,7 +15571,9 @@
    "cast": {
     "karthik": {
      "mark": "mat",
-     "anim": "Sit"
+     "anim": "Sit",
+     "top": "#eeebe2",
+     "pants": "#e8e5dc"
     }
    },
    "shots": [
