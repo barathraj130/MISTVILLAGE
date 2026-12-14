@@ -637,7 +637,7 @@ func _next() -> void:
 		_end_climb()
 	if room != null and not str(cur["do"]) in ["room", "task", "talk", "comfort_verdict", "deliver_verdict", "card", "home", "choose", "fight",
 			"give", "take", "note", "message", "contact", "pin", "call", "table", "dvr", "deal", "money", "bail", "snapshot", "evidence", "record",
-			"dealer", "finance_desk"]:
+			"dealer", "finance_desk", "jigsaw", "keypad", "pattern", "lasers"]:   # (the puzzles: in the room he's in)
 		_unload_room()
 		_cams_back()
 	for k in cur.get("hide", []):                       # (someone gone in: sir into his car, through his gate)
