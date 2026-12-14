@@ -1299,7 +1299,8 @@ var _door_t := 0.0
 
 func _door_thought(dt: float) -> void:
 	_door_t = maxf(0.0, _door_t - dt)
-	if room == null or city == null or city.walker == null or _door_t > 0.0 or str(cur.get("do", "")) != "home":
+	if room == null or city == null or city.walker == null or _door_t > 0.0 or str(cur.get("do", "")) != "home" \
+			or _in_task or _goal_first == "" or not city.walker.visible:   # (eating, a chore: not at the door)
 		return
 	for v in cur.get("visits", []):
 		if str(v.get("to", "")) == "door":
@@ -1307,7 +1308,7 @@ func _door_thought(dt: float) -> void:
 	var d := _mark("door")
 	if d == null or Vector2(city.walker.global_position.x - d.global_position.x, city.walker.global_position.z - d.global_position.z).length() > 1.0:
 		return
-	var what := _goal_first if _goal_first != "" else ""
+	var what := _goal_first
 	_ensure_lines()
 	_sub.text = ("(Not yet. First: %s.)" % what.to_lower()) if lang == "en" else ("(இன்னும் இல்ல. முதல்ல: %s.)" % what)
 	_sub.visible = true

@@ -1662,8 +1662,7 @@ def home_detail(T):
     cyl((-1.9, 1.7, 0.53), 0.13, 0.26, steel, 20, r2=0.08)
     for k in range(2):
         cyl((-1.78 + k * 0.08, 1.58, 0.44), 0.03, 0.08, steel, 12, r2=0.035)
-    table(-1.35, 1.3, 0.8, 0.55, 0.74, wood, wood)                       # (the breakfast on a small table: it sat on the
-    sketchfab("idli_south_indian_food", (-1.35, 1.25, 0.742), 0.48, yaw=-0.3, drop=("Material.026",), by="width")   # floor, the user)
+    # (no idli plate here: it sat on the floor; the meal brings its own table and food, dine3d.gd, the user 2026-12-14)
     sketchfab("tea_glass__chai_glass_indian_style", (-2.02, 1.82, 0.4), 0.1, drop=("Object_11",))
     # a calendar text, a small family sign
     text("2026", (0.8, D / 2 - 0.035, 1.47), 0.06, mat("ink_red", (0.7, 0.05, 0.05), 0.6), "-y")
