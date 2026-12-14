@@ -294,6 +294,13 @@ func tr_(d) -> String:
 
 # ---- the flow ----
 func _process(dt: float) -> void:
+	if room != null and city and city.walker and city.walker.global_position.y < room.global_position.y - 3.0:
+		var back := _mark("door")                        # (fallen out of a room somehow: back inside, by its door)
+		if back == null:
+			back = _mark("karthik")
+		if back:
+			city.walker.global_position = back.global_position + Vector3.UP * 0.2
+			print("STORY fell out of the room: put back by its door")
 	var _p0 := Time.get_ticks_usec()
 	_process_timed(dt)
 	Prof.add("story", _p0)
@@ -354,6 +361,8 @@ func _process_timed(dt: float) -> void:
 			_keypad_step()
 		"jigsaw":
 			_jigsaw_step()
+		"lasers":
+			_lasers_step(dt)
 		"ask":
 			_ask_step(dt)
 		"spot":
@@ -945,6 +954,8 @@ func _next() -> void:
 			_jg = {}
 		"pattern":
 			_pattern_start()
+		"lasers":
+			_lasers_start()
 		"shop":
 			if city.walker:
 				city.walker.active = false
@@ -1264,6 +1275,44 @@ func _next_shot() -> void:
 
 
 # ---- rooms ----
+## The room's doorway is only a gap in its front wall, and the room hangs 200 m under the street: walked through,
+## he fell under the city (the user, 2026-12-14). An invisible wall just outside the front closes it (a room is
+## left by its Mark_door visit, never by walking out); the safety net in _process puts him back if he ever drops.
+func _door_wall(body: StaticBody3D) -> void:
+	var box := AABB()
+	var first := true
+	for mi in room.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null or str(m.name).begins_with("Move_"):
+			continue
+		var bb := (room.global_transform.affine_inverse() * m.global_transform) * m.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	var door := _mark("door")
+	if first or door == null:
+		return
+	var r := room
+	await get_tree().physics_frame                       # (the room's walls in the physics world first)
+	if room != r or not is_instance_valid(body):
+		return
+	# the front wall: straight out from the door mark (the room's +Z), above the doorway's top (2.2 m)
+	var inv := room.global_transform.affine_inverse()
+	var from := door.global_position + Vector3.UP * 2.6
+	var to := room.global_transform * ((inv * from) + Vector3(0, 0, 3.0))
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	var hit := get_viewport().get_world_3d().direct_space_state.intersect_ray(q)
+	var z := (inv * door.global_position).z + 0.45
+	if not hit.is_empty():
+		z = (inv * Vector3(hit["position"])).z
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(box.size.x + 2.0, box.size.y + 2.0, 0.3)
+	cs.shape = bs
+	cs.position = Vector3(box.get_center().x, box.get_center().y, z + 0.1)
+	cs.name = "DoorWall"
+	body.add_child(cs)
+
+
 func _load_room(name: String, at_key: String) -> void:
 	if room != null and room.get_meta("room", "") == name:
 		return
@@ -1288,6 +1337,7 @@ func _load_room(name: String, at_key: String) -> void:
 		cs.transform = room.global_transform.affine_inverse() * (mi as MeshInstance3D).global_transform
 		body.add_child(cs)
 	_movables(room)
+	_door_wall(body)
 	var lights := room.find_children("Light_*", "", true, false)
 	for e in lights:                                     # the room's own lights (tools/story_rooms.py Light_ empties)
 		var l := OmniLight3D.new()
@@ -1950,6 +2000,153 @@ func _pattern_closed() -> void:
 		return
 	if city.walker:
 		city.walker.active = true
+	_next()
+
+
+## "lasers": a room at night with an alarm's beams across his way (the user's puzzle list, 2026-12-14): "gates", each
+## [x, y0, y1] in the room's own metres (as Blender has it): a curtain of red beams at "heights" from y0 to y1 at that
+## x; each gate goes dark and lights again on its own beat ("on", "off" seconds, the next gate "stagger" later). He
+## crosses on foot; through a lit gate the alarm goes ("alarm": his thought), and he's back at Mark_"reset", unseen,
+## a little more stressed. After three, the beat slows and his "nudge" shows. At "target" (a mark), E: "prompt"
+## sets "flag" and goes on. Played, not read: no timer, no meter; the beams themselves say when.
+## Testing: a picture of the beams, one trip, then at the target.
+var _lz := {}
+
+
+func _lasers_start() -> void:
+	_lz = {"t": 0.0, "tries": 0, "beams": [], "prev": INF, "on": float(cur.get("on", 2.2)), "off": float(cur.get("off", 1.4))}
+	if room == null:
+		return
+	var holder := Node3D.new()
+	holder.name = "Lasers"
+	room.add_child(holder)
+	_lz["holder"] = holder
+	var on_mat := StandardMaterial3D.new()
+	on_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	on_mat.albedo_color = Color(1.0, 0.08, 0.05, 0.85)
+	on_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	on_mat.emission_enabled = true
+	on_mat.emission = Color(1.0, 0.1, 0.05)
+	on_mat.emission_energy_multiplier = 4.0
+	var off_mat := on_mat.duplicate() as StandardMaterial3D
+	off_mat.albedo_color = Color(1.0, 0.1, 0.05, 0.08)
+	off_mat.emission_energy_multiplier = 0.2
+	_lz["on_mat"] = on_mat
+	_lz["off_mat"] = off_mat
+	for gi in cur["gates"].size():
+		var g: Array = cur["gates"][gi]
+		var beams: Array = []
+		for hh in cur.get("heights", [0.35, 0.85, 1.35]):
+			var a := room.global_transform * Vector3(float(g[0]), float(hh), -float(g[1]))
+			var b := room.global_transform * Vector3(float(g[0]), float(hh), -float(g[2]))
+			var mi := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.006
+			cm.bottom_radius = 0.006
+			cm.height = a.distance_to(b)
+			cm.radial_segments = 6
+			mi.mesh = cm
+			mi.material_override = on_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mi)
+			mi.global_position = (a + b) * 0.5
+			mi.look_at(b, Vector3.UP if absf((b - a).normalized().y) < 0.9 else Vector3.RIGHT)
+			mi.rotate_object_local(Vector3.RIGHT, PI / 2)
+			beams.append(mi)
+			for end in [a, b]:                               # (the little emitter boxes on the walls)
+				var bx := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.06, 0.06, 0.06)
+				bx.mesh = bm
+				holder.add_child(bx)
+				bx.global_position = end
+		_lz["beams"].append(beams)
+	if _skip:
+		get_tree().create_timer(1.0).timeout.connect(_shot)
+
+
+func _lasers_step(dt: float) -> void:
+	var w: Node3D = city.walker
+	if room == null or w == null or not _lz.has("holder"):
+		return
+	_lz["t"] = float(_lz["t"]) + dt
+	var t: float = _lz["t"]
+	var on_s: float = _lz["on"]
+	var off_s: float = _lz["off"]
+	var stagger := float(cur.get("stagger", 0.9))
+	var lit: Array = []
+	for gi in _lz["beams"].size():
+		var is_on := fmod(t + gi * stagger, on_s + off_s) < on_s
+		lit.append(is_on)
+		for mi in _lz["beams"][gi]:
+			(mi as MeshInstance3D).material_override = _lz["on_mat"] if is_on else _lz["off_mat"]
+	var lp := room.global_transform.affine_inverse() * w.global_position   # (where he is, in the room's own metres)
+	var bx := lp.x
+	var by := -lp.z
+	var prev: float = _lz["prev"]
+	_lz["prev"] = bx
+	if prev != INF:
+		for gi in cur["gates"].size():
+			var g: Array = cur["gates"][gi]
+			var gx := float(g[0])
+			if lit[gi] and (prev - gx) * (bx - gx) < 0.0 and by >= minf(float(g[1]), float(g[2])) and by <= maxf(float(g[1]), float(g[2])):
+				_lasers_trip()
+				return
+	var tm := _mark(str(cur["target"]))
+	var near := tm != null and Vector2(w.global_position.x - tm.global_position.x, w.global_position.z - tm.global_position.z).length() < 1.2
+	goal.text = tr_(cur["goal"]) + ("\nE: " + tr_(cur["prompt"]) if near else "")
+	goal.visible = true
+	if int(_lz["tries"]) >= 3 and cur.has("nudge"):
+		_ensure_lines()
+		_sub.text = tr_(cur["nudge"])
+		_sub.visible = true
+	if _skip and t > 1.6 and not _lz.get("skipped", false):    # (testing: one trip, then at the target)
+		_lz["skipped"] = true
+		_lasers_trip()
+		get_tree().create_timer(0.4).timeout.connect(_shot)
+		get_tree().create_timer(1.2).timeout.connect(func():
+			if tm:
+				w.global_position = tm.global_position + Vector3.UP * 0.1
+			_lasers_done())
+		return
+	var e := Input.is_key_pressed(KEY_E)
+	if e and not _e_down and near:
+		_lasers_done()
+	_e_down = e
+
+
+func _lasers_trip() -> void:
+	_lz["tries"] = int(_lz["tries"]) + 1
+	print("STORY lasers: tripped (%d)" % int(_lz["tries"]))
+	var beep := AudioStreamPlayer.new()                  # (the alarm: three high chimes)
+	beep.stream = RoomSound.sound("chime")
+	beep.pitch_scale = 2.2
+	beep.volume_db = -4.0
+	add_child(beep)
+	beep.play()
+	beep.finished.connect(beep.queue_free)
+	_ensure_lines()
+	_sub.text = tr_(cur.get("alarm", {"en": "(The alarm! Back, before anyone comes.)"}))
+	_sub.visible = true
+	if city.life:
+		city.life.stress = minf(100.0, float(city.life.stress) + 4.0)
+	var r := _mark(str(cur.get("reset", "door")))
+	if r and city.walker:
+		city.walker.global_position = r.global_position + Vector3.UP * 0.1
+	_lz["prev"] = INF
+	if int(_lz["tries"]) >= 3:                             # (stuck: the beat slows)
+		_lz["on"] = float(cur.get("on", 2.2)) * 0.75
+		_lz["off"] = float(cur.get("off", 1.4)) * 1.6
+
+
+func _lasers_done() -> void:
+	if _lz.has("holder") and is_instance_valid(_lz["holder"]):
+		(_lz["holder"] as Node).queue_free()
+	flags[str(cur.get("flag", "lasers_crossed"))] = true
+	if _sub:
+		_sub.visible = false
+	print("STORY lasers: through after %d trip(s)" % int(_lz.get("tries", 0)))
+	_lz = {}
 	_next()
 
 
