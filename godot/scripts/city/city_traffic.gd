@@ -119,6 +119,8 @@ func _ready() -> void:
 	_profile_routes = "--routestats" in a or "--traffictest" in a or "--uturntest" in a   # (ROUTES lines every 30 s)
 	if "--uturntest" in a:
 		_uturn_test.call_deferred()
+	if "--horntest" in a:
+		_horn_test.call_deferred()
 	_lamp_on = StandardMaterial3D.new()
 	_lamp_on.albedo_color = Color(1.0, 0.55, 0.05)
 	_lamp_on.emission_enabled = true
@@ -2314,6 +2316,7 @@ const MW_RANGE := 35.0
 var _honk_seen := -1
 var held := 0.0                                  # (seconds he's been stopped in his car)
 var _mw_t := 0.0
+var _test_noheld := false                       # (--horntest: the horn alone, him not counted as held up)
 
 
 func _player_car() -> bool:
@@ -2354,7 +2357,7 @@ func _make_way_scan(delta: float) -> void:
 		return
 	var lv = player.get("linear_velocity")
 	var spd: float = (lv as Vector3).length() if lv is Vector3 else 0.0
-	held = held + delta if spd < 1.0 else 0.0
+	held = held + delta if spd < 1.0 and not _test_noheld else 0.0
 	var hk := int(player.get("last_honk_ms")) if player.get("last_honk_ms") != null else -1
 	var honked := hk > 0 and hk != _honk_seen
 	_honk_seen = hk
@@ -2973,3 +2976,138 @@ func _uturn_try(e: int, label: String, stage := false) -> void:
 	if staged != null:
 		print("UTURNTEST %s: steps touching the parked car %d" % [label, touched])
 		staged.queue_free()
+
+
+## (testing) --horntest: on a straight two-way road near him, his car (frozen) in its lane, and in front of it, each
+## in turn: a car waiting (a bus stop's wait), a car stunned after a knock, the same waiting car with no horn (him
+## held up), and one coming the other way with his car across the middle of the road. "HORNTEST ..." lines: how far
+## it pulled aside, whether it moved off, whether the oncoming one got by.
+func _horn_test() -> void:
+	await get_tree().create_timer(16.0).timeout
+	var me: Vector3 = player.global_position
+	var best := -1
+	var bd := INF
+	for e in _e_road.size():
+		var r: Dictionary = _e_road[e]
+		if int(r["o"]) == 1 or float(r.get("w", 6.0)) < 6.5 or float(_e_len[e]) < 90.0 or not (r["c"] in DRIVE):
+			continue
+		var d := (_e_a[e] as Vector3).distance_to(me)
+		if d < bd:
+			bd = d
+			best = e
+	if best < 0:
+		print("HORNTEST no straight two-way road near")
+		get_tree().quit()
+		return
+	var r0: Dictionary = _e_road[best]
+	var dir: int = _e_dir[best]
+	var p: PackedFloat32Array = r0["p"]
+	var n := p.size() / 3
+	var i0 := 0 if dir > 0 else n - 1
+	print("HORNTEST road %s %.1f m wide, %.0f m long, %.0f m from him" % [r0["c"], float(r0["w"]), float(_e_len[best]), bd])
+	for sc in ["wait_horn", "stunned_horn", "wait_held", "oncoming"]:
+		await _horn_case(sc, r0, dir, i0)
+	print("HORNTEST done")
+	get_tree().quit()
+
+
+func _horn_put(v: Dictionary, r: Dictionary, dir: int, i: int, ahead: float) -> void:
+	var p: PackedFloat32Array = r["p"]
+	var n := p.size() / 3
+	var gone := 0.0
+	while i + dir >= 0 and i + dir < n and gone + _pt(p, i).distance_to(_pt(p, i + dir)) <= ahead:
+		gone += _pt(p, i).distance_to(_pt(p, i + dir))
+		i += dir
+	v.erase("plan")
+	v.erase("pick_road")
+	v.erase("uturn")
+	v["road"] = r
+	v["road_node"] = r["node"]
+	v["dir"] = dir
+	v["i"] = i
+	v["t"] = clampf((ahead - gone) / maxf(_pt(p, i).distance_to(_pt(p, clampi(i + dir, 0, n - 1))), 0.1), 0.0, 0.95)
+	v["speed"] = 0.0
+	v["wait"] = 0.0
+	v["stunned"] = 0.0
+	v["mw"] = 0.0
+	v["aside"] = 0.0
+	v["replan_t"] = 999.0
+	_place(v)
+
+
+func _horn_case(sc: String, r: Dictionary, dir: int, i0: int) -> void:
+	var p: PackedFloat32Array = r["p"]
+	var a := _pt(p, i0)
+	var b := _pt(p, i0 + dir)
+	var f := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
+	var left := Vector3(f.z, 0, -f.x)
+	var lat := _lane(r) if sc != "oncoming" else 0.0           # (his car in his lane; or across the middle)
+	var at := a + left * lat + Vector3.UP * 0.6
+	player.freeze = true
+	player.global_transform = Transform3D(Basis.looking_at(-f * 1.0, Vector3.UP), at)
+	var v: Dictionary = {}
+	for o in vehicles:
+		if o["kind"] in ["hatchback", "sedan", "taxi"] and not o.has("visit") and o["pos"].distance_to(at) > 60.0:
+			v = o
+			break
+	if v.is_empty():
+		print("HORNTEST %s: no car to use" % sc)
+		return
+	for o in vehicles:                                          # (the rest kept well away from the test)
+		if o != v and (o["pos"] as Vector3).distance_to(at) < 70.0:
+			_horn_put(o, r, dir, i0, 0.0)
+			o["pos"] = Vector3(o["pos"]) + Vector3.UP * 500.0
+			o["wait"] = 999.0
+	if sc == "oncoming":
+		var n := p.size() / 3
+		_horn_put(v, r, -dir, i0, 0.0)                          # (from the far side, coming at him)
+		var dist := 0.0
+		var j := i0
+		while j + dir >= 0 and j + dir < n and dist < 35.0:
+			dist += _pt(p, j).distance_to(_pt(p, j + dir))
+			j += dir
+		_horn_put(v, r, -dir, j, 0.0)
+		v["speed"] = 6.0
+	else:
+		_horn_put(v, r, dir, i0, 13.0)
+		if sc.begins_with("wait"):
+			v["wait"] = 60.0
+		else:
+			v["stunned"] = 20.0
+	_test_noheld = sc != "wait_held"
+	held = 0.0
+	var start := (v["pos"] as Vector3)
+	var t := 0.0
+	var honked := false
+	var max_aside := 0.0
+	var moved_at := -1.0
+	var stopped_for := 0.0
+	var passed_at := -1.0
+	var min_gap := INF
+	while t < 14.0:
+		await get_tree().physics_frame
+		var dt := get_physics_process_delta_time()
+		t += dt
+		if not honked and sc.ends_with("_horn") and t > 1.0:
+			honked = true
+			player.set("last_honk_ms", Time.get_ticks_msec())
+		max_aside = maxf(max_aside, float(v.get("aside", 0.0)))
+		if moved_at < 0.0 and (v["pos"] as Vector3).distance_to(start) > 2.0 and sc != "oncoming":
+			moved_at = t
+		if sc == "oncoming":
+			if float(v["speed"]) < 0.3:
+				stopped_for += dt
+			if passed_at < 0.0 and ((v["pos"] as Vector3) - at).dot(-(v["fwd"] as Vector3)) < -3.0:
+				passed_at = t
+			var rr: Vector3 = (v["pos"] as Vector3) - at
+			if absf(rr.dot(f)) < float(v["half"]) + 2.4:        # (alongside him: how much room between the two)
+				min_gap = minf(min_gap, absf(rr.dot(left)) - float(v["w"]) - 0.95)
+	var rel: Vector3 = (v["pos"] as Vector3) - at
+	if sc == "oncoming":
+		print("HORNTEST %s: pulled aside %.2f m, stood %.1f s, got by him at %s, side gap going by %.2f m" % [sc, max_aside,
+			stopped_for, ("%.1f s" % passed_at) if passed_at >= 0.0 else "never", min_gap])
+	else:
+		print("HORNTEST %s: pulled aside %.2f m, moved off at %s, wait left %.1f, stunned %.1f" % [sc, max_aside,
+			("%.1f s" % moved_at) if moved_at >= 0.0 else "never", float(v["wait"]), float(v["stunned"])])
+	_test_noheld = false
+	player.freeze = false
