@@ -2317,6 +2317,8 @@ var _honk_seen := -1
 var held := 0.0                                  # (seconds he's been stopped in his car)
 var _mw_t := 0.0
 var _test_noheld := false                       # (--horntest: the horn alone, him not counted as held up)
+var _test_unseen := false                       # (--horntest: as if the camera looked away)
+var tr_clock := 0.0                             # (seconds of traffic time: it falls behind when the frame rate does)
 
 
 func _player_car() -> bool:
@@ -2335,7 +2337,42 @@ func _aside_step(v: Dictionary, delta: float, me: Vector3) -> void:
 		want = clampf(float(r["w"]) * 0.5 - _lane(r) - float(v["w"]) + 0.45, 0.0, 2.2)
 	elif ((v["pos"] as Vector3) - me).length() < 9.0:     # (he's alongside: stay over till he's by)
 		want = aside
-	v["aside"] = move_toward(aside, want, delta * 1.1)
+	var nxt := move_toward(aside, want, delta * 1.1)
+	if aside > 0.05 and float(v["speed"]) > 0.3:          # (driving on by the kerb, a pole ahead: back towards the
+		var reach := float(v["speed"]) * 1.0 + 1.0        #  lane in time, not into it; looked at here, halfway, and
+		for k in 3:                                       #  a second on)
+			if _side_blocked(v, 0.0, reach * float(k) / 2.0):
+				v["aside"] = move_toward(aside, 0.0, delta * (4.0 if k == 0 else 2.5))
+				v["mw"] = 0.0
+				return
+	if nxt > aside and _side_blocked(v, nxt - aside + 0.15):
+		v["blocked_side"] = true                          # (a pole, a bench, a parked car, a wall: no further over)
+		return
+	v["aside"] = nxt
+
+
+## Something solid where the vehicle would be a little further to its left (or a little ahead) (parked cars, street furniture, walls;
+## not other traffic, not the road or the footpath under it).
+func _side_blocked(v: Dictionary, by: float, ahead := 0.0) -> bool:
+	var body = v["body"]
+	if not is_instance_valid(body):
+		return false
+	var q := PhysicsShapeQueryParameters3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(float(v["w"]) * 2.0 - 0.1, 1.0, float(v["half"]) * 2.0 - 0.2)
+	q.shape = bx
+	var f: Vector3 = v["fwd"]
+	var left := Vector3(f.z, 0, -f.x)
+	q.transform = Transform3D(Basis.looking_at(-f, Vector3.UP), (v["pos"] as Vector3) + left * by + f * ahead + Vector3.UP * 0.95)
+	var ex: Array[RID] = [(body as CollisionObject3D).get_rid()]
+	if player is CollisionObject3D:
+		ex.append((player as CollisionObject3D).get_rid())
+	q.exclude = ex
+	for h in get_world_3d().direct_space_state.intersect_shape(q, 6):
+		var c = h["collider"]
+		if c != null and not (c as Object).has_meta("model"):   # (traffic bodies carry their model's name)
+			return true
+	return false
 
 
 func _red_ahead(v: Dictionary) -> bool:
@@ -2352,6 +2389,7 @@ func _red_ahead(v: Dictionary) -> bool:
 
 
 func _make_way_scan(delta: float) -> void:
+	tr_clock += delta
 	if not _player_car():
 		held = 0.0
 		return
@@ -2387,7 +2425,7 @@ func _make_way_scan(delta: float) -> void:
 			v["stunned"] = 1.0
 		if honked and float(v["wait"]) > 4.0:
 			v["wait"] = 4.0                               # (the bus moves off a little sooner for the horn)
-		if held > 12.0 and float(v["speed"]) < 0.5 and (cam == null or not cam.is_position_in_frustum(v["pos"])):
+		if held > 12.0 and float(v["speed"]) < 0.5 and (_test_unseen or cam == null or not cam.is_position_in_frustum(v["pos"])):
 			gone.append(v)
 	for v in gone:
 		stats["made_way_gone"] = int(stats.get("made_way_gone", 0)) + 1
@@ -3007,6 +3045,9 @@ func _horn_test() -> void:
 	print("HORNTEST road %s %.1f m wide, %.0f m long, %.0f m from him" % [r0["c"], float(r0["w"]), float(_e_len[best]), bd])
 	for sc in ["wait_horn", "stunned_horn", "wait_held", "oncoming"]:
 		await _horn_case(sc, r0, dir, i0)
+	await _horn_queue(r0, dir, i0, false)
+	await _horn_queue(r0, dir, i0, true)
+	await _horn_crossing()
 	print("HORNTEST done")
 	get_tree().quit()
 
@@ -3084,14 +3125,24 @@ func _horn_case(sc: String, r: Dictionary, dir: int, i0: int) -> void:
 	var stopped_for := 0.0
 	var passed_at := -1.0
 	var min_gap := INF
+	var _tc := tr_clock
+	var hits := 0
+	var hit_what := {}
 	while t < 14.0:
 		await get_tree().physics_frame
-		var dt := get_physics_process_delta_time()
+		var dt := tr_clock - _tc
+		_tc = tr_clock
 		t += dt
 		if not honked and sc.ends_with("_horn") and t > 1.0:
 			honked = true
 			player.set("last_honk_ms", Time.get_ticks_msec())
 		max_aside = maxf(max_aside, float(v.get("aside", 0.0)))
+		if Engine.get_physics_frames() % 15 == 0:
+			var hw := _horn_overlaps(v)
+			if not hw.is_empty():
+				hits += 1
+				for k in hw:
+					hit_what[k] = true
 		if moved_at < 0.0 and (v["pos"] as Vector3).distance_to(start) > 2.0 and sc != "oncoming":
 			moved_at = t
 		if sc == "oncoming":
@@ -3107,7 +3158,142 @@ func _horn_case(sc: String, r: Dictionary, dir: int, i0: int) -> void:
 		print("HORNTEST %s: pulled aside %.2f m, stood %.1f s, got by him at %s, side gap going by %.2f m" % [sc, max_aside,
 			stopped_for, ("%.1f s" % passed_at) if passed_at >= 0.0 else "never", min_gap])
 	else:
-		print("HORNTEST %s: pulled aside %.2f m, moved off at %s, wait left %.1f, stunned %.1f" % [sc, max_aside,
-			("%.1f s" % moved_at) if moved_at >= 0.0 else "never", float(v["wait"]), float(v["stunned"])])
+		print("HORNTEST %s: pulled aside %.2f m, moved off at %s, wait left %.1f, stunned %.1f; into solid things %d times %s" % [sc, max_aside,
+			("%.1f s" % moved_at) if moved_at >= 0.0 else "never", float(v["wait"]), float(v["stunned"]), hits, str(hit_what.keys())])
+	_test_noheld = false
+	player.freeze = false
+
+
+## (testing) What solid a vehicle's body is in (parked cars, poles, walls: not the road or a footpath under it).
+func _horn_overlaps(v: Dictionary) -> Array:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(float(v["w"]) * 2.0 - 0.1, 1.0, float(v["half"]) * 2.0 - 0.2)
+	q.shape = bx
+	var f: Vector3 = v["fwd"]
+	q.transform = Transform3D(Basis.looking_at(-f, Vector3.UP), (v["pos"] as Vector3) + Vector3.UP * 0.95)
+	var ex: Array[RID] = []
+	for o in vehicles:
+		if is_instance_valid(o["body"]):
+			ex.append((o["body"] as CollisionObject3D).get_rid())
+	ex.append((player as CollisionObject3D).get_rid())
+	q.exclude = ex
+	var out: Array = []
+	for h in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var c = h["collider"]
+		out.append(str(c.name) if c else "?")
+	return out
+
+
+## (testing) A queue in front of him that isn't at a light: a car waiting 30 m on, two stopped behind it. Held up (no
+## horn): does his way clear, how soon; with `unseen`, the one that can't move is taken away after 12 s.
+func _horn_queue(r: Dictionary, dir: int, i0: int, unseen: bool) -> void:
+	var p: PackedFloat32Array = r["p"]
+	var a := _pt(p, i0)
+	var b := _pt(p, i0 + dir)
+	var f := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
+	var left := Vector3(f.z, 0, -f.x)
+	var at := a + left * _lane(r) + Vector3.UP * 0.6
+	player.freeze = true
+	player.global_transform = Transform3D(Basis.looking_at(-f, Vector3.UP), at)
+	var vs: Array = []
+	for o in vehicles:
+		if o["kind"] in ["hatchback", "sedan", "taxi"] and not o.has("visit") and vs.size() < 3:
+			vs.append(o)
+	if vs.size() < 3:
+		print("HORNTEST queue: not enough cars")
+		return
+	for o in vehicles:
+		if not (o in vs) and (o["pos"] as Vector3).distance_to(at) < 80.0:
+			o["pos"] = Vector3(o["pos"]) + Vector3.UP * 500.0
+			o["wait"] = 999.0
+	_horn_put(vs[0], r, dir, i0, 30.0)
+	vs[0]["wait"] = 999.0
+	_horn_put(vs[1], r, dir, i0, 21.0)
+	_horn_put(vs[2], r, dir, i0, 13.0)
+	_test_noheld = false
+	_test_unseen = unseen
+	held = 0.0
+	var t := 0.0
+	var clear_at := -1.0
+	var hits := 0
+	var hit_what := {}
+	var dur := 18.0 if unseen else 12.0
+	var _tc := tr_clock
+	while t < dur:
+		await get_tree().physics_frame
+		t += tr_clock - _tc
+		_tc = tr_clock
+		var in_way := 0
+		for o in vs:
+			if not (o in vehicles):
+				continue
+			var rel: Vector3 = (o["pos"] as Vector3) - at
+			var free := _lane(o["road"]) - float(o.get("pass", 0.0)) + float(o.get("aside", 0.0)) - float(o["w"])
+			if rel.dot(f) > -2.0 and rel.dot(f) < 35.0 and free < 1.9 + 0.5:   # (room for his car in his own half
+				in_way += 1                                                      #  beside it, without crossing the middle)
+			if Engine.get_physics_frames() % 15 == 0:
+				var hw := _horn_overlaps(o)
+				if not hw.is_empty():
+					hits += 1
+					for k in hw:
+						hit_what[k] = true
+		if in_way == 0 and clear_at < 0.0:
+			clear_at = t
+	var gone := vs.filter(func(o): return not (o in vehicles)).size()
+	var asides: Array = []
+	for o in vs:
+		asides.append("%.2f" % float(o.get("aside", 0.0)))
+	print("HORNTEST queue%s (held up, no horn): room in his half beside them all at %s; pulled aside %s m; taken away %d; into solid things %d times %s" % [
+		"_unseen" if unseen else "", ("%.1f s" % clear_at) if clear_at >= 0.0 else "never", ", ".join(asides), gone, hits, str(hit_what.keys())])
+	_test_unseen = false
+	player.freeze = false
+
+
+## (testing) Someone crossing the road in front of him: his car set 9 m short of them, facing them, and the horn. How
+## soon they're over (and how fast they went), against the same walk at their own pace.
+func _horn_crossing() -> void:
+	var w = get_parent().get_node_or_null("Walkers")
+	if w == null:
+		print("HORNTEST crossing: no walkers")
+		return
+	var q: Dictionary = {}
+	var t := 0.0
+	while q.is_empty() and t < 90.0:
+		await get_tree().create_timer(0.25).timeout
+		t += 0.25
+		for o in w.people:
+			if o["state"] == "cross" and (o["node"] as Node3D).visible:
+				var to: Vector3 = o["cross"]["to"]
+				if (to - (o["node"] as Node3D).global_position).length() > 5.0:
+					q = o
+					break
+	if q.is_empty():
+		print("HORNTEST crossing: nobody crossed in 90 s")
+		return
+	var node: Node3D = q["node"]
+	var to2: Vector3 = q["cross"]["to"]
+	var way := Vector3(to2.x - node.global_position.x, 0.0, to2.z - node.global_position.z)
+	var across := Vector3(-way.z, 0.0, way.x).normalized()           # (along the road)
+	var at := node.global_position - across * 9.0 + Vector3.UP * 0.6
+	player.freeze = true
+	player.global_transform = Transform3D(Basis.looking_at(-across, Vector3.UP), at)
+	_test_noheld = true
+	var left := way.length()
+	var pace := float(q["speed"]) * 1.15
+	await get_tree().physics_frame
+	player.set("last_honk_ms", Time.get_ticks_msec())
+	var tt := 0.0
+	var hurried_at := -1.0
+	var top := 0.0
+	while tt < 20.0 and q["state"] == "cross":
+		await get_tree().physics_frame
+		tt += get_physics_process_delta_time()
+		if hurried_at < 0.0 and q.get("hurry", false):
+			hurried_at = tt
+		top = maxf(top, float(q.get("v", 0.0)))
+	print("HORNTEST crossing: %.1f m to go; hurried at %s; over in %s (their own pace: %.1f s); fastest %.1f m/s" % [left,
+		("%.2f s" % hurried_at) if hurried_at >= 0.0 else "never", ("%.1f s" % tt) if q["state"] != "cross" else "not over in 20 s",
+		left / maxf(pace, 0.1), top])
 	_test_noheld = false
 	player.freeze = false
