@@ -141,14 +141,16 @@ func tick(dt: float) -> void:
 			_wait -= _think
 			if style == "cautious" and target._missed_t > 0.0 and d < 2.2:   # (he missed: that's the opening)
 				_wait = 0.0
-			if _wait <= 0.0 and director.may_attack(self):
+			if director.has_turn(self) and state != E.BLOCKING:   # (his turn still: after a slip or a block, back in)
+				state = E.ATTACKING
+			elif _wait <= 0.0 and director.may_attack(self):
 				director.take_turn(self)
 				state = E.ATTACKING
 				_combo = 1 + (_rng.randi() % 2 if style == "boxer" else 0)
 				if director.turns.size() > 1:            # (two on him: one blow each, then back to the ring)
 					_combo = 1
 			else:
-				_ring(dir, d, 1.9 if director.turn_free() else 2.3, st)
+				_ring(dir, d, 1.45 if director.pressing() else (1.9 if director.turn_free() else 2.3), st)
 		E.ATTACKING:
 			if _next_kind == "":
 				_next_kind = st["attacks"][_rng.randi() % st["attacks"].size()]

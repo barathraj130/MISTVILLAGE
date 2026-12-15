@@ -24,6 +24,7 @@ var _keys := {}
 var _shake := 0.0
 var _snd: AudioStreamPlayer3D
 var _test_t := 0.0
+var _winded := false                    # (testing: the bot getting its breath back)
 
 
 func setup(p, life, gait, opponents_getter: Callable) -> void:
@@ -39,6 +40,8 @@ func setup(p, life, gait, opponents_getter: Callable) -> void:
 	f.setup(p, p.model, p.anim)
 	_opponents = opponents_getter
 	f.attack_connected.connect(_landed)
+	f.staggered.connect(_taken)
+	f.knocked_down.connect(_taken)
 	_snd = AudioStreamPlayer3D.new()
 	_snd.stream = _thud()
 	_snd.unit_size = 4.0
@@ -152,10 +155,12 @@ func _view(to: Vector3, dt: float) -> void:
 		player.rotation.y += off * (1.0 - exp(-dt * 2.0)) * (absf(off) - 0.5) / absf(off)
 
 
-func _landed(_other) -> void:
-	_shake = 1.0
-	_snd.pitch_scale = randf_range(0.85, 1.15)
-	_snd.play()
+func _landed(_other) -> void:                      # (its sound is the blow's own: combat_fx.gd, from fighter.gd)
+	_shake = maxf(_shake, 0.7)
+
+
+func _taken() -> void:                             # (hit himself: the view jolts harder)
+	_shake = 1.4
 
 
 ## A blow's sound, made here: a short low thump with a slap of noise on it.
@@ -198,6 +203,13 @@ func _bot(dt: float) -> Array:
 			if o.move == "Haymaker" and fmod(_test_t, 3.0) < 1.0:
 				dodge = o.t > 0.5
 	f.want_block = coming and not dodge
+	if f.stamina() < 22.0:
+		_winded = true
+	elif f.stamina() > 55.0:
+		_winded = false
+	if _winded and not coming:                          # (out of breath: back off, guard up, get it back)
+		f.want_block = false                            # (the guard up stops the breath coming back: step away instead)
+		return [false, false, false, -to.normalized() if d < 2.6 else Vector3.ZERO, false]
 	if d > 1.0:
 		wish = to.normalized()
 	elif d < 0.75:

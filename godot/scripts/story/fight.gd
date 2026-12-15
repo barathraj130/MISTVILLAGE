@@ -32,6 +32,7 @@ const AT_ONCE := 2                    # how many come at him together (the user:
 var turns: Array = []                 # those whose turn it is to come at him (enemy_ai.gd)
 const JOIN_MS := 1600                 # a second man joins only this long after the first came at him (time to answer one)
 var _turn_ms := 0
+var _dbg_t := 0.0
 var pc                                # player_combat.gd
 var _wave := 0
 var _spawned := 0
@@ -144,6 +145,7 @@ func _shots(dir: String) -> void:
 	cam.fov = 50.0
 	add_child(cam)
 	var n := 0
+	var prev: Camera3D = null
 	while not _done or n % 2 == 1:
 		await get_tree().create_timer(0.5 if n % 2 == 0 else 0.5).timeout
 		var view := "game"
@@ -169,6 +171,7 @@ func _shots(dir: String) -> void:
 			if not placed:
 				cam.global_position = mid + Vector3.UP * 3.2   # (no side free: from above)
 			cam.look_at(mid + Vector3.UP * 0.9, Vector3.UP)
+			prev = get_viewport().get_camera_3d()
 			cam.make_current()
 			view = ["side", "back", "side2", "front"][(n / 2) % 4]
 		await RenderingServer.frame_post_draw
@@ -177,6 +180,8 @@ func _shots(dir: String) -> void:
 		img.save_jpg("%s/fight_%03d_%s_%s.jpg" % [dir, n, view, pc.f.move if pc.f.move != "" else str(pc.f.state)], 0.8)
 		if n % 2 == 1:
 			cam.clear_current()
+			if is_instance_valid(prev) and prev != cam:     # (back to his view: clear_current alone left none)
+				prev.make_current()
 		n += 1
 		if n > 400:
 			break
@@ -206,6 +211,11 @@ func drop_turn(ai) -> void:
 	turns.erase(ai)
 
 
+## The second man held off only by Karthik's wind: he crowds in close instead (no rest in the ring for him).
+func pressing() -> bool:
+	return turns.size() == 1 and pc.f.stamina() <= 40.0
+
+
 ## Room for another to come at him (fewer than AT_ONCE on him now).
 func turn_free() -> bool:
 	return turns.size() < AT_ONCE
@@ -214,6 +224,19 @@ func turn_free() -> bool:
 func _physics_process(dt: float) -> void:
 	if _done or pc == null:
 		return
+	if pc.test:                                         # (testing: who's doing what, every 3 s, to find a stall)
+		_dbg_t += dt
+		if _dbg_t > 3.0:
+			_dbg_t = 0.0
+			var me: Vector3 = city.walker.global_position
+			var parts := []
+			for ai in men:
+				if ai.f.alive():
+					parts.append("%s:%s%s d=%.1f" % [ai.style, EnemyAI.E.keys()[ai.state], "*" if has_turn(ai) else "",
+						ai.f.body.global_position.distance_to(me)])
+			print("FIGHTDBG him %s state=%s down=%s tgt_d=%.1f turns=%d | %s" % [str(me.snapped(Vector3(0.1, 0.1, 0.1))),
+				str(pc.f.state), str(pc.f.down()), pc.target.body.global_position.distance_to(me) if pc.target else -1.0,
+				turns.size(), ", ".join(parts)])
 	for ai in men:
 		if has_turn(ai) and (not ai.f.alive() or Time.get_ticks_msec() - ai.get_meta("turn_ms", 0) > 6000):
 			drop_turn(ai)                               # (down, or a turn held 6 s without a blow: given up)
@@ -232,7 +255,9 @@ func _physics_process(dt: float) -> void:
 func _one_down(ai) -> void:
 	drop_turn(ai)
 	if city.life:                                       # (one fewer: he gets his breath a little)
-		city.life.hurt = maxf(city.life.hurt - 4.0, 0.0)
+		city.life.hurt = maxf(city.life.hurt - 6.0, 0.0)
+	if pc:
+		pc.f.spend(-20.0)
 	var up := men.filter(func(m): return m.f.alive()).size()
 	print("FIGHT one down (%d still up)" % up)
 	if up <= 1 and _wave < waves.size():

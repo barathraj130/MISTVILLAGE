@@ -9,6 +9,17 @@ extends Node
 ##   model      what's turned to face (Karthik: player.gd's _model_yaw; a man: his body)
 ##   is_player  Karthik: his hurt is life.gd's, his stamina gait.gd's
 const Moves := preload("res://scripts/combat/moves.gd")
+const FX := preload("res://scripts/combat/combat_fx.gd")
+## Hit-stop: when a blow lands both men hold still for a moment (only these two: the city's clock goes on), longer
+## the harder it was: what makes a blow feel like it met something.
+const STOP := {"block": 0.035, "light": 0.065, "heavy": 0.11, "counter": 0.12, "down": 0.16}
+## The men's tell: their blows start slower than Karthik's, up to the moment the fist is on its way (then full
+## speed), so a player who watches can see it coming and guard, slip or counter. Karthik's own: none.
+const TELL := {"Jab": 0.8, "JabR": 0.8, "Haymaker": 0.6, "Heavy": 0.6, "BodyKick": 0.6}
+const TELL_OTHER := 0.72
+## One against ten (the godown): what Karthik's blows do, and what theirs do to him, against the moves' damage.
+const HERO_DEALS := 1.3
+const HERO_TAKES := 0.6
 
 signal attack_started(kind: String)
 signal attack_connected(target: Node)
@@ -52,6 +63,9 @@ var _sphere := SphereShape3D.new()
 var _missed_t := 0.0
 var _floor := "back"                   # how he's lying: "back" (KnockDown, FallSide) or "front" (FallF)
 var _kneel_t := -1.0                   # getting up hurt: a moment on one knee (s left)
+var _stop := 0.0                       # hit-stop left (s)
+var _stop_speed := 1.0                 # the clip's speed to go back to after it
+var _base_speed := 1.0                 # a blow's own speed (tired: slower)
 
 
 func setup(b: CharacterBody3D, m: Node3D, a: AnimationPlayer) -> void:
@@ -138,7 +152,12 @@ func _start(clip: String, st: int, blend := 0.08) -> void:
 	_hit_done = false
 	state = st
 	_guard_clip = ""
-	_play(clip, blend, false, 1.0 - 0.15 * tired() if st in [S.LIGHT, S.HEAVY, S.COUNTERING] else 1.0)
+	_base_speed = 1.0 - 0.15 * tired() if st in [S.LIGHT, S.HEAVY, S.COUNTERING] else 1.0
+	_play(clip, blend, false, _base_speed)
+	if not is_player and st in [S.LIGHT, S.HEAVY]:     # (the tell: wound up slower; the big ones you can hear)
+		anim.speed_scale = _base_speed * float(TELL.get(clip, TELL_OTHER))
+		if st == S.HEAVY or clip in ["BodyKick", "SideKick"]:
+			FX.play("swish", body.global_position + Vector3.UP * 1.3, body, -6.0)
 
 
 # ---- what he does ----
@@ -176,8 +195,21 @@ func dodge(dir_local: Vector3) -> bool:
 	return true
 
 
+## Hold still for `s` (a blow landed): the clip paused, no travel; longer wins if already held.
+func hitstop(s: float) -> void:
+	if _stop <= 0.0 and anim:
+		_stop_speed = anim.speed_scale
+		anim.speed_scale = 0.0
+	_stop = maxf(_stop, s)
+
+
 # ---- each frame ----
 func tick(dt: float) -> void:
+	if _stop > 0.0:
+		_stop -= dt
+		if _stop <= 0.0 and anim:
+			anim.speed_scale = _stop_speed
+		return
 	t += dt * (anim.speed_scale if anim else 1.0)
 	counter_t = maxf(counter_t - dt, 0.0)
 	_missed_t = maxf(_missed_t - dt, 0.0)
@@ -188,14 +220,20 @@ func tick(dt: float) -> void:
 	match state:
 		S.LIGHT, S.HEAVY, S.COUNTERING:
 			var h := float(m.get("hit", 0.0))
+			if not is_player and t >= h - 0.06 and anim and anim.speed_scale < _base_speed:
+				anim.speed_scale = _base_speed               # (the tell over: the fist's on its way)
 			if not _hit_done and t >= h - 0.04 and t <= h + 0.06:
 				_try_hit(m)
 			if not _hit_done and t > h + 0.06:
 				_hit_done = true
 				_missed_t = 0.5
 				attack_missed.emit(move)
-				if not opponents.is_empty():                 # (how far it fell short: for tuning)
-					var o = opponents[0]
+				var o = null                                 # (how far it fell short, from the nearest standing: tuning)
+				for c in opponents:
+					if c.alive() and not c.down() and (o == null or c.body.global_position.distance_to(body.global_position)
+							< o.body.global_position.distance_to(body.global_position)):
+						o = c
+				if o != null:
 					var fp := _fist()
 					var oc: Vector3 = o.body.global_position + Vector3.UP * clampf(fp.y - o.body.global_position.y, 0.3, 1.45)
 					_log("missed %s: fist %.2f m from his body's middle (%.2f m apart)" % [move, Vector2(fp.x - oc.x, fp.z - oc.z).length(),
@@ -294,6 +332,8 @@ func _footwork() -> void:
 
 ## The body's velocity this frame (world, horizontal): a travelling move's own, or his footwork (none mid-blow).
 func velocity() -> Vector3:
+	if _stop > 0.0:
+		return Vector3.ZERO
 	var m: Dictionary = Moves.MOVES.get(move, {})
 	if m.has("travel"):
 		return Basis(Vector3.UP, yaw()) * Moves.travel_velocity(move, t / float(m["len"]))
@@ -337,6 +377,7 @@ func _try_hit(m: Dictionary) -> void:
 			continue
 		_hit_done = true
 		var dmg := float(m["dmg"]) * (Moves.COUNTER_BONUS if state == S.COUNTERING else 1.0) * (1.0 - 0.3 * tired())
+		dmg *= HERO_DEALS if is_player else HERO_TAKES   # (one man against ten: his blows tell more, theirs less)
 		if other.take_hit(self, move, dmg, bool(m.get("heavy", false)) or state == S.COUNTERING):
 			attack_connected.emit(other)
 		return
@@ -358,11 +399,13 @@ func take_hit(by, kind: String, dmg: float, heavy: bool) -> bool:
 		if stamina() <= 0.5 or (heavy and stamina() < 20.0):   # (the guard knocked open)
 			_apply(dmg * 0.5)
 			_start("GuardBreak", S.STAGGERED, 0.05)
+			_impact(by, "heavy", STOP["heavy"])
 			staggered.emit()
 			_log("guard broken by %s" % kind)
 			return true
 		_apply(dmg * (0.12 + 0.2 * tired()))
 		_start("BlockHit", S.BLOCKING, 0.05)
+		_impact(by, "block", STOP["block"])
 		counter_t = Moves.COUNTER_WINDOW
 		_log("blocked %s" % kind)
 		return true
@@ -379,6 +422,10 @@ func take_hit(by, kind: String, dmg: float, heavy: bool) -> bool:
 			fall = "FallSide"
 		_floor = "front" if fall == "FallF" else "back"
 		_start(fall, S.KNOCKED_DOWN, 0.06)
+		_impact(by, "heavy", STOP["down"])
+		get_tree().create_timer(0.75).timeout.connect(func():   # (and the floor, as he lands)
+			if is_instance_valid(body):
+				FX.play("fall", body.global_position, body))
 		knocked_down.emit()
 		_log("down (%s, %s)" % [kind, fall])
 		return true
@@ -388,12 +435,24 @@ func take_hit(by, kind: String, dmg: float, heavy: bool) -> bool:
 	elif absf(l.x) > 0.6:
 		clip = "StaggerR" if l.x > 0.0 else "StaggerL"
 	_start(clip, S.STAGGERED, 0.05)
+	var big: bool = heavy or by.state == S.COUNTERING
+	var to_head: bool = not Moves.MOVES.get(kind, {}).has("bone")   # (fists to the head; kicks and knees to the body)
+	_impact(by, "heavy" if big else ("head" if to_head else "body"),
+		STOP["counter"] if by.state == S.COUNTERING else (STOP["heavy"] if big else STOP["light"]))
 	staggered.emit()
 	_log("hit by %s (%s)" % [kind, clip])
 	return true
 
 
 ## It's over and he's standing: bent over, hands on his knees, getting his breath.
+## A blow met him: its sound where it landed, and both of them held still a moment.
+func _impact(by, snd: String, stop: float) -> void:
+	FX.play(snd, body.global_position + Vector3.UP * (1.5 if snd == "head" else 1.1), body)
+	hitstop(stop)
+	if by and by != self:
+		by.hitstop(stop)
+
+
 func relief() -> void:
 	move = ""
 	state = S.IDLE
