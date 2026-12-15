@@ -2219,8 +2219,8 @@
   },
   {
    "do": "chapter",
-   "path": "res://story/slice.json",
-   "day": 1
+   "path": "res://story/fluxora.json",
+   "day": 0
   }
  ]
 }

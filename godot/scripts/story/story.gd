@@ -67,6 +67,7 @@ const Keypad := preload("res://scripts/story/keypad.gd")
 const Jigsaw := preload("res://scripts/story/jigsaw.gd")
 const Pattern := preload("res://scripts/story/pattern.gd")
 const HomeLife := preload("res://scripts/story/home_life.gd")
+const Fluxora := preload("res://scripts/story/fluxora.gd")
 const Shop := preload("res://scripts/story/shop.gd")
 const Dealer := preload("res://scripts/story/dealer.gd")
 const Standing := preload("res://scripts/story/standing.gd")
@@ -131,6 +132,7 @@ var day_top := ""                      # the shirt he put on this morning (dress
 var keypad: Control                   # a thing with a PIN, worked up close: Bala's key programmer (keypad.gd)
 var jigsaw: Control                   # a torn-up paper put back together (jigsaw.gd)
 var pattern_ui: Control               # a phone's pattern lock, read from the smudges (pattern.gd)
+var erp_ui: Control                   # Fluxora ERP on the office computer (fluxora.gd)
 var _kp := {}                          # a "keypad" step as it goes: tries, opened, the skip's own steps
 var _act := {}                         # an "act" step as it goes: which way he went, the skip's time
 var _prov := {}                        # a "provoke" step as it goes: his line, its time, Karthik's anger, what he has seen
@@ -637,7 +639,7 @@ func _next() -> void:
 		_end_climb()
 	if room != null and not str(cur["do"]) in ["room", "task", "talk", "comfort_verdict", "deliver_verdict", "card", "home", "choose", "fight",
 			"give", "take", "note", "message", "contact", "pin", "call", "table", "dvr", "deal", "money", "bail", "snapshot", "evidence", "record",
-			"dealer", "finance_desk", "jigsaw", "keypad", "pattern", "lasers"]:   # (the puzzles: in the room he's in)
+			"dealer", "finance_desk", "jigsaw", "keypad", "pattern", "lasers", "erp"]:   # (the puzzles: in the room he's in)
 		_unload_room()
 		_cams_back()
 	for k in cur.get("hide", []):                       # (someone gone in: sir into his car, through his gate)
@@ -956,6 +958,8 @@ func _next() -> void:
 			_jg = {}
 		"pattern":
 			_pattern_start()
+		"erp":
+			_erp_start()
 		"lasers":
 			_lasers_start()
 		"shop":
@@ -2026,6 +2030,45 @@ func _pattern_start() -> void:
 		get_tree().create_timer(1.0).timeout.connect(pattern_ui.draw_answer)
 		get_tree().create_timer(3.4).timeout.connect(_shot)
 		get_tree().create_timer(4.0).timeout.connect(pattern_ui.close)
+
+
+## "erp": Fluxora ERP on the office computer (the user's own product, 2026-12-15; fluxora.gd): "mode" "cash" (a cash
+## entry from the "paper": "fields" [{label, options, answer}], "amount", "opening", "entry"), "bill" (a bill:
+## "customers", "customer", "items" [{name, price, gst}], "want"), "dashboard" (the weeks after: "tiles", "weeks",
+## "chart", "secs"; a cutscene). "paper" the lines on the slip beside the keyboard; "nudge" his thought after two
+## wrong. Done, "flag" is set and the story goes on. Testing: filled in right.
+func _erp_start() -> void:
+	if city.walker:
+		city.walker.active = false
+	erp_ui.lang = lang
+	hud.visible = false                                  # (the screen alone: no objective, no map over it)
+	map.visible = false
+	var sp: Dictionary = cur.duplicate(true)
+	sp["nudge"] = tr_(cur.get("nudge", {"en": ""}))
+	erp_ui.open(str(cur.get("mode", "cash")), sp)
+	if _skip:
+		get_tree().create_timer(0.8).timeout.connect(_shot)
+		if str(cur.get("mode", "")) != "dashboard":
+			get_tree().create_timer(1.2).timeout.connect(erp_ui.solve)
+		get_tree().create_timer(3.0).timeout.connect(_shot)
+		get_tree().create_timer(3.6).timeout.connect(erp_ui.close)
+
+
+func _erp_solved() -> void:
+	if str(cur.get("do", "")) != "erp":
+		return
+	if cur.has("flag"):
+		flags[str(cur["flag"])] = true
+	print("STORY erp %s: done" % str(cur.get("mode", "")))
+
+
+func _erp_closed() -> void:
+	if str(cur.get("do", "")) != "erp":
+		return
+	hud.visible = true                                   # (indoors the HUD shows the time and what's next; no map)
+	if city.walker:
+		city.walker.active = true
+	_next()
 
 
 func _pattern_solved() -> void:
@@ -5242,6 +5285,10 @@ func _build_ui() -> void:
 	pattern_ui.solved.connect(_pattern_solved)
 	pattern_ui.closed.connect(_pattern_closed)
 	ui.add_child(pattern_ui)
+	erp_ui = Fluxora.new()
+	erp_ui.solved.connect(_erp_solved)
+	erp_ui.closed.connect(_erp_closed)
+	ui.add_child(erp_ui)
 	jigsaw = Jigsaw.new()
 	jigsaw.solved.connect(_jigsaw_solved)
 	jigsaw.closed.connect(_jigsaw_closed)

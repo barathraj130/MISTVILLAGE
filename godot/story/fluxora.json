@@ -1,0 +1,974 @@
+{
+ "note": "The Fluxora day (the user's own product, 2026-12-15; memory fluxora-erp-segment): the day after the prologue, Raghavan makes Karthik his assistant; the site wages from the bank; Karthik suggests Fluxora ERP; the player makes the first cash entry and the first bill in it; three weeks later, the office has grown with it. Then story/slice.json's Day 1. Story days stay 0 here (no day number on screen; no EMI or rent falls due in the weeks between).",
+ "spawn": "home",
+ "places": {
+  "home": {
+   "lat": 11.0362,
+   "lon": 76.9742,
+   "x": 686.4,
+   "z": -1984.9,
+   "en": "Home, Ganapathy",
+   "ta": "வீடு, கணபதி"
+  },
+  "raghavan_house": {
+   "lat": 11.0003,
+   "lon": 76.9762,
+   "x": 931.2,
+   "z": 1985.3,
+   "en": "Raghavan sir's house, Race Course",
+   "ta": "ராகவன் சார் வீடு, ரேஸ் கோர்ஸ்"
+  },
+  "office": {
+   "lat": 11.0162,
+   "lon": 76.9626,
+   "x": -566.8,
+   "z": 236.1,
+   "en": "Raghavan Developers, Gandhipuram",
+   "ta": "ராகவன் டெவலப்பர்ஸ், காந்திபுரம்"
+  },
+  "bank": {
+   "lat": 11.0148,
+   "lon": 76.9582,
+   "x": -1046.7,
+   "z": 394.1,
+   "en": "Kovai Nagar Cooperative Bank, 100 Feet Road",
+   "ta": "கோவை நகர் கூட்டுறவு வங்கி, 100 அடி ரோடு"
+  }
+ },
+ "people": {
+  "karthik": {
+   "en": "Karthik",
+   "ta": "கார்த்திக்",
+   "colour": "#7fc8ff",
+   "model": "story_karthik",
+   "hair": "#0f0c0a"
+  },
+  "amma": {
+   "en": "Amma",
+   "ta": "அம்மா",
+   "colour": "#ffb37f",
+   "model": "story_amma",
+   "hair": "#5a554f"
+  },
+  "divya": {
+   "en": "Divya",
+   "ta": "திவ்யா",
+   "colour": "#ff8fc8",
+   "model": "story_divya",
+   "hair": "#0e0b09"
+  },
+  "raghavan": {
+   "en": "Raghavan sir",
+   "ta": "ராகவன் சார்",
+   "colour": "#ffe07f",
+   "model": "story_raghavan",
+   "hair": "#9a958c"
+  },
+  "suresh": {
+   "en": "Suresh",
+   "ta": "சுரேஷ்",
+   "colour": "#c9a0ff",
+   "model": "story_suresh",
+   "hair": "#121010"
+  },
+  "joseph": {
+   "en": "Joseph (accounts)",
+   "ta": "ஜோசப் (கணக்கு)",
+   "colour": "#e0d8a0",
+   "model": "crowd_m2",
+   "hair": "#8a857c",
+   "top": "#d8c8a0"
+  },
+  "clerk": {
+   "en": "Bank clerk",
+   "ta": "வங்கி கிளார்க்",
+   "colour": "#bfe3c0",
+   "model": "story_clerk",
+   "hair": "#141110"
+  }
+ },
+ "steps": [
+  {
+   "do": "home",
+   "room": "home",
+   "at": "home",
+   "start": "here",
+   "cast": {
+    "amma": {
+     "mark": "amma_kitchen"
+    }
+   },
+   "visits": [
+    {
+     "to": "kitchen",
+     "task": "meal",
+     "home": true,
+     "home_meal": true,
+     "food": "idli",
+     "slot": "breakfast",
+     "minutes": 12,
+     "goal": {
+      "en": "Breakfast",
+      "ta": "காலை சாப்பாடு"
+     },
+     "prompt": {
+      "en": "eat breakfast",
+      "ta": "சாப்பிடுங்க"
+     }
+    },
+    {
+     "to": "door_shelf",
+     "task": "ready",
+     "chores": [
+      "pocket"
+     ],
+     "goal": {
+      "en": "Your wallet, phone and keys",
+      "ta": "பர்ஸ், ஃபோன், சாவி"
+     },
+     "prompt": {
+      "en": "take your things",
+      "ta": "எடுத்துக்கோங்க"
+     }
+    }
+   ]
+  },
+  {
+   "do": "drive",
+   "to": "raghavan_house",
+   "radius": 45,
+   "vehicle": "karthik_scooter",
+   "goal": {
+    "en": "Race Course: sir wanted you early, for the bank",
+    "ta": "ரேஸ் கோர்ஸ்: சார் சீக்கிரம் வரச் சொன்னாரு, பேங்க் வேலை"
+   }
+  },
+  {
+   "do": "meet",
+   "who": "raghavan",
+   "cast": {
+    "raghavan": {
+     "pos": [
+      -3.25,
+      2.5
+     ],
+     "look": [
+      0,
+      0
+     ],
+     "anim": "Idle"
+    }
+   },
+   "goal": {
+    "en": "Sir is at his gate",
+    "ta": "சார் கேட்ல நிக்கறாரு"
+   }
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "raghavan",
+     "en": "Early, thambi. Good. Today the office first. I have something to tell you.",
+     "ta": "சீக்கிரம் வந்துட்ட தம்பி. நல்லது. இன்னைக்கு முதல்ல ஆபீஸ். உன்கிட்ட ஒரு விஷயம் சொல்லணும்.",
+     "emotion": "happy",
+     "intensity": "low"
+    },
+    {
+     "who": "karthik",
+     "en": "Something good, sir?",
+     "ta": "நல்ல விஷயமா சார்?",
+     "emotion": "curious",
+     "intensity": "low"
+    },
+    {
+     "who": "raghavan",
+     "en": "(smiling) Drive. Gently.",
+     "ta": "(சிரிச்சுக்கிட்டே) ஓட்டு. மெதுவா.",
+     "emotion": "relaxed",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "drive",
+   "to": "office",
+   "radius": 50,
+   "comfort": true,
+   "vehicle": "luxury_suv",
+   "hide": [
+    "raghavan"
+   ],
+   "goal": {
+    "en": "Drive Raghavan sir to the office in Gandhipuram, smoothly",
+    "ta": "ராகவன் சாரை காந்திபுரம் ஆபீஸுக்கு மெதுவா கூட்டிட்டு போங்க"
+   }
+  },
+  {
+   "do": "comfort_verdict",
+   "lines": {
+    "5": {
+     "who": "raghavan",
+     "en": "Like my own chair. Come up to my cabin, thambi.",
+     "ta": "என் சொந்த நாற்காலி மாதிரி. என் கேபினுக்கு வா தம்பி."
+    },
+    "3": {
+     "who": "raghavan",
+     "en": "We got here. Come up to my cabin.",
+     "ta": "வந்து சேர்ந்தோம். என் கேபினுக்கு வா."
+    },
+    "1": {
+     "who": "raghavan",
+     "en": "My back, Karthik. Gently, next time. Come up to my cabin.",
+     "ta": "என் முதுகு, கார்த்திக். அடுத்த தடவ மெதுவா. என் கேபினுக்கு வா."
+    }
+   }
+  },
+  {
+   "do": "home",
+   "room": "dev_office",
+   "at": "office",
+   "start": "door",
+   "clock": "10:15",
+   "keep": true,
+   "cast": {
+    "raghavan": {
+     "mark": "raghavan_desk",
+     "anim": "Idle"
+    },
+    "suresh": {
+     "mark": "suresh_desk",
+     "anim": "Idle"
+    }
+   },
+   "visits": [
+    {
+     "to": "raghavan",
+     "auto": true,
+     "reach": 2.6,
+     "goal": {
+      "en": "Sir has called you into his cabin",
+      "ta": "சார் உங்கள கேபினுக்கு கூப்பிட்டாரு"
+     }
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "raghavan",
+     "en": "Sit, Karthik. From today you're not only my driver. Calls, bank, documents: you'll handle them.",
+     "ta": "உட்காரு கார்த்திக். இன்னையிலிருந்து நீ என் டிரைவர் மட்டும் இல்ல. கால், பேங்க், டாக்குமென்ட் எல்லாம் நீ பாத்துக்க.",
+     "emotion": "confident",
+     "intensity": "medium"
+    },
+    {
+     "who": "raghavan",
+     "en": "Same trust. Better salary.",
+     "ta": "அதே நம்பிக்கை. நல்ல சம்பளம்.",
+     "emotion": "happy",
+     "intensity": "low"
+    },
+    {
+     "who": "karthik",
+     "en": "Sir... I won't let you down.",
+     "ta": "சார்... உங்க நம்பிக்கையை கெடுக்க மாட்டேன்.",
+     "emotion": "happy",
+     "intensity": "medium"
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "cast": {
+    "suresh": {
+     "mark": "suresh",
+     "anim": "Idle"
+    }
+   },
+   "lines": [
+    {
+     "who": "suresh",
+     "en": "Congratulations, boss! Sir's right hand now. (turning his ring) Don't forget us small people.",
+     "ta": "வாழ்த்துக்கள் பாஸ்! இப்போ சாரோட வலது கை. (மோதிரத்தைச் சுழற்றிக்கொண்டு) எங்கள மாதிரி சின்ன ஆளுங்கள மறந்துடாத.",
+     "emotion": "happy",
+     "intensity": "medium",
+     "gesture": "give"
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "raghavan",
+     "en": "Your first job as my assistant: the site wages. Forty-one men at Saravanampatti, paid in cash every Saturday.",
+     "ta": "அசிஸ்டன்டா உன் முதல் வேலை: சைட் கூலி. சரவணம்பட்டில நாப்பத்தி ஒரு பேர், ஒவ்வொரு சனிக்கிழமையும் கேஷா.",
+     "emotion": "confident",
+     "intensity": "low"
+    },
+    {
+     "who": "raghavan",
+     "en": "Take this cheque to the cooperative bank. One lakh eighty-six thousand.",
+     "ta": "இந்த செக்கை கூட்டுறவு வங்கிக்கு எடுத்துட்டு போ. ஒரு லட்சத்து எண்பத்தி ஆறாயிரம்.",
+     "emotion": "confident",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "give",
+   "item": {
+    "id": "wage_cheque",
+    "kind": "cheque",
+    "from": {
+     "en": "Kovai Nagar Cooperative Bank",
+     "ta": "கோவை நகர் கூட்டுறவு வங்கி"
+    },
+    "body": {
+     "en": "Pay: SELF (cash)\nRupees One Lakh Eighty-Six Thousand only.   ₹ 1,86,000/-\nA/c Raghavan Developers\n\n                                   R. Raghavan",
+     "ta": "செலுத்துக: SELF (ரொக்கம்)\nஒரு லட்சத்து எண்பத்தி ஆறாயிரம் ரூபாய் மட்டும்.   ₹ 1,86,000/-\nகணக்கு: ராகவன் டெவலப்பர்ஸ்\n\n                                   ஆர். ராகவன்"
+    }
+   }
+  },
+  {
+   "do": "home",
+   "room": "dev_office",
+   "at": "office",
+   "start": "here",
+   "cast": {},
+   "visits": [
+    {
+     "to": "door",
+     "auto": true,
+     "reach": 1.4,
+     "goal": {
+      "en": "To the bank",
+      "ta": "வங்கிக்கு"
+     }
+    }
+   ],
+   "keep": false
+  },
+  {
+   "do": "drive",
+   "to": "bank",
+   "radius": 45,
+   "goal": {
+    "en": "Take the wage cheque to the bank on 100 Feet Road",
+    "ta": "கூலி செக்கை 100 அடி ரோடு பேங்குக்கு எடுத்துட்டு போங்க"
+   }
+  },
+  {
+   "do": "home",
+   "room": "coopbank",
+   "at": "bank",
+   "start": "door",
+   "cast": {
+    "clerk": {
+     "mark": "clerk",
+     "anim": "Idle"
+    }
+   },
+   "visits": [
+    {
+     "to": "clerk",
+     "auto": true,
+     "reach": 2.2,
+     "goal": {
+      "en": "The cash counter",
+      "ta": "பண கவுண்டர்"
+     }
+    }
+   ],
+   "keep": true
+  },
+  {
+   "do": "take",
+   "id": "wage_cheque"
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "clerk",
+     "en": "Wages for Raghavan Developers? New face. Authorised person... Karthik. Sign the slip, please.",
+     "ta": "ராகவன் டெவலப்பர்ஸ் கூலியா? புது முகம். அதிகாரம் பெற்றவர்... கார்த்திக். ஸ்லிப்ல கையெழுத்து போடுங்க."
+    }
+   ]
+  },
+  {
+   "do": "task",
+   "task": "sign",
+   "header": {
+    "en": "Kovai Nagar Cooperative Bank",
+    "ta": "கோவை நகர் கூட்டுறவு வங்கி"
+   },
+   "form": {
+    "en": "CASH WITHDRAWAL SLIP",
+    "ta": "பணம் எடுப்பு சீட்டு"
+   },
+   "fields": [
+    [
+     {
+      "en": "Account",
+      "ta": "கணக்கு"
+     },
+     {
+      "en": "Raghavan Developers",
+      "ta": "ராகவன் டெவலப்பர்ஸ்"
+     }
+    ],
+    [
+     {
+      "en": "Account no.",
+      "ta": "கணக்கு எண்"
+     },
+     "0047 112 5590"
+    ],
+    [
+     {
+      "en": "Cheque no.",
+      "ta": "செக் எண்"
+     },
+     "304402"
+    ],
+    [
+     {
+      "en": "Amount",
+      "ta": "தொகை"
+     },
+     "₹1,86,000"
+    ],
+    [
+     {
+      "en": "In words",
+      "ta": "எழுத்தில்"
+     },
+     {
+      "en": "Rupees One Lakh Eighty-Six Thousand Only",
+      "ta": "ஒரு லட்சத்து எண்பத்தி ஆறாயிரம் ரூபாய் மட்டும்"
+     }
+    ],
+    [
+     {
+      "en": "Authorised person",
+      "ta": "அதிகாரம் பெற்றவர்"
+     },
+     {
+      "en": "Karthik",
+      "ta": "கார்த்திக்"
+     }
+    ]
+   ],
+   "sign_label": {
+    "en": "Signature of the authorised person",
+    "ta": "அதிகாரம் பெற்றவர் கையொப்பம்"
+   }
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "clerk",
+     "en": "Here. Every Saturday the same paper, the same slip, the same ledger. Next!",
+     "ta": "இந்தாங்க. ஒவ்வொரு சனிக்கிழமையும் அதே பேப்பர், அதே ஸ்லிப், அதே லெட்ஜர். அடுத்தவங்க!"
+    }
+   ]
+  },
+  {
+   "do": "home",
+   "room": "coopbank",
+   "at": "bank",
+   "start": "here",
+   "cast": {},
+   "visits": [
+    {
+     "to": "door",
+     "auto": true,
+     "reach": 1.4,
+     "goal": {
+      "en": "Back to the office with the wages",
+      "ta": "கூலிப் பணத்தோட ஆபீஸுக்கு"
+     }
+    }
+   ],
+   "keep": false
+  },
+  {
+   "do": "drive",
+   "to": "office",
+   "radius": 50,
+   "goal": {
+    "en": "Bring the wage cash back to the office",
+    "ta": "கூலிப் பணத்த ஆபீஸுக்கு கொண்டு வாங்க"
+   }
+  },
+  {
+   "do": "home",
+   "room": "dev_office",
+   "at": "office",
+   "start": "door",
+   "keep": true,
+   "cast": {
+    "raghavan": {
+     "mark": "raghavan_desk",
+     "anim": "Idle"
+    },
+    "joseph": {
+     "mark": "visitor_l",
+     "anim": "Idle"
+    },
+    "suresh": {
+     "mark": "suresh_desk",
+     "anim": "Idle"
+    }
+   },
+   "visits": [
+    {
+     "to": "raghavan",
+     "auto": true,
+     "reach": 2.8,
+     "goal": {
+      "en": "Sir's cabin: Joseph from accounts is with him",
+      "ta": "சார் கேபின்: அக்கவுண்ட்ஸ் ஜோசப்பும் இருக்காரு"
+     }
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "joseph",
+     "en": "Sir, the wage covers: forty-one, by hand. Then the Saravanampatti bills, the GST return by the twentieth, and the bank wants last quarter's statement again.",
+     "ta": "சார், கூலி கவர்: நாப்பத்தி ஒன்னு, கையால. அப்புறம் சரவணம்பட்டி பில்லு, இருபதாம் தேதிக்குள்ள ஜிஎஸ்டி ரிட்டர்ன், பேங்க் திரும்பவும் போன குவார்ட்டர் ஸ்டேட்மென்ட் கேக்குது.",
+     "emotion": "frustrated",
+     "intensity": "low"
+    },
+    {
+     "who": "raghavan",
+     "en": "(rubbing his eyes) Twenty years, Joseph, and the paper only gets taller.",
+     "ta": "(கண்ணைத் தேய்ச்சுக்கிட்டு) இருபது வருஷம் ஜோசப், பேப்பர் மட்டும் உயரமாகிக்கிட்டே போகுது.",
+     "emotion": "sad",
+     "intensity": "low"
+    },
+    {
+     "who": "karthik",
+     "en": "Sir... at the scooter showroom, Revathi madam did my whole loan on one screen. Papers, EMI, receipt. Ten minutes.",
+     "ta": "சார்... ஸ்கூட்டர் ஷோரூம்ல, ரேவதி மேடம் என் லோன் முழுசையும் ஒரே ஸ்கிரீன்ல முடிச்சாங்க. பேப்பர், இஎம்ஐ, ரசீது. பத்து நிமிஷம்.",
+     "emotion": "nervous",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "karthik",
+     "en": "There's software for an office like ours, sir. Fluxora ERP. Bills, cash, wages, GST: all in one place. Every rupee shows where it went.",
+     "ta": "நம்ம மாதிரி ஆபீஸுக்கு சாஃப்ட்வேர் இருக்கு சார். ஃப்ளக்சோரா ஈஆர்பி. பில்லு, கேஷ், கூலி, ஜிஎஸ்டி: எல்லாம் ஒரே இடத்துல. ஒவ்வொரு ரூபாயும் எங்க போச்சுன்னு தெரியும்.",
+     "emotion": "confident",
+     "intensity": "medium"
+    },
+    {
+     "who": "raghavan",
+     "en": "Every rupee, where it went. (He taps the desk.) That is how I want this company run. Joseph?",
+     "ta": "ஒவ்வொரு ரூபாயும் எங்க போச்சுன்னு. (மேஜையைத் தட்டுகிறார்.) இந்த கம்பெனி அப்படித்தான் நடக்கணும். ஜோசப்?",
+     "emotion": "confident",
+     "intensity": "medium"
+    },
+    {
+     "who": "joseph",
+     "en": "(a long breath) If it adds up better than my ledger, sir, I'll learn it.",
+     "ta": "(நீண்ட மூச்சு) என் லெட்ஜரை விட நல்லா கணக்கு பாத்துச்சுன்னா சார், கத்துக்கறேன்.",
+     "emotion": "relaxed",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "cast": {
+    "suresh": {
+     "mark": "suresh",
+     "anim": "Idle"
+    }
+   },
+   "lines": [
+    {
+     "who": "suresh",
+     "en": "(turning his ring) Software. Only the company accounts, sir? Some of the land matters are... delicate.",
+     "ta": "(மோதிரத்தைச் சுழற்றிக்கொண்டு) சாஃப்ட்வேர். கம்பெனி கணக்கு மட்டும்தானே சார்? சில நில விஷயங்கள்... கொஞ்சம் நுணுக்கமானது.",
+     "emotion": "curious",
+     "intensity": "low"
+    },
+    {
+     "who": "raghavan",
+     "en": "Everything above board goes in it, Suresh. Everything.",
+     "ta": "நேர்மையா நடக்கற எல்லாமே அதுல போகும், சுரேஷ். எல்லாமே.",
+     "emotion": "confident",
+     "intensity": "medium"
+    }
+   ]
+  },
+  {
+   "do": "card",
+   "big": {
+    "en": "Fluxora",
+    "ta": "ஃப்ளக்சோரா"
+   },
+   "small": {
+    "en": "That afternoon the office goes onto Fluxora ERP: the accounts, the wages, the bills, the bank.",
+    "ta": "அன்னைக்கு மதியம் ஆபீஸ் ஃப்ளக்சோரா ஈஆர்பிக்கு மாறுது: கணக்கு, கூலி, பில்லு, பேங்க்."
+   },
+   "clock": "15:30",
+   "clock_forward": true
+  },
+  {
+   "do": "home",
+   "room": "dev_office",
+   "at": "office",
+   "start": "here",
+   "keep": true,
+   "cast": {
+    "joseph": {
+     "mark": "reception",
+     "anim": "Idle"
+    },
+    "suresh": {
+     "mark": "suresh_desk",
+     "anim": "Idle"
+    }
+   },
+   "visits": [
+    {
+     "to": "karthik_desk",
+     "goal": {
+      "en": "Your desk: enter the wage cash in Fluxora",
+      "ta": "உங்க டேபிள்: கூலிப் பணத்த ஃப்ளக்சோராவுல பதிவு பண்ணுங்க"
+     },
+     "prompt": {
+      "en": "open Fluxora",
+      "ta": "ஃப்ளக்சோரா திறங்க"
+     }
+    }
+   ]
+  },
+  {
+   "do": "erp",
+   "mode": "cash",
+   "flag": "erp_cash",
+   "paper": [
+    "KOVAI NAGAR CO-OP BANK",
+    "Cash withdrawal · Cheque 304402",
+    "A/c Raghavan Developers",
+    "₹1,86,000",
+    "For: site wages, Saravanampatti"
+   ],
+   "fields": [
+    {
+     "label": "Type",
+     "options": [
+      "Receipt",
+      "Payment",
+      "Cash withdrawal",
+      "Journal"
+     ],
+     "answer": 2
+    },
+    {
+     "label": "From",
+     "options": [
+      "Petty cash",
+      "Kovai Nagar Co-op Bank",
+      "HDFC current a/c"
+     ],
+     "answer": 1
+    },
+    {
+     "label": "For",
+     "options": [
+      "Office rent",
+      "Site wages",
+      "GST payment",
+      "Plot advance"
+     ],
+     "answer": 1
+    }
+   ],
+   "amount": 186000,
+   "opening": 12450,
+   "entry": "Cash withdrawn · Site wages",
+   "nudge": {
+    "en": "(The bank slip has it all: what it was, which bank, what for, how much.)",
+    "ta": "(பேங்க் ஸ்லிப்லயே எல்லாம் இருக்கு: என்ன, எந்த பேங்க், எதுக்கு, எவ்வளவு.)"
+   }
+  },
+  {
+   "do": "talk",
+   "cast": {
+    "joseph": {
+     "mark": "reception",
+     "anim": "Idle"
+    }
+   },
+   "lines": [
+    {
+     "who": "joseph",
+     "en": "That's it? No carbon paper? ...And it's already in the wage sheet.",
+     "ta": "அவ்வளவுதானா? கார்பன் பேப்பர் இல்லையா? ...கூலி ஷீட்லயும் ஏற்கனவே வந்துடுச்சு.",
+     "emotion": "happy",
+     "intensity": "low"
+    },
+    {
+     "who": "joseph",
+     "en": "Then do me one more. A buyer came this morning: Mr. Venkatesh, plot 14. The booking advance and the documentation. The bill book takes me half an hour.",
+     "ta": "அப்போ இன்னொன்னு பண்ணு. இன்னைக்கு காலைல ஒரு வாங்குறவர் வந்தாரு: திரு. வெங்கடேஷ், ப்ளாட் 14. புக்கிங் அட்வான்ஸும் டாக்குமென்டேஷனும். பில் புக்ல எனக்கு அரை மணி நேரம் ஆகும்.",
+     "emotion": "relaxed",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "erp",
+   "mode": "bill",
+   "flag": "erp_bill",
+   "paper": [
+    "Joseph · a bill for",
+    "Mr. R. Venkatesh",
+    "Plot 14, Saravanampatti",
+    "- Booking advance",
+    "- Documentation charges"
+   ],
+   "customers": [
+    "M/s Sri Lakshmi Traders",
+    "Mr. R. Venkatesh",
+    "Dr. Anitha Krishnan",
+    "Kongu Builders Supply"
+   ],
+   "customer": 1,
+   "items": [
+    {
+     "name": "Booking advance · Plot 14",
+     "price": 200000,
+     "gst": 0
+    },
+    {
+     "name": "Documentation charges",
+     "price": 15000,
+     "gst": 18
+    },
+    {
+     "name": "Site visit transport",
+     "price": 1500,
+     "gst": 5
+    },
+    {
+     "name": "Registration assistance",
+     "price": 25000,
+     "gst": 18
+    },
+    {
+     "name": "Booking advance · Plot 22",
+     "price": 250000,
+     "gst": 0
+    }
+   ],
+   "want": [
+    0,
+    1
+   ],
+   "nudge": {
+    "en": "(Joseph's note: Venkatesh. Only the advance for plot 14, and the documents.)",
+    "ta": "(ஜோசப் குறிப்பு: வெங்கடேஷ். ப்ளாட் 14 அட்வான்ஸும் டாக்குமென்ட்டும் மட்டும்.)"
+   }
+  },
+  {
+   "do": "talk",
+   "cast": {
+    "joseph": {
+     "mark": "reception",
+     "anim": "Idle"
+    },
+    "raghavan": {
+     "mark": "raghavan_desk",
+     "anim": "Idle"
+    }
+   },
+   "lines": [
+    {
+     "who": "joseph",
+     "en": "(looking at his watch) Two minutes. ...And it's gone to his phone already?",
+     "ta": "(கடிகாரத்தைப் பாத்துக்கிட்டு) ரெண்டு நிமிஷம். ...அவர் ஃபோனுக்கு ஏற்கனவே போயிடுச்சா?",
+     "emotion": "happy",
+     "intensity": "medium"
+    },
+    {
+     "who": "karthik",
+     "en": "On WhatsApp, sir. With the GST worked out.",
+     "ta": "வாட்ஸ்அப்ல சார். ஜிஎஸ்டியும் கணக்கு போட்டு.",
+     "emotion": "happy",
+     "intensity": "low"
+    },
+    {
+     "who": "raghavan",
+     "en": "(from his door) Joseph. I think we've found you an assistant.",
+     "ta": "(அவர் கதவுக்கிட்ட இருந்து) ஜோசப். உனக்கு ஒரு அசிஸ்டன்ட் கிடைச்சுட்டான்னு நினைக்கிறேன்.",
+     "emotion": "happy",
+     "intensity": "medium"
+    }
+   ]
+  },
+  {
+   "do": "card",
+   "big": {
+    "en": "Three weeks later",
+    "ta": "மூணு வாரம் கழிச்சு"
+   },
+   "small": {
+    "en": "Fluxora in every corner of Raghavan Developers.",
+    "ta": "ராகவன் டெவலப்பர்ஸ் எல்லா மூலையிலும் ஃப்ளக்சோரா."
+   }
+  },
+  {
+   "do": "erp",
+   "mode": "dashboard",
+   "secs": 9,
+   "tiles": [
+    {
+     "label": "Bills this month",
+     "from": 0,
+     "to": 148,
+     "note": "3x the old bill book"
+    },
+    {
+     "label": "Collected",
+     "from": 0,
+     "to": 4820000,
+     "money": true,
+     "note": "41% faster than last month"
+    },
+    {
+     "label": "Dues pending",
+     "from": 1850000,
+     "to": 420000,
+     "money": true,
+     "lower_better": true,
+     "note": "reminders sent by Fluxora"
+    },
+    {
+     "label": "Wages paid on time",
+     "from": 0,
+     "to": 100,
+     "unit": "%",
+     "note": "every Saturday"
+    }
+   ],
+   "weeks": [
+    [
+     "Week 1",
+     18
+    ],
+    [
+     "Week 2",
+     34
+    ],
+    [
+     "Week 3",
+     49
+    ],
+    [
+     "This week",
+     61
+    ]
+   ],
+   "chart": "Bills per week"
+  },
+  {
+   "do": "room",
+   "room": "dev_office",
+   "at": "office",
+   "cast": {
+    "joseph": {
+     "mark": "reception",
+     "anim": "Idle"
+    },
+    "raghavan": {
+     "mark": "raghavan_desk",
+     "anim": "Idle"
+    },
+    "karthik": {
+     "mark": "karthik_desk",
+     "anim": "Idle"
+    }
+   },
+   "shots": [
+    {
+     "cam": "hall",
+     "line": {
+      "who": "joseph",
+      "en": "(At his desk, a screen where the ledgers stood.) Sir, the GST return. Filed. Twelve minutes.",
+      "ta": "(அவர் டேபிள்ல, லெட்ஜர் இருந்த இடத்துல ஒரு ஸ்கிரீன்.) சார், ஜிஎஸ்டி ரிட்டர்ன். ஃபைல் ஆயிடுச்சு. பன்னிரண்டு நிமிஷம்.",
+      "emotion": "happy",
+      "intensity": "low"
+     }
+    },
+    {
+     "cam": "raghavan",
+     "line": {
+      "who": "raghavan",
+      "en": "The buyers say our bills reach them before they've reached home. Good, Karthik. Very good.",
+      "ta": "நம்ம பில்லு அவங்க வீட்டுக்குப் போறதுக்கு முன்னாடியே போயிடுதுன்னு வாங்குறவங்க சொல்றாங்க. நல்லது கார்த்திக். ரொம்ப நல்லது.",
+      "emotion": "happy",
+      "intensity": "medium"
+     }
+    }
+   ]
+  },
+  {
+   "do": "room",
+   "room": "coopbank",
+   "at": "bank",
+   "cast": {
+    "clerk": {
+     "mark": "clerk",
+     "anim": "Idle"
+    },
+    "karthik": {
+     "mark": "karthik",
+     "anim": "Idle"
+    }
+   },
+   "shots": [
+    {
+     "cam": "counter",
+     "line": {
+      "who": "clerk",
+      "en": "Your statements tally to the rupee now, brother. Whatever your office is using, my manager wants to know.",
+      "ta": "உங்க ஸ்டேட்மென்ட் இப்போ ரூபாய்க்கு ரூபாய் சரியா இருக்கு அண்ணா. உங்க ஆபீஸ் என்ன யூஸ் பண்ணுதோ, எங்க மேனேஜர் தெரிஞ்சுக்கணுமாம்.",
+      "emotion": "happy",
+      "intensity": "low"
+     }
+    },
+    {
+     "cam": "karthik",
+     "line": {
+      "who": "karthik",
+      "en": "(Fluxora ERP. I'll write it down for him.)",
+      "ta": "(ஃப்ளக்சோரா ஈஆர்பி. அவருக்கு எழுதித் தரேன்.)",
+      "emotion": "happy",
+      "intensity": "low"
+     }
+    }
+   ]
+  },
+  {
+   "do": "chapter",
+   "path": "res://story/slice.json",
+   "day": 1
+  }
+ ]
+}
