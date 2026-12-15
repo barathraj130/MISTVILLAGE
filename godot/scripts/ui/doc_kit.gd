@@ -610,7 +610,7 @@ static func _warrant(c: CanvasItem, r: Rect2, s: float, it: Dictionary, lang: St
 	if sp[1] != "":
 		sign_block(c, Vector2(x1 - 220.0 * s, fy + 50.0 * s), 220.0 * s, str(sp[1]), s, PEN, 12.5)
 	if it.get("stamp", false):
-		round_stamp(c, Vector2(x1 - 70.0 * s, fy + 30.0 * s), 52.0 * s, "NAGAR POLICE STATION ★ COIMBATORE CITY ★ ",
+		round_stamp(c, Vector2(x1 - 232.0 * s, fy - 8.0 * s), 50.0 * s, "NAGAR POLICE STATION ★ COIMBATORE CITY ★ ",
 			["S.H.O.", "நகர் கா.நி."], s, VIOLET, -0.3)
 	rule(c, r.end.y - 34.0 * s, x0, x1, s, false, Color(RULE, 0.4))
 	text(c, Vector2(x0, r.end.y - 20.0 * s), "Endorsement of service / சார்வு குறிப்பு: ............................................",
@@ -1095,7 +1095,8 @@ static func _cheque(c: CanvasItem, r: Rect2, s: float, it: Dictionary, lang: Str
 	# the magnetic band
 	var band := Rect2(r.position.x, r.end.y - 38.0 * s, r.size.x, 38.0 * s)
 	c.draw_rect(band, Color(1, 1, 1, 0.45))
-	text(c, Vector2(r.position.x, band.position.y + 26.0 * s), "\" 304402 \"   641112003 :   004711 \"   29", 17.0 * s, Color(0.1, 0.1, 0.12), 500,
+	var no := {"cheque": "304417", "wage_cheque": "304402"}.get(str(it.get("id", "")), "304390") as String   # (the slip's)
+	text(c, Vector2(r.position.x, band.position.y + 26.0 * s), "\" %s \"   641112003 :   004711 \"   29" % no, 17.0 * s, Color(0.1, 0.1, 0.12), 500,
 		HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
@@ -1288,7 +1289,7 @@ static func _bank_slip(c: CanvasItem, r: Rect2, s: float, spec: Dictionary, lang
 	c.draw_arc(mono, 19.0 * s, 0.0, TAU, 40, Color(0.95, 0.97, 0.92, 0.8), 1.2 * s, true)
 	var initials := ""
 	for w in t_(spec.get("header", ""), "en").replace("-", " ").split(" ", false):
-		if initials.length() < 3 and w.length() > 0 and w.unicode_at(0) < 128 and w[0] == w[0].to_upper():
+		if initials.length() < 2 and w.length() > 0 and w.unicode_at(0) < 128 and w[0] == w[0].to_upper():
 			initials += w.substr(0, 1)
 	text(c, mono + Vector2(-24.0 * s, 5.0 * s), initials, 14.0 * s, Color(0.95, 0.97, 0.92), 800, HORIZONTAL_ALIGNMENT_CENTER, 48.0 * s)
 	text(c, Vector2(x0 + 60.0 * s, r.position.y + 46.0 * s), t_(spec.get("header", ""), "en").to_upper(), 20.0 * s, green, 800)

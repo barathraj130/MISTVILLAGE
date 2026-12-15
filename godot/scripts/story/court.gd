@@ -30,6 +30,12 @@ var _keys := {}
 var _tags: Array = []
 # (the screen: what's under the mouse, looked at, flying to the bench; the last thing said, typed out; stamps)
 const Style := preload("res://scripts/ui/hud_style.gd")
+const Doc := preload("res://scripts/ui/doc_kit.gd")
+## The papers behind the evidence (a tag → the story item he carries): held up before the court, the paper itself
+## lies beside the card, as it looks in his pocket and on his wall (doc_kit.gd).
+const PAPERS := {"E09": "e09_note", "E11": "e11_jobcard", "E12": "e12_chats", "E13": "pandi_msgs", "E15": "e15_ledger_book",
+	"E16": "e16_patta", "E17": "pm_fake"}
+static var _papers := {}                   # item id → the item, read once from the story
 var _hover := -1
 var _inspect := -1                         # a card held up to read in full (right-click), or -1
 var _fly := {}                             # {"tag", "from": Rect2, "t"}: a card on its way to the bench
@@ -297,7 +303,34 @@ func _card(i: int) -> Rect2:
 func _present_button() -> Rect2:
 	var vs := get_viewport_rect().size
 	var k := _k()
-	return Rect2(vs.x * 0.5 - 130.0 * k, vs.y * 0.5 + 150.0 * k, 260.0 * k, 54.0 * k)
+	return Rect2(vs.x * 0.5 - 130.0 * k + _paper_dx(), vs.y * 0.5 + 150.0 * k, 260.0 * k, 54.0 * k)
+
+
+## The card held up: its paper, if it has one (the item, from the story's files).
+func _paper_of(tag: String) -> Dictionary:
+	if not PAPERS.has(tag):
+		return {}
+	if _papers.is_empty():
+		var walk := func(o, me):
+			if o is Dictionary:
+				var it = o.get("item")
+				if it is Dictionary and str(it.get("id", "")) in PAPERS.values():
+					_papers[str(it["id"])] = it
+				for v in o.values():
+					me.call(v, me)
+			elif o is Array:
+				for v in o:
+					me.call(v, me)
+		walk.call(JSON.parse_string(FileAccess.get_file_as_string("res://story/slice.json")), walk)
+		_papers["_read"] = {}
+	return _papers.get(str(PAPERS[tag]), {})
+
+
+## How far right the held-up card moves to make room for its paper on the left.
+func _paper_dx() -> float:
+	if _inspect < 0 or _inspect >= _tags.size() or _paper_of(str(_tags[_inspect])).is_empty():
+		return 0.0
+	return get_viewport_rect().size.x * 0.2
 
 
 func _rise_button() -> Rect2:
@@ -480,7 +513,14 @@ func _draw_inspect(vs: Vector2, k: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.6))
 	var tag := str(_tags[_inspect])
 	var ev: Dictionary = evidence[tag]
-	var r := Rect2(vs.x * 0.5 - 360.0 * k, vs.y * 0.5 - 220.0 * k, 720.0 * k, 350.0 * k)
+	var dx := _paper_dx()
+	var r := Rect2(vs.x * 0.5 - 360.0 * k + dx, vs.y * 0.5 - 220.0 * k, minf(720.0 * k, vs.x * 0.5 - 40.0 * k), 350.0 * k)
+	var paper := _paper_of(tag)
+	if not paper.is_empty():                           # the paper itself, on the left
+		var bs := Doc.base_size(paper)
+		var room := Rect2(30.0 * k, 84.0 * k, r.position.x - 60.0 * k, vs.y - 120.0 * k)   # (under the court's bar)
+		var fit := minf(room.size.x / bs.x, room.size.y / bs.y)
+		Doc.draw(self, Rect2(room.get_center() - bs * fit * 0.5, bs * fit), paper, lang)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.95, 0.92, 0.84)
 	sb.set_corner_radius_all(int(12.0 * k))
@@ -499,7 +539,7 @@ func _draw_inspect(vs: Vector2, k: float) -> void:
 	Style.panel(self, b, k, 1.0)
 	draw_rect(b, Color(Style.AMBER, 0.9))
 	_at(b.position + Vector2(b.size.x * 0.5, 35.0 * k), L({"en": "Put it before the court", "ta": "கோர்ட் முன்னாடி வை"}), 19.0 * k, Color(0.1, 0.07, 0.04), 700, HORIZONTAL_ALIGNMENT_CENTER)
-	_at(Vector2(vs.x * 0.5, b.end.y + 30.0 * k), L({"en": "click anywhere else to put it back", "ta": "வேற எங்கயாவது கிளிக்: திரும்ப வை"}), 14.0 * k, Style.DIM, 400, HORIZONTAL_ALIGNMENT_CENTER)
+	_at(Vector2(b.get_center().x, b.end.y + 30.0 * k), L({"en": "click anywhere else to put it back", "ta": "வேற எங்கயாவது கிளிக்: திரும்ப வை"}), 14.0 * k, Style.DIM, 400, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## The night on the map: the clock runs (Space pauses, → speeds, a click on the timeline jumps); his dot and the

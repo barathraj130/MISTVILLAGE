@@ -10,6 +10,7 @@ const Table := preload("res://scripts/story/table.gd")
 const Jigsaw := preload("res://scripts/story/jigsaw.gd")
 const Fluxora := preload("res://scripts/story/fluxora.gd")
 const Wall := preload("res://scripts/story/wall.gd")
+const Court := preload("res://scripts/story/court.gd")
 const TA_IDS := ["warrant", "fir", "e16_patta", "cheque", "property_slip", "e11_jobcard", "selvi_note"]   # (Tamil: a few)
 const JEWEL := {"header": {"en": "Kovai Nagar Co-operative Bank", "ta": "கோவை நகர் கூட்டுறவு வங்கி"},   # (money.gd's, built in code)
 	"form": {"en": "JEWEL LOAN: APPRAISAL AND PLEDGE", "ta": "நகைக்கடன்: மதிப்பீடு மற்றும் அடமானம்"},
@@ -35,6 +36,8 @@ func _ready() -> void:
 
 
 var erps: Array = []
+var court_spec := {}
+var court_ev := {}
 
 
 func _walk(o, items: Array, forms: Array, jigs: Array) -> void:
@@ -46,6 +49,11 @@ func _walk(o, items: Array, forms: Array, jigs: Array) -> void:
 			(jigs if str(o.get("do", "")) == "jigsaw" else forms).append(o)
 		if str(o.get("do", "")) == "erp" and o.has("paper"):
 			erps.append(o)
+		if str(o.get("do", "")) == "court" and o.has("claims"):
+			court_spec = o
+		if str(o.get("do", "")) == "evidence" and o.has("memory"):
+			var m: Dictionary = o["memory"]
+			court_ev[str(o["tag"])] = {"title": m.get("title", {}), "body": m.get("body", {}), "paid": false}
 		for v in o.values():
 			_walk(v, items, forms, jigs)
 	elif o is Array:
@@ -90,7 +98,7 @@ func _run() -> void:
 		await tree.create_timer(0.5).timeout
 		await _shot("pocket_en")
 		hands.pocket_open = false
-	if only != "" and not only in ["forms", "table", "jigsaw", "erp", "wall"]:
+	if only != "" and not only in ["forms", "table", "jigsaw", "erp", "wall", "court"]:
 		tree.quit()
 		return
 	var layer := CanvasLayer.new()
@@ -150,6 +158,16 @@ func _run() -> void:
 			await tree.create_timer(0.8).timeout
 			await _shot("erp_%s_en" % str(spec.get("mode", "")))
 			fx.queue_free()
+	if (only == "" or only == "court") and not court_ev.is_empty():
+		var ct: Control = Court.new()
+		layer.add_child(ct)
+		ct.start(court_spec if not court_spec.is_empty() else {"claims": [{"claim": {"en": "-"}}]}, court_ev, "en", false)
+		ct._clock = 9.0
+		for tag in ["E11", "E16"]:
+			ct._inspect = ct._tags.find(tag)
+			await tree.create_timer(0.6).timeout
+			await _shot("court_%s_en" % tag)
+		ct.queue_free()
 	if only == "" or only == "wall":
 		var wl: Control = Wall.new()
 		layer.add_child(wl)
