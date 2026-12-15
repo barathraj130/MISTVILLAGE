@@ -8,6 +8,7 @@ extends Control
 signal closed
 signal tried(ok: bool)
 
+const Sfx := preload("res://scripts/audio/sfx.gd")   # (its beeps and clicks: synth.gd until a recording)
 var lang := "en"
 var font: Font
 var mode := ""                             # "clue" | "device"
@@ -85,6 +86,7 @@ func press(k: String) -> void:
 			wheels[_cursor] = int(k)
 			_cursor = (_cursor + 1) % 4
 			_sync_typed()
+			Sfx.play(self, "dial_click")
 		return
 	if k == "back":
 		typed = typed.left(maxi(0, typed.length() - 1))
@@ -94,14 +96,17 @@ func press(k: String) -> void:
 		if typed == code:
 			opened = true
 			_t = 0.0
+			Sfx.play(self, "lock_open")
 			tried.emit(true)
 		else:
 			_shake = 0.5
 			_wrong = 1.4
 			typed = ""
+			Sfx.play(self, "key_wrong")
 			tried.emit(false)
 	elif typed.length() < 4:
 		typed += k
+		Sfx.play(self, "key_beep", null, 0.0, 0.0)
 	queue_redraw()
 
 
@@ -249,6 +254,7 @@ func _safe_click(e: InputEventMouseButton) -> void:
 				return
 			wheels[i] = (int(wheels[i]) + (1 if up else 9)) % 10
 			_sync_typed()
+			Sfx.play(self, "dial_click")
 			return
 	if e.button_index == MOUSE_BUTTON_LEFT and _handle_rect(door).has_point(e.position):
 		_try_safe()
@@ -266,10 +272,12 @@ func _try_safe() -> void:
 	if typed == code:
 		opened = true
 		_t = 0.0
+		Sfx.play(self, "lock_open")
 		tried.emit(true)
 	else:
 		_shake = 0.5
 		_wrong = 1.4
+		Sfx.play(self, "key_wrong")
 		tried.emit(false)
 
 

@@ -3991,6 +3991,7 @@ func evidence_status(tag: String) -> String:
 ## when the flag "paid" is set: a bought word); either way the wall gets his memory of it ("memory": a card).
 ## The prosecution's six claims (the court step's own), as red cards for the wall.
 const Music := preload("res://scripts/audio/music.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 const CLAIM_TITLES := [["9:52 PM: the message from my phone", "இரவு 9:52: என் ஃபோன்ல இருந்து மெசேஜ்"],
 	["10:12 PM: the SUV on Lawley Road, a man my size", "இரவு 10:12: லாலி ரோட்டுல எஸ்யூவி, என் உயரத்துல ஒருத்தர்"],
 	["Only I drove it, only I knew where the key hung", "நான் மட்டும்தான் ஓட்டினேன், சாவி எங்க இருக்குன்னு எனக்கு மட்டும்தான் தெரியும்"],
@@ -4046,6 +4047,7 @@ func _evidence() -> void:
 		wall.add(mem)
 	var paid: bool = flags.get(str(cur.get("paid", "-")), false)   # (what was bought walks on one leg: court.gd)
 	flags["ev_" + str(cur["tag"])] = "paid" if paid else "yes"
+	Sfx.play(self, "clue", null, -8.0)                   # (something found: two soft bell notes, synth.gd)
 	var m: Dictionary = cur.get("memory", {})
 	evidence[str(cur["tag"])] = {"title": m.get("title", cur.get("label", {})), "body": m.get("body", {}), "paid": paid,
 		"doubt": cur.get("doubt", {}), "doubt_unless": cur.get("doubt_unless", [])}   # (a card the other side can pick at, unless backed)
@@ -4772,10 +4774,12 @@ func _deal_pay() -> void:
 		get_tree().create_timer(3.0).timeout.connect(func(): box.visible = false)
 		return
 	if fines.sim.money < price:
+		Sfx.play(self, "pay_fail", null, -6.0)
 		city.phone.message({"en": "UPI", "ta": "UPI"}, {"en": "Payment of ₹%d failed: not enough balance." % price,
 			"ta": "₹%d பேமென்ட் தோல்வி: பேலன்ஸ் போதாது." % price})
 		return
 	fines.sim.money -= price
+	Sfx.play(self, "pay_ok", null, -6.0)                 # (our own chime: synth.gd, no app's sound)
 	city.phone.message({"en": "UPI", "ta": "UPI"}, {"en": "₹%d paid to %s." % [price, tr_(cur.get("payee", {"en": "merchant"}))],
 		"ta": "₹%d %s-க்கு அனுப்பப்பட்டது." % [price, tr_(cur.get("payee", {"en": "merchant"}))]})
 	_play_sfx("clink", -6.0)
@@ -5512,6 +5516,7 @@ func _refresh() -> void:
 		return
 	match kind:
 		"card":
+			Sfx.play(self, "chapter", null, -10.0, 0.0)      # (a low, warm swell under the card: synth.gd)
 			big.text = tr_(cur.get("big", ""))
 			small.text = tr_(cur.get("small", ""))
 			if cur.get("missed", false) and not (flags.get("court_missed", []) as Array).is_empty():

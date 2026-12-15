@@ -6,6 +6,7 @@ extends Node
 ##   a player named "Voice*" (story.gd's spoken lines)         → Voice
 ##   street_sound.gd, room_sound.gd, city_weather.gd           → Ambience (the street, the rooms, the rain)
 ##   everything else (cars, fights, doors, the phone, sfx.gd)  → SFX
+## Every button that joins the tree taps softly when pressed (synth.gd "ui_tap", the SFX channel).
 ## Settings.apply_audio() calls ensure(); the router is one node under the root.
 
 const CHANNELS := ["Music", "Voice", "SFX", "Ambience"]
@@ -60,6 +61,13 @@ func _enter_tree() -> void:
 
 
 func _on_added(n: Node) -> void:
+	if n is BaseButton and not (n as BaseButton).pressed.is_connected(_tap):   # every menu button: a soft tap
+		(n as BaseButton).pressed.connect(_tap)
+		return
 	if n is AudioStreamPlayer or n is AudioStreamPlayer3D or n is AudioStreamPlayer2D:
 		if str(n.get("bus")) == "Master":
 			n.set("bus", channel_of(n))
+
+
+func _tap() -> void:
+	preload("res://scripts/audio/sfx.gd").play(self, "ui_tap", null, -6.0, 0.03)

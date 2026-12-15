@@ -606,6 +606,7 @@ func _take_photo() -> void:
 	img.resize(480, int(480.0 * img.get_height() / img.get_width()))
 	photos.push_front({"tex": ImageTexture.create_from_image(img), "tag": tag, "label": label})
 	_flash = 1.0
+	preload("res://scripts/audio/sfx.gd").play(self, "shutter", null, -4.0)   # (the camera's click: synth.gd)
 	_snap = false
 	photo_taken.emit(tag)
 

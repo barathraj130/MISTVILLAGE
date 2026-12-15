@@ -6,9 +6,10 @@ extends RefCounted
 ##   Sfx.play_stream(self, stream, at)               the same for a stream made in code (a synthesized click)
 ## A name is a file or a folder of takes under res://assets/sfx/: "door_open.ogg", or "door_open/1.ogg, 2.ogg…",
 ## one of which is picked each time, a little higher or lower (no two doors alike). A name with no file yet is
-## silent: the game never waits on a sound. Players free themselves when done; at most MAX at once.
+## played as made in code if synth.gd has it, else silent: the game never waits on a sound. Players free themselves when done; at most MAX at once.
 ## --sfxlog: each sound printed, found or missing (testing).
 
+const Synth := preload("res://scripts/audio/synth.gd")
 const DIR := "res://assets/sfx/"
 const EXT := ["ogg", "wav", "mp3"]
 const MAX := 24                              # (sounds at once: past this the oldest is cut)
@@ -32,6 +33,8 @@ static func takes(sound: String) -> Array:
 				var s = load(DIR + sound + "/" + f2)
 				if s and not out.has(s):
 					out.append(s)
+	if out.is_empty() and Synth.has(sound):              # (no recording yet: the one made in code, synth.gd)
+		out.append(Synth.make(sound))
 	_takes[sound] = out
 	return out
 
