@@ -18,6 +18,7 @@ signal stage_changed                            # (getting ready: the next chore
 signal dish_chosen(food: String)                # (a meal out: the dish picked from the menu, to put on his leaf)
 
 const Kit := preload("res://scripts/ui/ui_kit.gd")
+const Doc := preload("res://scripts/ui/doc_kit.gd")
 const Hud := preload("res://scripts/ui/hud_style.gd")
 const Art := preload("res://scripts/ui/item_art.gd")
 const PAPER := Color(0.97, 0.94, 0.86)
@@ -792,46 +793,10 @@ func _btn(r: Rect2, label: String, on := true) -> void:
 func _draw_sign(_p: Rect2) -> void:
 	var k := _k()
 	var r := _slip()
-	var green := Color(0.1, 0.33, 0.24)
-	Kit.paper(self, r, k)
-	draw_rect(Rect2(r.position, Vector2(r.size.x, 6.0 * k)), green)                     # the printed band at the top
-	var mono := Vector2(r.position.x + 64.0 * k, r.position.y + 64.0 * k)              # the bank's monogram
-	draw_circle(mono, 28.0 * k, green)
-	draw_arc(mono, 23.0 * k, 0.0, TAU, 48, Color(0.95, 0.93, 0.85, 0.8), 1.4 * k, true)
-	var initials := ""
-	var hdr = spec.get("header", "")
-	for w in str(hdr.get("en", "") if hdr is Dictionary else hdr).split(" ", false):   # (the monogram is the bank's, in English, whatever the language)
-		if initials.length() < 4 and w.length() > 0 and w.unicode_at(0) < 128:
-			initials += w.substr(0, 1)
-	Hud.text(self, mono + Vector2(-28.0 * k, 6.0 * k), initials, 14.0 * k, Color(0.97, 0.95, 0.88), 700, HORIZONTAL_ALIGNMENT_CENTER, 56.0 * k)
-	Hud.text(self, Vector2(r.position.x + 108.0 * k, r.position.y + 60.0 * k), t_(spec.get("header", "")), 27.0 * k, green, 700)
-	var form := t_(spec.get("form", ""))
-	var fw := Hud.width_of(form, 15.0 * k, 700) + 32.0 * k
-	var fb := Rect2(r.end.x - fw - 36.0 * k, r.position.y + 42.0 * k, fw, 34.0 * k)
-	draw_rect(fb, green, false, 1.5 * k)
-	Hud.text(self, fb.position + Vector2(0, 23.0 * k), form, 15.0 * k, green, 700, HORIZONTAL_ALIGNMENT_CENTER, fw)
-	draw_line(Vector2(r.position.x + 36.0 * k, r.position.y + 112.0 * k), Vector2(r.end.x - 36.0 * k, r.position.y + 112.0 * k), Kit.PAPER_LINE, k)
-	var y := r.position.y + 158.0 * k
-	var fx := r.position.x + 40.0 * k
-	var fwid := r.size.x - 80.0 * k
-	for f in spec.get("fields", []):
-		var val := t_(f[1])
-		if val.begins_with("₹"):                                                       # the amount, in its own box
-			Hud.text(self, Vector2(fx, y), t_(f[0]).to_upper(), Kit.T_LABEL * k, Kit.PRINT, 600)
-			var ab := Rect2(fx + 200.0 * k, y - 29.0 * k, 260.0 * k, 42.0 * k)
-			draw_rect(ab, Color(1, 1, 1, 0.5))
-			draw_rect(ab, Kit.PRINT, false, 1.4 * k)
-			Hud.text(self, ab.position + Vector2(14.0 * k, 30.0 * k), val, 24.0 * k, Kit.PEN, 600)
-			y += 56.0 * k
-			continue
-		Kit.field(self, Vector2(fx, y), fwid, t_(f[0]), val, k)
-		y += 46.0 * k
-	Kit.stamp(self, Vector2(r.position.x + 118.0 * k, r.end.y - 92.0 * k), 50.0 * k, t_(spec.get("seal", {"en": "BANK SEAL", "ta": "வங்கி முத்திரை"})), k)
 	var box := _sign_box()
-	draw_rect(box, Color(1, 1, 1, 0.55))
-	_dash_rect(box, Kit.PAPER_LINE, k)
-	Hud.text(self, Vector2(box.position.x, box.end.y + 22.0 * k), t_(spec.get("sign_label", {"en": "Signature", "ta": "கையொப்பம்"})).to_upper(),
-		Kit.T_LABEL * k, Kit.PRINT, 600, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+	Doc.sign_form(self, r, spec, lang, box)                                              # the real form (doc_kit.gd)
+	draw_rect(box, Color(1, 1, 1, 0.28))
+	_dash_rect(box, Color(Kit.PAPER_LINE, 0.7), k)
 	if strokes.is_empty():
 		Hud.text(self, box.position + Vector2(0, box.size.y * 0.56), L("Sign here with the mouse", "மவுஸால இங்க கையெழுத்து போடுங்க"), 17.0 * k,
 			Color(0.5, 0.5, 0.5, 0.75 + 0.25 * sin(_t * 3.0)), box.size.x, HORIZONTAL_ALIGNMENT_CENTER)

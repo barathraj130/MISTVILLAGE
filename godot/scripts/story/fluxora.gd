@@ -28,6 +28,8 @@ const MUTED := Color(0.39, 0.45, 0.55)
 const LINE := Color(0.89, 0.91, 0.94)
 const BAD := Color(0.88, 0.25, 0.25)
 const GOOD := Color(0.09, 0.64, 0.36)
+const Doc := preload("res://scripts/ui/doc_kit.gd")
+const Kit := preload("res://scripts/ui/ui_kit.gd")
 const PAPER := Color(0.97, 0.94, 0.84)
 
 var lang := "en"
@@ -367,13 +369,46 @@ func _draw_app(s: Rect2, k: float) -> void:
 
 # the paper beside the keyboard: what to put in, as it came (the bank slip, Joseph's note)
 func _draw_paper(r: Rect2, k: float) -> void:
-	_box(r, PAPER, 4 * k, Color(0.8, 0.75, 0.6), 1)
-	var y := r.position.y + 34 * k
-	var first := true
-	for ln in spec.get("paper", []):
-		_tx(Vector2(r.position.x + 18 * k, y), str(ln), (16 if first else 14) * k, Color(0.15, 0.17, 0.35), 600 if first else 400)
-		y += (30 if first else 24) * k
-		first = false
+	var lines: Array = spec.get("paper", [])
+	if lines.is_empty():
+		return
+	var head := str(lines[0])
+	var s := r.size.x / 330.0
+	if head == head.to_upper():                          # the bank's counterfoil: green print, filled in in pen
+		var green := Color(0.06, 0.33, 0.27)
+		Kit.paper(self, r, s * 0.6, Color(0.9, 0.95, 0.9))
+		draw_texture_rect(Doc._blotch_tex(), r, false, Color(1, 1, 1, 0.35))
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 5 * s)), green)
+		draw_circle(r.position + Vector2(26, 30) * s, 13 * s, green)
+		Doc.text(self, r.position + Vector2(13, 34) * s, "KN", 10 * s, Color(0.95, 0.97, 0.92), 800, HORIZONTAL_ALIGNMENT_CENTER, 26 * s)
+		Doc.text(self, r.position + Vector2(46, 30) * s, head, 13 * s, green, 800)
+		Doc.text(self, r.position + Vector2(46, 44) * s, "COUNTERFOIL  ·  அடிச்சீட்டு", 9 * s, green, 700)
+		var y := r.position.y + 80 * s
+		for i in range(1, lines.size()):
+			var ln := str(lines[i])
+			if ln.begins_with("₹"):
+				var ab := Rect2(r.position.x + 18 * s, y - 24 * s, 170 * s, 34 * s)
+				draw_rect(ab, Color(1, 1, 1, 0.5))
+				draw_rect(ab, green, false, 1.4 * s)
+				Doc.text(self, ab.position + Vector2(8, 25) * s, "₹", 17 * s, green, 700)
+				Doc.hand(self, ab.position + Vector2(28, 26) * s, ln.trim_prefix("₹") + "/-", 19 * s, Doc.PEN, i)
+				y += 44 * s
+			else:
+				Doc.dots(self, Vector2(r.position.x + 18 * s, y + 4 * s), Vector2(r.end.x - 18 * s, y + 4 * s), s, Color(green, 0.5))
+				Doc.hand(self, Vector2(r.position.x + 20 * s, y), ln, 15 * s, Doc.PEN, i)
+				y += 32 * s
+	else:                                                # a note torn off a pad, in Joseph's pen
+		Kit.paper(self, r, s * 0.6, Color(0.97, 0.96, 0.9))
+		draw_texture_rect(Doc._blotch_tex(), r, false, Color(1, 1, 1, 0.4))
+		var ly := r.position.y + 40 * s
+		while ly < r.end.y - 8 * s:
+			draw_line(Vector2(r.position.x + 6 * s, ly + 5 * s), Vector2(r.end.x - 6 * s, ly + 5 * s), Color(0.45, 0.6, 0.8, 0.35), maxf(1.0, 0.8 * s))
+			ly += 30 * s
+		draw_line(Vector2(r.position.x + 34 * s, r.position.y), Vector2(r.position.x + 34 * s, r.end.y), Color(0.85, 0.3, 0.3, 0.4), maxf(1.0, s))
+		var y := r.position.y + 40 * s
+		for ln in lines:
+			Doc.hand(self, Vector2(r.position.x + 42 * s, y), str(ln), 17 * s, Doc.PEN, int(y))
+			y += 30 * s
 
 
 func _draw_cash(b: Rect2, k: float) -> void:

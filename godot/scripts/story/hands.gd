@@ -7,6 +7,7 @@ extends Control
 const Prof := preload("res://scripts/drive/prof.gd")
 const Kit := preload("res://scripts/ui/ui_kit.gd")
 const Hud := preload("res://scripts/ui/hud_style.gd")
+const Doc := preload("res://scripts/ui/doc_kit.gd")
 
 signal put_away(id: String)
 signal note_given(amount: int)              # the wallet: a note taken out and held out to someone
@@ -40,6 +41,12 @@ func _ready() -> void:
 			"from": {"en": "Nagar Police Station, Coimbatore City", "ta": "நகர் காவல் நிலையம்"},
 			"title": {"en": "Warrant of Arrest", "ta": "கைது வாரண்ட்"},
 			"body": {"en": "To: Karthik M., son of Muthu, Ganapathy.\n\nYou are required to accompany the officers to the station in connection with Crime No. 412 of this year, the death of Shri R. Raghavan.\n\nInspector of Police (L&O)", "ta": "கார்த்திக் ம."}}))
+	for a in OS.get_cmdline_user_args():               # (testing: every paper in the game, pictured: doc_shots.gd)
+		if a.begins_with("--docshots="):
+			var ds: Node = load("res://scripts/story/doc_shots.gd").new()
+			ds.dir = a.get_slice("=", 1)
+			ds.hands = self
+			add_child(ds)
 
 
 func L(en: String, ta: String) -> String:
@@ -195,6 +202,8 @@ func _sheet() -> Rect2:
 	var k := str(held.get("kind", "paper"))
 	var base := {"paper": Vector2(560, 760), "note": Vector2(380, 300), "cheque": Vector2(820, 360), "wallet": Vector2(900, 420),
 		"photo": Vector2(720, 480)}.get(k, Vector2(560, 760)) as Vector2
+	if Doc.has(held):                                   # (a real paper: its own shape, doc_kit.gd)
+		base = Doc.base_size(held)
 	var sc := minf(1.0, (vs.y - 120.0) / base.y) * _zoom
 	var size := base * sc
 	var c := vs * 0.5 + Vector2(0, (1.0 - _ease(_rise)) * vs.y * 0.6) + _shake() + _tilt * 40.0
@@ -229,6 +238,16 @@ func _draw() -> void:
 			var hover := r.has_point(m)
 			if hover:
 				r.position.y -= 4.0 * k
+			if Doc.has(it):                              # (the paper itself, small: its shape fitted in the slot)
+				var bs := Doc.base_size(it)
+				var fit := minf(r.size.x / bs.x, r.size.y / bs.y)
+				var dr := Rect2(r.get_center() - bs * fit * 0.5, bs * fit)
+				Doc.draw(self, dr, it, lang)
+				if hover:
+					draw_rect(dr.grow(3.0 * k), Kit.BLUE, false, 2.0 * k)
+				Hud.text(self, Vector2(r.position.x - 6.0 * k, r.end.y + 22.0 * k), t_(it.get("title", "")), Kit.T_LABEL * k, Kit.INK if hover else Kit.DIM, 600,
+					HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 12.0 * k)
+				continue
 			Kit.paper(self, r, k * 0.5, _paper_col(str(it.get("kind", "paper"))))
 			if it.has("tex"):
 				draw_texture_rect(it["tex"], r.grow(-6.0 * k), false)
@@ -244,6 +263,10 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.02, 0.03, 0.55 * _rise))
 	var r := _sheet()
 	var k := str(held.get("kind", "paper"))
+	if Doc.has(held):                                   # the warrant, the FIR, a cheque, a letter: as the real ones are
+		Doc.draw(self, r, held, lang)
+		_draw_hint()
+		return
 	var sc: float = r.size.x / {"paper": 560.0, "note": 380.0, "cheque": 820.0, "photo": 720.0, "wallet": 900.0}.get(k, 560.0)
 	Kit.paper(self, r, sc, _paper_col(k))
 	match k:
@@ -301,6 +324,8 @@ func _draw_hint() -> void:
 	var r := _sheet()
 	var a := clampf(_rise * 2.0 - 0.6, 0.0, 1.0)
 	var kind := str(held.get("kind", "paper"))
+	if Doc.template(held) in ["handnote", "chats"] and held.has("from"):   # (how he came by it: said under it, not on it)
+		Hud.text(self, Vector2(0, minf(r.end.y + 36.0 * k, vs.y - 58.0 * k)), t_(held["from"]), 17.0 * k, Hud.fade(Kit.DIM, a), 500, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	if kind == "photo" and held.has("title"):
 		Hud.text(self, Vector2(0, minf(r.end.y + 44.0 * k, vs.y - 64.0 * k)), t_(held["title"]), 20.0 * k, Hud.fade(Kit.INK, a), 600, HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	var keys := L("Wheel: closer  ·  E: put it in your pocket", "வீல்: பக்கத்துல  ·  E: பாக்கெட்ல வையுங்க")

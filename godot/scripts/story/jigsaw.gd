@@ -10,6 +10,7 @@ signal solved
 signal closed
 
 const Style := preload("res://scripts/ui/hud_style.gd")
+const Doc := preload("res://scripts/ui/doc_kit.gd")
 
 var lang := "en"
 var title := ""
@@ -26,6 +27,19 @@ var _done := false
 var _done_t := 0.0
 var _helped := 0
 var _rng := RandomNumberGenerator.new()
+var _art: SubViewport                     # the whole letter, drawn once as the real one looks (doc_kit.gd): the pieces
+                                          # are cut from it
+
+
+## The letter, whole, in a viewport drawn once: the first line is whose letterhead it's on, the rest its words.
+class LetterArt extends Control:
+	var lines: Array = []
+	var lang := "en"
+	func _draw() -> void:
+		var head := str(lines[0]) if lines.size() > 0 else ""
+		var from := {"en": head, "ta": head if lang == "ta" else "ஓம் சக்தி டிரேடர்ஸ், உக்கடம்"}   # (the lender's: Tamil and English)
+		var body := "\n".join(lines.slice(1))
+		Doc._lender(self, Rect2(Vector2.ZERO, size), size.x / 560.0, {"from": from, "body": {lang: body, "en": body}}, lang, false)
 
 
 func L(en: String, ta: String) -> String:
@@ -55,12 +69,29 @@ func open(t: String, lines: Array, hint: String, c := 3, r := 3, seed := 7) -> v
 	if get_parent():
 		get_parent().move_child(self, -1)                # (over the story's own labels)
 	await get_tree().process_frame                       # (the window's size known)
+	_render_letter()
 	var tray := _tray()
 	for y in rows:
 		for x in cols:
 			_pieces.append({"cell": Vector2i(x, y), "rot": _rng.randi_range(1, 3) if _rng.randf() < 0.7 else 0, "placed": false,
 				"pos": tray.position + Vector2(_rng.randf_range(0.12, 0.88) * tray.size.x, _rng.randf_range(0.15, 0.85) * tray.size.y)})
 	_pieces.shuffle()
+
+
+func _render_letter() -> void:
+	if _art:
+		_art.queue_free()
+	var sz := Vector2i(_sheet().size)
+	_art = SubViewport.new()
+	_art.size = sz
+	_art.transparent_bg = true
+	_art.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var la := LetterArt.new()
+	la.lines = letter
+	la.lang = lang
+	la.size = Vector2(sz)
+	_art.add_child(la)
+	add_child(_art)
 
 
 func close() -> void:
@@ -224,33 +255,16 @@ func _draw() -> void:
 func _draw_piece(p: Dictionary) -> void:
 	var cs := _cell_size()
 	var c: Vector2i = p["cell"]
-	var origin := _sheet().position + Vector2(c.x * cs.x, c.y * cs.y)
 	draw_set_transform(Vector2(p["pos"]), float(p["rot"]) * PI / 2, Vector2.ONE)
 	var r := Rect2(-cs * 0.5, cs)
 	if not p["placed"]:
 		draw_rect(Rect2(r.position + Vector2(6, 8), r.size), Color(0, 0, 0, 0.35))
-	draw_rect(r, Color(0.97, 0.95, 0.88))
-	# the letter's text, the part of it this piece holds (drawn in the sheet's frame, clipped by hand: line by line)
-	var k := _k()
-	var sheet := _sheet()
-	var per := ceili(letter.size() / float(rows))         # (the lines laid out row by row: none on a tear)
-	for li in letter.size():
-		var size := (24.0 if li == 0 else 17.0) * k
-		var col := Color(0.55, 0.06, 0.05) if li == 0 else Color(0.12, 0.12, 0.16)
-		var row := li / per
-		var j := li % per
-		var line_y := sheet.position.y + row * cs.y + cs.y * (j + 1) / (per + 1) + size * 0.35
-		if line_y >= origin.y and line_y < origin.y + cs.y:   # (each line belongs to the piece its baseline is in)
-			var text := str(letter[li])
-			var x0 := sheet.position.x + 30.0 * k
-			# each character drawn only where it falls inside this piece's column
-			var f := Style.font(700 if li == 0 else 400)
-			var x := x0
-			for ch in text:
-				var w := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size)).x
-				if x + w > origin.x and x < origin.x + cs.x:     # (on every piece it touches: whole when set)
-					draw_string(f, Vector2(x, line_y) - origin - cs * 0.5, ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size), col)
-				x += w
+	if _art:                                               # its part of the letter, cut from the whole
+		var ts := Vector2(_art.size)
+		var src := Rect2(Vector2(c.x * ts.x / cols, c.y * ts.y / rows), Vector2(ts.x / cols, ts.y / rows))
+		draw_texture_rect_region(_art.get_texture(), r, src)
+	else:
+		draw_rect(r, Color(0.97, 0.95, 0.88))
 	# torn edges: a ragged darker line on the sides that were torn (inside the sheet)
 	var torn := Color(0.6, 0.55, 0.45)
 	if c.x > 0:

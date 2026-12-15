@@ -1,0 +1,169 @@
+extends Node
+## (testing) --docshots=DIR: every paper the player is shown, one after another in the running city, a screenshot of
+## each: the pocket papers from the story files (the warrant, the FIR, letters, job cards, cheques, notes), the forms he
+## signs (tasks.gd "sign": the bank slip, the bail register, the jewel loan, the loan agreement), the interrogation
+## table's exhibits (table.gd) and the torn letter put back together (jigsaw.gd). --docshots_ta: in Tamil as well.
+## Started by hands.gd; quits when done.
+
+const Tasks := preload("res://scripts/story/tasks.gd")
+const Table := preload("res://scripts/story/table.gd")
+const Jigsaw := preload("res://scripts/story/jigsaw.gd")
+const Fluxora := preload("res://scripts/story/fluxora.gd")
+const Wall := preload("res://scripts/story/wall.gd")
+const TA_IDS := ["warrant", "fir", "e16_patta", "cheque", "property_slip", "e11_jobcard", "selvi_note"]   # (Tamil: a few)
+const JEWEL := {"header": {"en": "Kovai Nagar Co-operative Bank", "ta": "கோவை நகர் கூட்டுறவு வங்கி"},   # (money.gd's, built in code)
+	"form": {"en": "JEWEL LOAN: APPRAISAL AND PLEDGE", "ta": "நகைக்கடன்: மதிப்பீடு மற்றும் அடமானம்"},
+	"fields": [[{"en": "Item", "ta": "பொருள்"}, {"en": "Gold chain, 22 ct", "ta": "தங்க செயின், 22 கேரட்"}],
+		[{"en": "Net weight", "ta": "நிகர எடை"}, "6.1 g"], [{"en": "Loan", "ta": "கடன்"}, "₹50,000"],
+		[{"en": "Interest", "ta": "வட்டி"}, {"en": "12% a year, ₹500 a month", "ta": "ஆண்டுக்கு 12%, மாதம் ₹500"}],
+		[{"en": "Redeem by", "ta": "மீட்க கடைசி"}, {"en": "six months", "ta": "ஆறு மாதம்"}]],
+	"sign_label": {"en": "Signature of the pledger", "ta": "அடமானம் வைப்பவர் கையொப்பம்"},
+	"seal": {"en": "BANK SEAL", "ta": "வங்கி முத்திரை"}, "task": "sign"}
+const FILES := ["res://story/slice.json", "res://story/prologue.json", "res://story/fluxora.json", "res://story/jail.json"]
+
+var dir := ""
+var hands                                  # hands.gd
+var only := ""                             # --docshots_only=ID: just that one (and its forms)
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--docshots_only="):
+			only = a.get_slice("=", 1)
+	DirAccess.make_dir_recursive_absolute(dir)
+	_run.call_deferred()
+
+
+var erps: Array = []
+
+
+func _walk(o, items: Array, forms: Array, jigs: Array) -> void:
+	if o is Dictionary:
+		var it = o.get("item")
+		if it is Dictionary and str(it.get("kind", "")) in ["paper", "cheque", "note"]:
+			items.append(it)
+		if str(o.get("task", "")) == "sign" or str(o.get("do", "")) == "jigsaw":
+			(jigs if str(o.get("do", "")) == "jigsaw" else forms).append(o)
+		if str(o.get("do", "")) == "erp" and o.has("paper"):
+			erps.append(o)
+		for v in o.values():
+			_walk(v, items, forms, jigs)
+	elif o is Array:
+		for v in o:
+			_walk(v, items, forms, jigs)
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [dir, name], 0.9)
+	print("DOCSHOT %s" % name)
+
+
+func _run() -> void:
+	var tree := get_tree()
+	await tree.create_timer(14.0).timeout
+	var items: Array = []
+	var forms: Array = []
+	var jigs: Array = []
+	for f in FILES:
+		_walk(JSON.parse_string(FileAccess.get_file_as_string(f)), items, forms, jigs)
+	forms.append(JEWEL)
+	var langs := ["en", "ta"] if "--docshots_ta" in OS.get_cmdline_user_args() else ["en"]
+	var seen := {}
+	for lang in langs:
+		hands.lang = lang
+		for it in items:
+			var key := "%s_%s" % [str(it["id"]), str(it.get("title", {}).get("en", "")).md5_text().substr(0, 4) if it.get("title") is Dictionary else ""]
+			if seen.has(key + lang) or (only != "" and str(it["id"]) != only) or (lang == "ta" and not str(it["id"]) in TA_IDS):
+				continue
+			seen[key + lang] = true
+			hands.give(it)
+			await tree.create_timer(0.9).timeout
+			var n := int(seen.get(str(it["id"]) + "#" + lang, 0))
+			seen[str(it["id"]) + "#" + lang] = n + 1
+			await _shot("paper_%s%s_%s" % [str(it["id"]), "" if n == 0 else "_%d" % (n + 1), lang])
+			hands.put_back()
+			await tree.create_timer(0.2).timeout
+	if only == "":                                       # the pocket, open: what he carries
+		hands.lang = "en"
+		hands.pocket_open = true
+		await tree.create_timer(0.5).timeout
+		await _shot("pocket_en")
+		hands.pocket_open = false
+	if only != "" and not only in ["forms", "table", "jigsaw", "erp", "wall"]:
+		tree.quit()
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+	var form_seen := {}
+	for lang in langs:
+		if only != "" and only != "forms":
+			break
+		for spec in forms:
+			var name := str(spec.get("form", {}).get("en", "form")).to_lower().replace(" ", "_").replace(":", "")
+			if form_seen.has(name + lang):
+				continue
+			form_seen[name + lang] = true
+			var t: Control = Tasks.new()
+			layer.add_child(t)
+			t.start("sign", spec, lang)
+			await tree.create_timer(0.8).timeout
+			await _shot("form_%s_%s" % [name, lang])
+			t.queue_free()
+			await tree.process_frame
+	if only == "" or only == "table":
+		var tb: Control = Table.new()
+		layer.add_child(tb)
+		var lines: Array = []
+		for ex in ["workphone", "still", "slip"]:
+			lines.append({"who": "murugesan", "en": "", "ta": "", "exhibit": ex})
+		tb.start({"lines": lines}, "en", false, -1)
+		tb._on_table.clear()
+		for ex in ["workphone", "still", "slip"]:
+			tb._on_table.append(ex)
+			tb._arrive[ex] = 1.0
+		tb._i = lines.size() - 1
+		await tree.create_timer(1.0).timeout
+		await _shot("table_exhibits_en")
+		tb.queue_free()
+	if only == "" or only == "jigsaw":
+		for spec in jigs:
+			var jg: Control = Jigsaw.new()
+			layer.add_child(jg)
+			var lines: Array = []
+			for ln in spec.get("letter", []):
+				lines.append(str(ln.get("en", "")) if ln is Dictionary else str(ln))
+			jg.open(str(spec.get("title", {}).get("en", "")), lines, "", int(spec.get("cols", 3)), int(spec.get("rows", 3)), 7)
+			await tree.create_timer(0.6).timeout
+			await _shot("jigsaw_scattered_en")
+			jg.solve_all()
+			await tree.create_timer(0.6).timeout
+			await _shot("jigsaw_whole_en")
+			jg.queue_free()
+	if only == "" or only == "erp":
+		for spec in erps:
+			var fx: Control = Fluxora.new()
+			layer.add_child(fx)
+			fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+			fx.open(str(spec.get("mode", "cash")), spec)
+			await tree.create_timer(0.8).timeout
+			await _shot("erp_%s_en" % str(spec.get("mode", "")))
+			fx.queue_free()
+	if only == "" or only == "wall":
+		var wl: Control = Wall.new()
+		layer.add_child(wl)
+		var n := 0
+		for it in items:
+			if str(it["id"]) in ["warrant", "fir", "e16_patta", "e12_chats", "selvi_note", "cheque"]:
+				wl.add(it)
+				wl.state["pins"][str(it["id"])] = Vector2(0.15 + 0.17 * (n % 5), 0.3 + 0.32 * (n / 5))
+				n += 1
+		wl.open("en")
+		await tree.create_timer(0.8).timeout
+		await _shot("wall_en")
+		wl._inspect = "fir"
+		await tree.create_timer(0.4).timeout
+		await _shot("wall_inspect_en")
+		wl.queue_free()
+	tree.quit()

@@ -16,6 +16,7 @@ const INK := Color(0.1, 0.1, 0.14)
 const THREAD := Color(0.8, 0.08, 0.08)
 const CARD0 := Vector2(230, 160)           # a card at 1080 lines (scaled: _cs())
 const Style := preload("res://scripts/ui/hud_style.gd")
+const Doc := preload("res://scripts/ui/doc_kit.gd")
 const RoomSound := preload("res://scripts/city/room_sound.gd")
 
 var lang := "en"
@@ -479,6 +480,10 @@ func _draw_inspect(vs: Vector2, k: float) -> void:
 		draw_rect(pr.grow(16.0 * k), Color(0.97, 0.97, 0.97))
 		draw_texture_rect(tex, pr, false)
 		_text(Vector2(r.position.x, pr.end.y + 52.0 * k), t_(it.get("title", "")), 24.0 * k, Style.INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER, 700)
+	elif Doc.has(it):                                     # a paper: held up whole, as it is (doc_kit.gd)
+		var bs := Doc.base_size(it)
+		var fit := minf((vs.x - 80.0 * k) / bs.x, (vs.y - 110.0 * k) / bs.y)
+		Doc.draw(self, Rect2(vs * 0.5 - bs * fit * 0.5 - Vector2(0, 20.0 * k), bs * fit), it, lang)
 	else:
 		_card_at_rect(it, r, false, 0.0, true, 2.2)
 	_text(Vector2(0, vs.y - 40.0 * k), L("click, or Esc: put it back", "கிளிக், அல்லது Esc: திரும்ப வை"), 15.0 * k, Style.DIM, vs.x, HORIZONTAL_ALIGNMENT_CENTER)
@@ -546,6 +551,13 @@ func _card(it: Dictionary, r: Rect2, pin: bool, k: float, lifted: bool) -> void:
 			draw_line(r.position + Vector2(10.0 * k, (52.0 + j * 18.0) * k), r.position + Vector2(r.size.x - 10.0 * k, (52.0 + j * 18.0) * k), Color(0.6, 0.75, 0.9, 0.6), maxf(1.0, k * 0.8))
 		draw_multiline_string(Style.font(500), r.position + Vector2(12.0 * k, 48.0 * k), t_(it.get("body", "")), HORIZONTAL_ALIGNMENT_LEFT,
 			r.size.x - 24.0 * k, int(15.5 * k), 4, Color(0.15, 0.2, 0.5))
+	elif Doc.has(it):                                     # a paper pinned up: the sheet itself, small
+		var bs := Doc.base_size(it)
+		var room := Rect2(r.position + Vector2(8.0, 6.0) * k, r.size - Vector2(16.0, 40.0) * k)
+		var fit := minf(room.size.x / bs.x, room.size.y / bs.y)
+		Doc.base_xf = _xf
+		Doc.draw(self, Rect2(room.get_center() - bs * fit * 0.5, bs * fit), it, lang)
+		Doc.base_xf = Transform2D.IDENTITY
 	else:
 		for j in 4:
 			draw_line(r.position + Vector2(14.0 * k, (34.0 + j * 15.0) * k), r.position + Vector2(r.size.x - (14.0 + (34.0 if j == 3 else 0.0)) * k, (34.0 + j * 15.0) * k), Color(0, 0, 0, 0.15), 2.0 * k)
