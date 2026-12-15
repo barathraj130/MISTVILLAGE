@@ -250,6 +250,7 @@ func _physics_process(dt: float) -> void:
 		b.velocity.z = v.z
 		b.velocity.y = 0.0 if b.is_on_floor() else b.velocity.y - _gravity * dt
 		b.move_and_slide()
+		ai.f.after_move()
 
 
 func _one_down(ai) -> void:

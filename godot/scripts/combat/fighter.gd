@@ -20,6 +20,12 @@ const TELL_OTHER := 0.72
 ## One against ten (the godown): what Karthik's blows do, and what theirs do to him, against the moves' damage.
 const HERO_DEALS := 1.3
 const HERO_TAKES := 0.6
+## Knockback (m/s at the start, dying away): the kicks and the big ones drive a man back; into a wall or the sacks
+## hard enough (SLAM_SPEED) and he's slammed: hurt, held, and down if he was already reeling. Into another man: that
+## one's knocked off his feet's balance too. A chair or anything loose: shoved out of the way.
+const KNOCK := {"FrontKick": 3.4, "SideKick": 3.6, "BodyKick": 2.3, "Heavy": 2.4, "Haymaker": 2.4, "KneeStrike": 1.4}
+const KNOCK_COUNTER := 1.6
+const SLAM_SPEED := 1.1
 
 signal attack_started(kind: String)
 signal attack_connected(target: Node)
@@ -30,6 +36,7 @@ signal staggered
 signal knocked_down
 signal recovered
 signal defeated
+signal slammed(into: String)
 
 enum S { IDLE, STANCE, MOVING, LIGHT, HEAVY, BLOCKING, DODGING, COUNTERING, STAGGERED, KNOCKED_DOWN, GETTING_UP, RECOVERING, DEFEATED }
 
@@ -66,6 +73,9 @@ var _kneel_t := -1.0                   # getting up hurt: a moment on one knee (
 var _stop := 0.0                       # hit-stop left (s)
 var _stop_speed := 1.0                 # the clip's speed to go back to after it
 var _base_speed := 1.0                 # a blow's own speed (tired: slower)
+var knock := Vector3.ZERO              # knockback (world, m/s), dying away
+var _slam_cd := 0.0                    # (one slam per blow)
+var _reeling := 0.0                    # slammed a moment ago: another slam or a heavy puts him down
 
 
 func setup(b: CharacterBody3D, m: Node3D, a: AnimationPlayer) -> void:
@@ -210,6 +220,11 @@ func tick(dt: float) -> void:
 		if _stop <= 0.0 and anim:
 			anim.speed_scale = _stop_speed
 		return
+	knock *= exp(-dt * 4.5)
+	if knock.length() < 0.15:
+		knock = Vector3.ZERO
+	_slam_cd = maxf(_slam_cd - dt, 0.0)
+	_reeling = maxf(_reeling - dt, 0.0)
 	t += dt * (anim.speed_scale if anim else 1.0)
 	counter_t = maxf(counter_t - dt, 0.0)
 	_missed_t = maxf(_missed_t - dt, 0.0)
@@ -336,7 +351,9 @@ func velocity() -> Vector3:
 		return Vector3.ZERO
 	var m: Dictionary = Moves.MOVES.get(move, {})
 	if m.has("travel"):
-		return Basis(Vector3.UP, yaw()) * Moves.travel_velocity(move, t / float(m["len"]))
+		return Basis(Vector3.UP, yaw()) * Moves.travel_velocity(move, t / float(m["len"])) + knock
+	if knock != Vector3.ZERO and state in [S.STAGGERED, S.KNOCKED_DOWN, S.BLOCKING, S.GETTING_UP]:
+		return knock
 	if state in [S.STANCE, S.MOVING]:
 		return desired * (1.0 - 0.3 * tired())
 	if state == S.BLOCKING:
@@ -399,12 +416,14 @@ func take_hit(by, kind: String, dmg: float, heavy: bool) -> bool:
 		if stamina() <= 0.5 or (heavy and stamina() < 20.0):   # (the guard knocked open)
 			_apply(dmg * 0.5)
 			_start("GuardBreak", S.STAGGERED, 0.05)
+			_knocked(by, kind, -to_him, 1.0)
 			_impact(by, "heavy", STOP["heavy"])
 			staggered.emit()
 			_log("guard broken by %s" % kind)
 			return true
 		_apply(dmg * (0.12 + 0.2 * tired()))
 		_start("BlockHit", S.BLOCKING, 0.05)
+		_knocked(by, kind, -to_him, 0.45)                  # (a kick on the guard still puts him back a step)
 		_impact(by, "block", STOP["block"])
 		counter_t = Moves.COUNTER_WINDOW
 		_log("blocked %s" % kind)
@@ -413,7 +432,8 @@ func take_hit(by, kind: String, dmg: float, heavy: bool) -> bool:
 	var dead: bool = (hp <= 0.0) if not is_player else (life != null and life.hurt >= 90.0)
 	var push := -to_him                                 # (away from the blow, in his own frame)
 	var l := Basis(Vector3.UP, yaw()).inverse() * push
-	if dead or (heavy and state == S.STAGGERED):        # down: which way depends on where it came from
+	_knocked(by, kind, push, 1.0)
+	if dead or (heavy and (state == S.STAGGERED or _reeling > 0.0)):   # down: which way depends on where it came from
 		stay_down = dead
 		var fall := "KnockDown"
 		if l.z > 0.6:
@@ -445,6 +465,90 @@ func take_hit(by, kind: String, dmg: float, heavy: bool) -> bool:
 
 
 ## It's over and he's standing: bent over, hands on his knees, getting his breath.
+## Driven back by a blow: its knockback (the move's, the counter's), along `dir` (world, away from the blow).
+func _knocked(by, kind: String, dir: Vector3, k: float) -> void:
+	var v := float(KNOCK.get(kind, KNOCK_COUNTER if by.state == S.COUNTERING else 0.0)) * k
+	if v <= 0.0:
+		return
+	if by.is_player:
+		v *= HERO_DEALS
+	dir.y = 0.0
+	knock = dir.normalized() * v
+
+
+## After his body has moved (move_and_slide): did the knockback drive him into something? Called each physics frame
+## by whoever moves him (fight.gd for the men, player_combat.gd for Karthik).
+func after_move() -> void:
+	if knock.length() < SLAM_SPEED or _slam_cd > 0.0 or down():
+		return
+	for i in body.get_slide_collision_count():
+		var c := body.get_slide_collision(i)
+		var co = c.get_collider()
+		var n := c.get_normal()
+		n.y = 0.0
+		if n.length() < 0.5 or n.normalized().dot(knock.normalized()) > -0.45:
+			continue                                     # (a glancing touch, the floor)
+		if co is Node and (co as Node).has_meta("fighter"):
+			var other = (co as Node).get_meta("fighter")
+			if other != self and other.alive() and not other.down() and not other in opponents:
+				_slam_cd = 0.4
+				other.bumped(self, knock)                 # (into one of his own: off balance, both)
+				knock *= 0.35
+			return
+		if co is RigidBody3D:                            # (a chair, a bucket: shoved, and on he goes)
+			(co as RigidBody3D).apply_central_impulse(knock * 18.0)
+			FX.play("block", c.get_position(), body, -4.0)
+			knock *= 0.6
+			_slam_cd = 0.25
+			return
+		_slam(c.get_position(), str(co.name) if co is Node else "")
+		return
+
+
+## Into a wall, a post, the sacks: the blow's second half.
+func _slam(at: Vector3, into: String) -> void:
+	var spd := knock.length()
+	_slam_cd = 0.6
+	var dmg := (5.0 + 4.5 * spd) * (HERO_TAKES if is_player else HERO_DEALS)
+	_apply(dmg)
+	FX.play("heavy", at + Vector3.UP * 1.0, body)
+	FX.play("fall", at + Vector3.UP * 0.6, body, -8.0)
+	var back := -knock.normalized()                     # (off it, the way he came)
+	knock = back * spd * 0.25
+	var dead: bool = (hp <= 0.0) if not is_player else (life != null and life.hurt >= 90.0)
+	if dead or _reeling > 0.0 or spd > 3.2:
+		stay_down = dead
+		_floor = "front"                                # (off the wall onto his face)
+		_start("FallF", S.KNOCKED_DOWN, 0.05)
+		hitstop(STOP["down"])
+		knocked_down.emit()
+		_log("slammed into %s at %.1f m/s, down" % [into if into != "" else "the wall", spd])
+	else:
+		_reeling = 1.4
+		_start("StaggerB", S.STAGGERED, 0.04)          # (off the wall, carried forward, open)
+		hitstop(STOP["heavy"])
+		staggered.emit()
+		_log("slammed into %s at %.1f m/s" % [into if into != "" else "the wall", spd])
+	slammed.emit(into)
+
+
+## Knocked into by one of his own, driven back: he staggers the way it was going.
+func bumped(by, v: Vector3) -> void:
+	if down() or _stop > 0.0:
+		return
+	knock = v * 0.6
+	_apply(4.0)
+	var l := Basis(Vector3.UP, yaw()).inverse() * v
+	var clip := "StaggerB" if l.z > 0.0 else "StaggerF"
+	if absf(l.x) > absf(l.z):
+		clip = "StaggerR" if l.x > 0.0 else "StaggerL"
+	_start(clip, S.STAGGERED, 0.04)
+	FX.play("body", body.global_position + Vector3.UP * 1.1, body)
+	hitstop(STOP["light"])
+	staggered.emit()
+	_log("knocked into by %s" % by.label)
+
+
 ## A blow met him: its sound where it landed, and both of them held still a moment.
 func _impact(by, snd: String, stop: float) -> void:
 	FX.play(snd, body.global_position + Vector3.UP * (1.5 if snd == "head" else 1.1), body)

@@ -101,6 +101,7 @@ func _pick() -> void:
 
 ## player.gd asks, each physics frame, how he moves (wish: the keys' way in the world, unit or zero).
 func steer(wish: Vector3, dt: float) -> Vector3:
+	f.after_move()                                      # (last frame's move: driven into a wall?)
 	_pick()
 	var light := _pressed("light", Input.is_key_pressed(KEY_F) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var heavy := _pressed("heavy", Input.is_key_pressed(KEY_R))
