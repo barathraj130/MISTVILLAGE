@@ -14,6 +14,7 @@ const CREDITS := [
 	["Textures", "ambientCG (CC0)"],
 	["Models", "Poly Haven, Kenney (CC0)"],
 	["People", "MakeHuman / MPFB2 (CC0 assets)"],
+	["Fight motion capture", "ACCAD Open Motion Project, The Ohio State University (CC BY 3.0), modified"],
 	["Type", "Inter and Noto Sans Tamil (SIL Open Font License)"],
 	["Engine", "Godot Engine (MIT)"],
 ]

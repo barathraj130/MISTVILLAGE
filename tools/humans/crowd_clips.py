@@ -35,6 +35,7 @@ sys.path.insert(0, HERE)
 import story_cast as SC  # noqa: E402
 import story_morning as SM  # noqa: E402
 import crowd_cast as CC  # noqa: E402
+import mocap_clips as MC  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "..", "godot", "assets", "people")
 
@@ -396,16 +397,17 @@ def haymaker(a, u):
     else:
         lo = 1.0 - _smooth((u - 0.6) / 0.12)
         e = min(1.0, (u - 0.6) / (c - 0.6)) if u <= c else max(0.0, 1.0 - _smooth((u - c - 0.05) / max(0.95 - c, 0.01)))
-    t = 22.0 * lo - 40.0 * e
-    _stance(a, shift=0.06 * lo - 0.1 * e, turn=t, low=0.02 * lo + 0.03 * e, toes={"r": 20.0 + 50.0 * e}, heels={"r": 0.08 * e})
-    SC.turn(a, "spine_02", 'Z', 0.6 * t)
+    t = 30.0 * lo - 62.0 * e                            # (a bigger load and a full turn through: it was 22/-40)
+    _stance(a, shift=0.07 * lo - 0.14 * e, turn=t, low=0.02 * lo + 0.04 * e, toes={"r": 20.0 + 60.0 * e}, heels={"r": 0.09 * e})
+    SC.turn(a, "spine_02", 'Z', -0.45 * t)             # (on past the hips: it turned them back)
     _arms_guard(a, skip=("r",))
     sh = SC.head_of(a, "upperarm_r")
     back = sh + Vector((-0.12, 0.12, 0.12))              # (by the ear, behind)
-    ang = math.radians(-20.0 + 105.0 * e)
-    swing = sh + Vector((-(0.45 * math.cos(ang) - 0.25), -0.45 * math.sin(ang) - 0.05, 0.02))
+    ang = math.radians(-30.0 + 112.0 * e)               # (from further back, round further through)
+    swing = sh + Vector((-(0.52 * math.cos(ang) - 0.25), -0.52 * math.sin(ang) - 0.08, 0.02))
     g = _guard_wrist(a, "r")
-    w = _reach(a, "r", g.lerp(back, lo) if e <= 0.0 else back.lerp(swing, min(1.0, e * 1.3)), 0.92)
+    w = _reach(a, "r", g.lerp(back, lo) if e <= 0.0 else back.lerp(swing, min(1.0, e * 1.3)), 0.8)   # (the elbow bent
+                                                        #  through it: at 0.92 the arm ended straight out to the side)
     SM.arm_to(a, "r", w, Vector((-0.8, 0.5, 0.3)), w + Vector((0.12, -0.05, 0.0)))   # (a direction, not w + it)
     SC.curl_fingers(a, "r", 88.0, 45.0)
 
@@ -547,7 +549,7 @@ def _strike_curve(u, contact, hold=0.08):
     return 1.0 - _smooth((u - contact - hold) / max(1.0 - contact - hold, 0.01))
 
 
-def _straight(a, side, u, contact, reach, turn, weight, pivot_deg, drop=0.0):
+def _straight(a, side, u, contact, reach, turn, weight, pivot_deg, drop=0.0, frac=0.97):
     """A straight punch (a jab with the left, a cross with the right): the weight goes onto the front foot, the hip
     and the shoulder turn into it (the back heel pivoting for the cross), the arm drives out to the chin's height of a
     man in front and comes straight back; the other hand stays at the chin."""
@@ -557,24 +559,28 @@ def _straight(a, side, u, contact, reach, turn, weight, pivot_deg, drop=0.0):
     toes = {"r": 20.0 + pivot_deg * e} if side == "r" else None
     _stance(a, shift=-weight * e, turn=t, low=0.015 * e, toes=toes,
             heels={"r": 0.07 * e * min(1.0, pivot_deg / 30.0)} if side == "r" else None)
-    SC.turn(a, "spine_02", 'Z', 0.6 * t)
-    SC.turn(a, "spine_01", 'X', 5.0 * e)
+    SC.turn(a, "spine_02", 'Z', -0.3 * t)              # (the shoulders on past the hips. It was +0.6 t: SC.turn's
+    SC.turn(a, "spine_01", 'X', 5.0 * e)               #  sense is the pelvis's opposite, so it turned them back)
     _arms_guard(a, skip=(side,))
     sh = SC.head_of(a, "upperarm_" + side)
-    out = _reach(a, side, sh + Vector((-sg * 0.1, -reach, 0.03 - drop)))
+    out = _reach(a, side, sh + Vector((-sg * 0.1, -reach, 0.03 - drop)), frac)
     home = _guard_wrist(a, side)
-    w = _reach(a, side, home.lerp(out, e))
+    w = _reach(a, side, home.lerp(out, e), frac)
     SM.arm_to(a, side, w, _body_off(a, (sg * 0.35, 0.3, -1.0 + 0.4 * e)), w + _body_off(a, (0.0, -0.1, 0.0)))   # (the elbow
                                                         #  down and in behind the punch, not flared out to the side)
     _fist(a, side, 88.0, 50.0)
 
 
 def jab(a, u):
-    _straight(a, "l", u, STRIKES["Jab"][1], 0.55, 10.0, 0.03, 0.0)
+    # (2026-12-15, the user: "hand swing not good": the arm stayed bent (152°) and nothing behind it. Now it snaps
+    #  near straight, the lead shoulder turns in and the weight goes onto the front foot)
+    _straight(a, "l", u, STRIKES["Jab"][1], 0.66, 18.0, 0.05, 0.0, frac=0.995)
 
 
 def cross(a, u):
-    _straight(a, "r", u, STRIKES["Cross"][1], 0.64, 32.0, 0.07, 35.0)
+    # (it landed 0.60 m out, shorter than the jab, the shoulders turned 6°: the rear hand never came through. Now
+    #  the hips and shoulders turn square into it, the back heel up, the weight over the front knee: ~0.8 m)
+    _straight(a, "r", u, STRIKES["Cross"][1], 0.86, 58.0, 0.12, 55.0, frac=0.995)
 
 
 def punch(a, u):
@@ -596,15 +602,18 @@ def hook(a, u, side="l"):
     toes = {"l": -6.0 - 35.0 * e} if side == "l" else {"r": 20.0 + 40.0 * e}
     _stance(a, shift=-0.03 * e_load - 0.04 * e, turn=t, low=0.02 * e_load, toes=toes,
             heels={"r": 0.06 * e} if side == "r" else None)
-    SC.turn(a, "spine_02", 'Z', 0.7 * t)
+    SC.turn(a, "spine_02", 'Z', -0.4 * t)              # (on past the hips: was +0.7 t, the wrong way)
     _arms_guard(a, skip=(side,))
     sh = SC.head_of(a, "upperarm_" + side)
     ang = math.radians(10.0 + 75.0 * e)                  # (round from his side across to the front)
-    out = sh + Vector((sg * (0.34 * math.cos(ang) - 0.2), -0.34 * math.sin(ang) - 0.05, 0.05))   # (z: toward the chin; 0.34
+    out = sh + Vector((sg * (0.3 * math.cos(ang) - 0.22), -0.26 * math.sin(ang) - 0.04, 0.06))   # (2026-12-15: in closer and
+                                                        #  rounder: at 0.34 it read as a straight punch from the side.
+                                                        #  z: toward the chin; 0.34
                                                         #  not 0.42: in close, the arm bent ~90°, not near straight)
     home = _guard_wrist(a, side)
     w = _reach(a, side, home.lerp(out, min(1.0, e * 1.2)), 0.85)
-    pole = _body_off(a, (sg * 0.9, 0.3, 0.05))         # (a direction, as two_bone takes it: out to his side and
+    pole = _body_off(a, (sg * 0.9, 0.15, 0.4))         # (the elbow up level with the fist, out wide: the hook's shape.
+                                                        #  A direction, as two_bone takes it: out to his side and
                                                         #  level. It was w + that: a point ~1.4 m up, so the elbow
                                                         #  always went up over the fist, the forearm hanging)
     SM.arm_to(a, side, w, pole, w + Vector((-sg * 0.12, -0.04, 0.0)))
@@ -632,16 +641,20 @@ def uppercut(a, u):
     else:
         lo = 1.0 - _smooth((u - 0.3) / 0.2)
         e = _strike_curve((u - 0.3) / 0.7, (c - 0.3) / 0.7, 0.08)
-    t = 10.0 * lo - 26.0 * e
-    _stance(a, shift=-0.04 * e, turn=t, low=0.07 * lo - 0.02 * e, toes={"r": 20.0 + 35.0 * e}, heels={"r": 0.06 * e})
-    SC.turn(a, "spine_02", 'Z', 0.6 * t)
-    SC.turn(a, "spine_01", 'X', 6.0 * lo - 6.0 * e)
+    # (2026-12-15, the user: "make the uppercut better": the fist only rose to his own chest. Now a real load, the
+    #  knees down and the right shoulder dropped, the fist low by his hip; then the legs drive him up, the hips turn
+    #  through and the fist comes up the middle to a man's chin, the elbow under it)
+    t = 16.0 * lo - 38.0 * e
+    _stance(a, shift=0.02 * lo - 0.07 * e, turn=t, low=0.1 * lo - 0.035 * e, toes={"r": 20.0 + 45.0 * e}, heels={"r": 0.08 * e})
+    SC.turn(a, "spine_02", 'Z', -0.4 * t)              # (on past the hips: was +0.6 t, the wrong way)
+    SC.turn(a, "spine_01", 'X', 12.0 * lo - 8.0 * e)   # (bent over the fist in the load, up and back in the drive)
+    SC.turn(a, "spine_01", 'Y', 6.0 * lo)               # (the right shoulder dropped)
     _arms_guard(a, skip=("r",))
     sh = SC.head_of(a, "upperarm_r")
-    low_ = sh + Vector((0.08, -0.14, -0.36))
-    top = sh + Vector((0.12, -0.36, -0.02))
+    low_ = sh + Vector((0.06, -0.1, -0.44))
+    top = sh + Vector((0.16, -0.4, 0.1))
     g = _guard_wrist(a, "r")
-    w = _reach(a, "r", g.lerp(low_, lo) if e <= 0.0 else low_.lerp(top, e), 0.9)
+    w = _reach(a, "r", g.lerp(low_, lo) if e <= 0.0 else low_.lerp(top, _smooth(e)), 0.9)
     SM.arm_to(a, "r", w, _body_off(a, (-0.35, 0.25, -1.0)), w + Vector((0.0, -0.04, 0.12)))   # (a direction, not w + it)
     _fist(a, "r", 90.0, 50.0)
 
@@ -675,9 +688,9 @@ def _balance_arm(a, side, e):
     sg = 1.0 if side == "l" else -1.0
     sh = SC.head_of(a, "upperarm_" + side)
     g = _guard_wrist(a, side)
-    low_ = sh + Vector((sg * 0.06, -0.16, -0.36))
-    w = g.lerp(low_, e)
-    el = sh + Vector((sg * 0.03, 0.22, -0.25))          # (the elbow's way: down and back along the body, not out)
+    low_ = sh + _body_off(a, (sg * 0.0, 0.16, -0.46))  # (in the shoulders' own frame: in world axes, with the body
+    w = g.lerp(low_, e)                                 #  turned for a kick, it stuck out to his side)
+    el = sh + _body_off(a, (-sg * 0.1, 0.3, -0.1))     # (the elbow's way: down and back along the body, not out)
     SM.arm_to(a, side, w, el, w + (w - el).normalized() * 0.1)
     _fist(a, side, 80.0 - 20.0 * e, 40.0)
 
@@ -689,10 +702,12 @@ def front_kick(a, u):
     c = STRIKES["FrontKick"][1]
     e = _strike_curve(max(0.0, (u - 0.25) / 0.75), (c - 0.25) / 0.75, 0.08) if u > 0.25 else 0.0
     up = _smooth(u / 0.25) if u < 0.25 else (1.0 if u < 0.8 else 1.0 - _smooth((u - 0.8) / 0.2))
-    feet = _stance(a, shift=-0.07 * e, turn=-8.0 * up, low=0.04 * up, toes={"l": 10.0 * up})   # (the standing knee bent)
-    SC.turn(a, "spine_01", 'X', -14.0 * e)
-    knee = (0.0, -0.08, 0.5)
-    out = (0.02, -0.72, 0.78)
+    # (2026-12-15, the user: "make the front kick better": upright on a straight leg, no push in it. Now the knee comes
+    #  higher, the hips drive forward into it, he leans back over a bent standing knee, the ball into his middle)
+    feet = _stance(a, shift=-0.12 * e, turn=-12.0 * up, low=0.07 * up, toes={"l": 15.0 * up})   # (the standing knee bent)
+    SC.turn(a, "spine_01", 'X', -22.0 * e)
+    knee = (0.0, -0.02, 0.62)
+    out = (0.02, -0.78, 0.8)
     off = Vector((0.0, 0.15, 0.0)).lerp(Vector(knee), up).lerp(Vector(out), e)
     _kick_leg(a, feet, off, (0.0, -0.6 - 0.4 * e, 0.6 * e - 0.3 * (1.0 - e)), (0.0, -1.0, 0.6))
     _arms_guard(a, skip=("r",))                         # (the left guards the face, the right eases down to balance)
@@ -708,15 +723,18 @@ def round_kick(a, u, name):
     high = name == "BodyKick"
     h = 0.95 if high else 0.5
     e = _strike_curve(u, c, 0.06)
-    keys = [(0.0, (0.0, 0.15, 0.0)), (0.22, (-0.3, 0.05, 0.3 + 0.2 * high)), (c, (0.4, -0.8, h)),
-            (c + 0.12, (0.55, -0.5, h - 0.1)), (0.8, (-0.1, 0.0, 0.25)), (1.0, (0.0, 0.15, 0.0))]
+    # (2026-12-15, the user: "leg swing not good": the knee went wide out to his right, a dog at a post, and the hips
+    #  hardly turned. Now: the knee up in front (the chamber), the hips turning side-on over the pivoting front foot,
+    #  the shin whipping round flat into him, and back the way it came)
+    keys = [(0.0, (0.0, 0.15, 0.0)), (0.24, (-0.04, -0.12, 0.38 + 0.2 * high)), (c, (0.42, -0.72, h)),
+            (c + 0.1, (0.5, -0.5, h - 0.08)), (0.8, (0.0, -0.1, 0.3)), (1.0, (0.0, 0.15, 0.0))]
     off = _path(keys, u)
-    t = -(45.0 + 15.0 * high) * e
     lift = _smooth(u / 0.22) if u < 0.22 else (1.0 if u < 0.8 else 1.0 - _smooth((u - 0.8) / 0.2))
+    t = -(75.0 + 15.0 * high) * max(0.35 * lift, e)     # (the hips start round with the chamber, all the way at contact)
     feet = _stance(a, shift=-0.03 * e, turn=t, low=0.02 + 0.03 * lift, toes={"l": -6.0 + (60.0 + 15.0 * high) * e},
                    heels={"l": 0.05 * e * high})
-    SC.turn(a, "spine_02", 'Z', 0.5 * t)
-    SC.turn(a, "spine_01", 'Y', -(6.0 + 4.0 * high) * e)  # (leaning away from the kick: enough to balance, not to fall)
+    SC.turn(a, "spine_02", 'Z', -0.3 * t)              # (on with the hips: was +0.5 t, the wrong way)
+    SC.turn(a, "spine_01", 'Y', -(10.0 + 6.0 * high) * e)   # (leaning away from the kick: enough to balance, not to fall)
     _kick_leg(a, feet, off, (0.6, -0.5, -0.2), (0.4, -0.7, 0.5))
     _arms_guard(a, skip=("r",))
     _balance_arm(a, "r", e)
@@ -749,11 +767,14 @@ def side_kick(a, u):
     c = STRIKES["SideKick"][1]
     up = _smooth(u / 0.3) if u < 0.3 else (1.0 if u < 0.78 else 1.0 - _smooth((u - 0.78) / 0.22))
     e = _strike_curve(max(0.0, (u - 0.3) / 0.7), (c - 0.3) / 0.7, 0.08) if u > 0.3 else 0.0
-    t = -55.0 * up
-    feet = _stance(a, turn=t, low=0.05 * up, toes={"l": -6.0 + 70.0 * up})
-    SC.turn(a, "spine_01", 'Y', -8.0 * e)
-    chamber = Vector((0.12, -0.12, 0.5))
-    out = Vector((0.18, -0.85, 0.7))
+    # (2026-12-15, the user: "make the side kick better": it went out at an angle like a front kick, the body square.
+    #  Now he turns right round side-on over the standing foot, the knee up across his chest, the heel driven straight
+    #  out along the line to the man at his ribs, the body leaning well away to balance it)
+    t = -85.0 * up
+    feet = _stance(a, turn=t, low=0.07 * up, toes={"l": -6.0 + 90.0 * up})
+    SC.turn(a, "spine_01", 'Y', -24.0 * e - 6.0 * up)
+    chamber = Vector((0.1, -0.06, 0.6))
+    out = Vector((0.2, -0.9, 0.86))
     off = Vector((0.0, 0.15, 0.0)).lerp(chamber, up).lerp(out, e)
     _kick_leg(a, feet, off, (0.8, -0.2, -0.3), (0.9, -0.3, 0.4))   # (the knee pointing across: the edge of the foot leads)
     _arms_guard(a, skip=("r",))
@@ -791,7 +812,7 @@ def heavy(a, u):
     t = 14.0 * lo - 40.0 * e
     _stance(a, shift=0.06 * lo - 0.11 * e, turn=t, low=0.03 * lo + 0.03 * e, toes={"r": 20.0 + 55.0 * e},
             heels={"r": 0.09 * e})
-    SC.turn(a, "spine_02", 'Z', 0.6 * t)
+    SC.turn(a, "spine_02", 'Z', -0.3 * t)             # (on past the hips: was +0.6 t, the wrong way)
     SC.turn(a, "spine_01", 'X', -4.0 * lo + 9.0 * e)
     _arms_guard(a, skip=("r",))
     sh = SC.head_of(a, "upperarm_r")
@@ -1104,6 +1125,8 @@ def combat_clips(arm):
                      ("FrontKick", front_kick), ("LowKick", low_kick), ("BodyKick", body_kick),
                      ("KneeStrike", knee_strike), ("SideKick", side_kick)):
         n = STRIKES[name][0]
+        if name in MC.MOVES:                           # (2026-12-15, the user: the hand-made strikes "not good":
+            fn = (lambda nm, c: (lambda a, u: MC.pose(a, nm, u, c)))(name, STRIKES[name][1])   # motion capture)
         SC.clip(arm, name, [(1 + i, (lambda ff, uu: (lambda a: ff(a, uu)))(fn, i / float(n - 1))) for i in range(n)])
     SC.clip(arm, "Haymaker", [(1 + 2 * i, (lambda uu: (lambda a: haymaker(a, uu)))(i / 14.0)) for i in range(15)])
     SC.clip(arm, "Block", [(1 + 12 * i, (lambda kk: (lambda a: block(a, kk)))(k)) for i, k in enumerate((-1, 1, -1))])

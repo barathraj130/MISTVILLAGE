@@ -13,6 +13,9 @@ extends Node
 ##   --fighttest  testing: Karthik fights by himself (player_combat.gd _bot)
 ##   --fightshots=DIR  testing: a picture a second into DIR: the gameplay view, then round him (front, side, back,
 ##                side), turn about, so every move is seen from every side in the running game
+##   --fightmoves=DIR  testing (with --fighttest): he throws each strike in turn, a picture from the side at its hit
+##   --fightshow  (with --fighttest) the same, no pictures: every strike in turn for a trailer recording
+##   --fightcam   recording: a camera from the side of him and his man, following, lit (the godown's light is behind)
 signal finished(won: bool)
 
 const Crowd := preload("res://scripts/city/crowd.gd")
@@ -66,6 +69,12 @@ func start(spec: Dictionary) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fightshots="):
 			_shots(a.get_slice("=", 1))
+		if a.begins_with("--fightmoves="):
+			_move_shots(a.get_slice("=", 1))
+		if a == "--fightshow":
+			_move_shots("", false)
+		if a == "--fightcam":
+			_fight_cam()
 	if city.hud:
 		city.hud.warn("F: punch (again: a combination) · Q: front kick · R: round kick · right mouse: guard · Space: slip", 7.0)
 
@@ -186,6 +195,130 @@ func _shots(dir: String) -> void:
 		if n > 400:
 			break
 	cam.queue_free()
+
+
+func _move_shots(dir: String, shoot := true) -> void:
+	if shoot:
+		DirAccess.make_dir_recursive_absolute(dir)
+	pc.bot_attacks = false
+	var cam := Camera3D.new()
+	cam.fov = 45.0
+	add_child(cam)
+	var fill := OmniLight3D.new()                       # (the godown's light is behind them: from the side they're
+	fill.light_energy = 2.2                             #  black shapes without a light by the camera)
+	fill.omni_range = 7.0
+	fill.visible = false
+	add_child(fill)
+	var mv: Dictionary = (load("res://scripts/combat/moves.gd") as GDScript).MOVES
+	var list := ["Jab", "Cross", "Hook", "HookR", "JabR", "Uppercut", "FrontKick", "SideKick", "BodyKick", "LowKick"]
+	var i := 0
+	var waited := 0.0
+	while not _done and (i < list.size() * 2 or not shoot):
+		await get_tree().process_frame
+		var kind: String = list[i % list.size()]
+		waited += get_process_delta_time()
+		if pc.target == null or not pc.f.ready_() or pc.f.stamina() < 35.0:
+			continue
+		var d: float = pc.target.body.global_position.distance_to(city.walker.global_position)
+		if d > float(mv[kind]["reach"]) + 0.45 and waited < 6.0:
+			continue
+		if not pc.f.attack(kind):
+			continue
+		waited = 0.0
+		var h := float(mv[kind]["hit"])
+		while pc.f.move == kind and pc.f.t < h - 0.02:
+			await get_tree().process_frame
+		if not shoot:
+			i += 1
+			continue
+		await RenderingServer.frame_post_draw          # (his own view first: what the player sees)
+		var gimg := get_viewport().get_texture().get_image()
+		gimg.resize(gimg.get_width() / 2, gimg.get_height() / 2)
+		gimg.save_jpg("%s/game_%02d_%s.jpg" % [dir, i, kind], 0.85)
+		var him: Vector3 = city.walker.global_position
+		var other: Vector3 = pc.target.body.global_position
+		var fwd := other - him
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var mid := (him + other) * 0.5
+		var space: PhysicsDirectSpaceState3D = city.walker.get_world_3d().direct_space_state
+		var ex: Array[RID] = [city.walker.get_rid(), pc.target.body.get_rid()]
+		var at := mid + Vector3.UP * 3.0
+		for sd: float in [1.0, -1.0, 0.7, -0.7]:            # (from his side; the other side if a wall's there)
+			var dirv: Vector3 = fwd.cross(Vector3.UP) * sd + (-fwd * (1.0 - absf(sd)))
+			var want: Vector3 = mid + dirv.normalized() * 2.6 + Vector3.UP * 1.35
+			var rq := PhysicsRayQueryParameters3D.create(mid + Vector3.UP * 1.2, want)
+			rq.exclude = ex
+			if space.intersect_ray(rq).is_empty():
+				at = want
+				break
+		cam.global_position = at
+		cam.look_at(mid + Vector3.UP * 1.0, Vector3.UP)
+		fill.global_position = at + Vector3.UP * 0.8
+		fill.visible = true
+		var prev := get_viewport().get_camera_3d()
+		cam.make_current()
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.resize(img.get_width() / 2, img.get_height() / 2)
+		img.save_jpg("%s/move_%02d_%s.jpg" % [dir, i, kind], 0.85)
+		fill.visible = false
+		print("FIGHTMOVE %s at t=%.3f hit=%.3f" % [kind, pc.f.t, h])
+		cam.clear_current()
+		if is_instance_valid(prev) and prev != cam:
+			prev.make_current()
+		i += 1
+	pc.bot_attacks = true
+	cam.queue_free()
+
+
+func _fight_cam() -> void:
+	var cam := Camera3D.new()
+	cam.fov = 50.0
+	add_child(cam)
+	var fill := OmniLight3D.new()
+	fill.light_energy = 2.0
+	fill.omni_range = 7.0
+	add_child(fill)
+	var side := 1.0
+	var pos := Vector3.ZERO
+	var first := true
+	while not _done:
+		await get_tree().process_frame
+		if city.walker == null:
+			continue
+		var him: Vector3 = city.walker.global_position
+		var other: Vector3 = pc.target.body.global_position if pc.target else him + Vector3(0, 0, 1)
+		var fwd := other - him
+		fwd.y = 0.0
+		if fwd.length() < 0.05:
+			continue
+		fwd = fwd.normalized()
+		var mid := (him + other) * 0.5
+		var space: PhysicsDirectSpaceState3D = city.walker.get_world_3d().direct_space_state
+		var ex: Array[RID] = [city.walker.get_rid()]
+		for m in men:
+			ex.append(m.f.body.get_rid())
+		var want := Vector3.ZERO
+		for sd: float in [side, -side]:                 # (keep to one side; the other only if a wall's there)
+			var w: Vector3 = mid + (fwd.cross(Vector3.UP) * sd * 0.94 - fwd * 0.34).normalized() * 3.0 + Vector3.UP * 1.45
+			var rq := PhysicsRayQueryParameters3D.create(mid + Vector3.UP * 1.2, w)
+			rq.exclude = ex
+			if space.intersect_ray(rq).is_empty():
+				want = w
+				side = sd
+				break
+		if want == Vector3.ZERO:
+			want = mid + Vector3.UP * 3.0 - fwd * 1.5
+		pos = want if first else pos.lerp(want, 1.0 - exp(-get_process_delta_time() * 3.0))
+		first = false
+		cam.global_position = pos
+		cam.look_at(mid + Vector3.UP * 1.0, Vector3.UP)
+		fill.global_position = pos + Vector3.UP * 0.8
+		if not cam.current:
+			cam.make_current()
+	cam.queue_free()
+	fill.queue_free()
 
 
 ## May he come at Karthik now (his turn asked for): not while Karthik's down, not more than AT_ONCE together.

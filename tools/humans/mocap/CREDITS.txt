@@ -1,0 +1,4 @@
+accad_male2.json: joint positions sampled from the ACCAD Open Motion Project "Male2" BVH recordings
+(martial arts punches and kicks), The Ohio State University, https://accad.osu.edu/research/motion-lab/system-data
+License: Creative Commons Attribution 3.0 Unported. Modified: sampled to joint positions, re-timed, mirrored,
+re-aimed and fitted to the game's rig by tools/humans/mocap_clips.py. Sampler: tools/humans/mocap_sample.py.

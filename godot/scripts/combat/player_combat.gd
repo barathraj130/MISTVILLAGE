@@ -18,6 +18,7 @@ const SPEED := 1.25                     # footwork, m/s
 var f                                   # his fighter.gd
 var player                              # player.gd
 var engaged := false
+var bot_attacks := true                  # (--fightmoves: the test throws his blows itself)
 var target                              # the fighter he's on
 var test := false
 var _keys := {}
@@ -225,4 +226,6 @@ func _bot(dt: float) -> Array:
 				push = true
 			else:
 				light = true
+	if not bot_attacks:
+		return [false, false, dodge, wish, false]
 	return [light, heavy, dodge, wish, push]
