@@ -163,7 +163,7 @@ fictional.
 
 | Time | What happens |
 |---|---|
-| 18:30 | Suresh asks Karthik to leave the work phone at the office overnight, "the IT boy is installing the new billing app". Karthik leaves it charging on his desk. |
+| 18:30 | Suresh asks Karthik to leave the work phone at the office overnight, "the IT boy is putting the security update on all the phones". Karthik leaves it charging on his desk. |
 | 20:20 | Karthik drops Raghavan home in Race Course, parks the SUV in the porch and hangs the key in the house key box. He goes home on his scooter. |
 | 21:35 | At home, Karthik takes a late delivery job for extra money for the fees. |
 | 21:40 | Pandi, in a cap, enters the office building with **Suresh's key card (#07)**. Muniyandi notices him (E06, E07). |
@@ -452,7 +452,7 @@ in the city scene (`scenes/city_test.tscn`), in the real streamed Coimbatore.
   / "அந்த விவசாயிகளுக்கு நிலத்தோட சரியான விலை கொடுக்கற வரைக்கும் இல்ல. ஒரு கையெழுத்தும் இல்ல, சுரேஷ்."
 
 **S6, evening**
-- **Suresh:** "Leave the phone here tonight, boss. The IT boy is installing the billing app."
+- **Suresh:** "Leave the phone here tonight, boss. The IT boy is putting the security update on all the phones."
   / "இன்னைக்கு ராத்திரி ஃபோனை இங்கயே வச்சுட்டு போ பாஸ். ஐடி பையன் பில்லிங் ஆப் போடறான்."
 
 **S8, the knock, 8:15 AM**

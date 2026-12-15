@@ -132,7 +132,7 @@ Written out from the game's own story file (`godot/story/slice.json`) by `tools/
 - Your desk: the afternoon
 
 ### 36. Talk
-- **Suresh:** Boss! Leave the company phone here tonight. The IT boy is installing the new billing app. *(happy, low)*
+- **Suresh:** Boss! Leave the company phone here tonight. The IT boy is putting the security update on all the phones. *(happy, low)*
 - **Suresh:** Good man. Tomorrow you'll have it back, good as new. *(happy, low)*
 
 ### 37. Task
