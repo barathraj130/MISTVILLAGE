@@ -28,7 +28,10 @@ var story
 var room: Node3D
 var waves: Array = [3, 3, 4]
 var men: Array = []                   # enemy_ai.gd, each with .f (fighter.gd)
-var turn = null                       # the man whose turn it is to come at him (enemy_ai.gd)
+const AT_ONCE := 2                    # how many come at him together (the user: the one behind fights too, not just follows)
+var turns: Array = []                 # those whose turn it is to come at him (enemy_ai.gd)
+const JOIN_MS := 1600                 # a second man joins only this long after the first came at him (time to answer one)
+var _turn_ms := 0
 var pc                                # player_combat.gd
 var _wave := 0
 var _spawned := 0
@@ -180,17 +183,42 @@ func _shots(dir: String) -> void:
 	cam.queue_free()
 
 
-## May he come at Karthik now (his turn asked for): not while Karthik's down, not two at once.
+## May he come at Karthik now (his turn asked for): not while Karthik's down, not more than AT_ONCE together.
 func may_attack(_ai) -> bool:
-	return turn == null and pc.f.alive() and not pc.f.down()
+	if turns.size() >= AT_ONCE or not pc.f.alive() or pc.f.down():
+		return false
+	return turns.is_empty() or (Time.get_ticks_msec() - _turn_ms > JOIN_MS and pc.f.stamina() > 40.0)
+	#  (the second joins a moment after, and only while he has his breath: winded, it's one at a time)
+
+
+func has_turn(ai) -> bool:
+	return ai in turns
+
+
+func take_turn(ai) -> void:
+	if not ai in turns:
+		turns.append(ai)
+		_turn_ms = Time.get_ticks_msec()
+		ai.set_meta("turn_ms", _turn_ms)
+
+
+func drop_turn(ai) -> void:
+	turns.erase(ai)
+
+
+## Room for another to come at him (fewer than AT_ONCE on him now).
+func turn_free() -> bool:
+	return turns.size() < AT_ONCE
 
 
 func _physics_process(dt: float) -> void:
 	if _done or pc == null:
 		return
 	for ai in men:
-		if turn == ai and not ai.f.alive():
-			turn = null
+		if has_turn(ai) and (not ai.f.alive() or Time.get_ticks_msec() - ai.get_meta("turn_ms", 0) > 6000):
+			drop_turn(ai)                               # (down, or a turn held 6 s without a blow: given up)
+			if ai.f.alive():
+				ai._release(0.5)
 		ai.tick(dt)
 		ai.f.tick(dt)
 		var b: CharacterBody3D = ai.f.body
@@ -202,8 +230,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _one_down(ai) -> void:
-	if turn == ai:
-		turn = null
+	drop_turn(ai)
 	if city.life:                                       # (one fewer: he gets his breath a little)
 		city.life.hurt = maxf(city.life.hurt - 4.0, 0.0)
 	var up := men.filter(func(m): return m.f.alive()).size()
@@ -220,7 +247,7 @@ func _end(won: bool) -> void:
 	if _done:
 		return
 	_done = true
-	turn = null
+	turns.clear()
 	for ai in men:                                      # (those still up stand off)
 		ai.f.desired = Vector3.ZERO
 	if pc and won and pc.f.alive():                     # (standing, the last of them down: his breath first)

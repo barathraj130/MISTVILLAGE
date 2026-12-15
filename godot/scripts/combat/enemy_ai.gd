@@ -46,18 +46,17 @@ func setup(fighter, tgt, dir_, st: String, seed_: int) -> void:
 
 
 func _missed(_k: String) -> void:
-	if director.turn == self:
+	if director.has_turn(self):
 		_release(0.6)
 
 
 func _hurt() -> void:                                   # (hit on his turn: half the time he gives it up)
-	if director.turn == self and _rng.randf() < 0.5:
+	if director.has_turn(self) and _rng.randf() < 0.5:
 		_release(0.4)
 
 
 func _release(rest: float) -> void:
-	if director.turn == self:
-		director.turn = null
+	director.drop_turn(self)
 	_combo = 0
 	_wait = _rng.randf_range(STYLES[style]["patience"][0], STYLES[style]["patience"][1]) + rest
 	state = E.RECOVERING if rest > 0.0 else E.CIRCLING
@@ -124,6 +123,8 @@ func tick(dt: float) -> void:
 	match state:
 		E.IDLE, E.OBSERVING:
 			state = E.APPROACHING
+		E.STAGGERED:                                     # (back on his feet: at him again if it's still his turn,
+			state = E.ATTACKING if director.has_turn(self) else E.CIRCLING   #  else round the ring; he stood frozen)
 		E.RECOVERING:
 			_wait -= _think
 			_ring(dir, d, 2.4, st)
@@ -134,18 +135,20 @@ func tick(dt: float) -> void:
 			if f.stamina() > 70.0:
 				state = E.CIRCLING
 		E.APPROACHING, E.CIRCLING, E.BLOCKING:
-			if tired and director.turn != self:
+			if tired and not director.has_turn(self):
 				state = E.RETREATING
 				return
 			_wait -= _think
 			if style == "cautious" and target._missed_t > 0.0 and d < 2.2:   # (he missed: that's the opening)
 				_wait = 0.0
-			if _wait <= 0.0 and director.turn == null and director.may_attack(self):
-				director.turn = self
+			if _wait <= 0.0 and director.may_attack(self):
+				director.take_turn(self)
 				state = E.ATTACKING
 				_combo = 1 + (_rng.randi() % 2 if style == "boxer" else 0)
+				if director.turns.size() > 1:            # (two on him: one blow each, then back to the ring)
+					_combo = 1
 			else:
-				_ring(dir, d, 2.3 if director.turn != null else 1.9, st)
+				_ring(dir, d, 1.9 if director.turn_free() else 2.3, st)
 		E.ATTACKING:
 			if _next_kind == "":
 				_next_kind = st["attacks"][_rng.randi() % st["attacks"].size()]
