@@ -11,6 +11,7 @@ const Jigsaw := preload("res://scripts/story/jigsaw.gd")
 const Fluxora := preload("res://scripts/story/fluxora.gd")
 const Wall := preload("res://scripts/story/wall.gd")
 const Court := preload("res://scripts/story/court.gd")
+const Dealer := preload("res://scripts/story/dealer.gd")
 const TA_IDS := ["warrant", "fir", "e16_patta", "cheque", "property_slip", "e11_jobcard", "selvi_note"]   # (Tamil: a few)
 const JEWEL := {"header": {"en": "Kovai Nagar Co-operative Bank", "ta": "கோவை நகர் கூட்டுறவு வங்கி"},   # (money.gd's, built in code)
 	"form": {"en": "JEWEL LOAN: APPRAISAL AND PLEDGE", "ta": "நகைக்கடன்: மதிப்பீடு மற்றும் அடமானம்"},
@@ -98,7 +99,7 @@ func _run() -> void:
 		await tree.create_timer(0.5).timeout
 		await _shot("pocket_en")
 		hands.pocket_open = false
-	if only != "" and not only in ["forms", "table", "jigsaw", "erp", "wall", "court"]:
+	if only != "" and not only in ["forms", "table", "jigsaw", "erp", "wall", "court", "dealer"]:
 		tree.quit()
 		return
 	var layer := CanvasLayer.new()
@@ -184,4 +185,32 @@ func _run() -> void:
 		await tree.create_timer(0.4).timeout
 		await _shot("wall_inspect_en")
 		wl.queue_free()
+	if only == "" or only == "dealer":                    # the showroom: a stand card, the finance desk
+		var pro: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://story/prologue.json"))
+		var models: Array = []
+		var fin := {}
+		for st in pro.get("steps", []):
+			if str(st.get("do", "")) == "dealer":
+				models = st.get("models", [])
+			elif str(st.get("do", "")) == "finance_desk":
+				fin = st
+		for lang in langs:
+			var dl: Control = Dealer.new()
+			layer.add_child(dl)
+			dl.lang = lang
+			var pick: Dictionary = {}
+			for m in models:
+				if str(m.get("group", "")) == "scooter" and not m.get("display_only", false):
+					pick = m
+					break
+			dl.open_card(pick)
+			await tree.create_timer(0.6).timeout
+			await _shot("dealer_card_%s" % lang)
+			dl.open_card(models[1])
+			await tree.create_timer(0.6).timeout
+			await _shot("dealer_card_show_%s" % lang)
+			dl.open_finance([{"model": pick, "trade_in": int(fin.get("trade_in", 0)), "rider": "karthik"}], fin["finance"], 30000)
+			await tree.create_timer(0.6).timeout
+			await _shot("dealer_finance_%s" % lang)
+			dl.queue_free()
 	tree.quit()
