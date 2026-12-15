@@ -436,7 +436,7 @@ func _draw_bill(b: Rect2, k: float) -> void:
 	_draw_paper(paper, k)
 	var left := Rect2(b.position, Vector2(b.size.x * 0.42, b.size.y))
 	# customers
-	var ch := 58.0 * k + spec.get("customers", []).size() * 34.0 * k
+	var ch: float = 58.0 * k + spec.get("customers", []).size() * 34.0 * k
 	_box(Rect2(left.position, Vector2(left.size.x, ch)), CARD, 12 * k, LINE if not _wrong.has("customer") else BAD, 1 if not _wrong.has("customer") else 2)
 	_tx(left.position + Vector2(20 * k, 30 * k), "Customer", 14 * k, MUTED, 600)
 	var cs: Array = spec.get("customers", [])
