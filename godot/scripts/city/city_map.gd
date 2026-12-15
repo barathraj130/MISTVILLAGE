@@ -35,7 +35,10 @@ var labels: Array = []                     # [Vector2 pos, angle, class, text]
 var pin = null                             # Vector2 destination, or null
 var full_open := false
 
-var mini: Control
+var mini: Control                          # (drawn into _vp)
+var mini_show: Control                     # the disc on the screen
+var _vp: SubViewport
+var _dist := ""
 var full: Control
 var _zoom := 0.04                          # full map: pixels per metre
 var _centre := Vector2.ZERO                # full map: world point at the centre of the screen
@@ -52,15 +55,24 @@ func _ready() -> void:
 	_font = UI.font(500)
 	classes = (JSON.parse_string(FileAccess.get_file_as_string("res://assets/city/index.json")) as Dictionary)["classes"]
 	_load()
+	_vp = SubViewport.new()                       # (the map is drawn here, then shown as a disc: round, as the big games have it)
+	_vp.disable_3d = true
+	_vp.transparent_bg = true
+	_vp.size = Vector2i(280, 280)
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_vp)
 	mini = Control.new()
 	mini.name = "Minimap"
-	mini.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	mini.position = Vector2(20, -300)
+	mini.position = Vector2.ZERO
 	mini.size = Vector2(280, 280)
-	mini.clip_contents = true
 	mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mini.draw.connect(_draw_mini)
-	add_child(mini)
+	_vp.add_child(mini)
+	mini_show = Control.new()
+	mini_show.name = "MinimapDisc"
+	mini_show.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_show.draw.connect(_draw_disc)
+	add_child(mini_show)
 	full = Control.new()
 	full.name = "FullMap"
 	full.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -123,9 +135,13 @@ func _process(_dt: float) -> void:
 func _process_timed(_dt: float) -> void:
 	# a quarter of the screen height, whatever the window and display scale
 	var h := get_viewport().get_visible_rect().size.y
-	var side := clampf(h * 0.3, 220.0, 640.0)
+	var side := clampf(h * 0.27, 200.0, 600.0)
 	mini.size = Vector2(side, side)
-	mini.position = Vector2(h * 0.02, h - side - h * 0.02)
+	if _vp.size != Vector2i(int(side), int(side)):
+		_vp.size = Vector2i(int(side), int(side))
+	mini_show.size = Vector2(side, side + 40.0 * side / 280.0)
+	mini_show.position = Vector2(h * 0.03, h - mini_show.size.y - h * 0.025)
+	mini_show.visible = mini.visible and not full_open
 	_ui = side / 280.0
 	_road_t -= _dt
 	if target and _road_t <= 0.0:
@@ -135,6 +151,7 @@ func _process_timed(_dt: float) -> void:
 		Prof.add("road_name", _p1)
 	if target and not full_open:
 		mini.queue_redraw()
+		mini_show.queue_redraw()
 
 
 ## The name of the nearest named road within 60 m (the map's own labels, from OpenStreetMap), or "".
@@ -239,12 +256,7 @@ func _draw_mini_timed() -> void:
 		mini.draw_circle(pin, 10.0 / ppm, Color(DEST, 0.35))
 		mini.draw_circle(pin, 5.5 / ppm, DEST)
 	mini.draw_set_transform_matrix(Transform2D())
-	_arrow(mini, mid, face - head - PI * 0.5, 11.0 * _ui)
-	# north mark on the rim
-	var north := mid + Vector2(0, -1).rotated(-head - PI * 0.5) * (sz.x * 0.5 - 18.0 * _ui)
-	mini.draw_circle(north, 11.0 * _ui, Color(0.05, 0.05, 0.06, 0.9))
-	mini.draw_arc(north, 11.0 * _ui, 0.0, TAU, 24, UI.FAINT, 1.0, true)
-	UI.text(mini, north + Vector2(-11.0 * _ui, 5.0 * _ui), "N", 13.0 * _ui, UI.INK, 700, HORIZONTAL_ALIGNMENT_CENTER, 22.0 * _ui)
+	_arrow(mini, mid, face - head - PI * 0.5, 14.0 * _ui)
 	var dist := ""
 	if pin != null:
 		var d: float = (pin - me).length()
@@ -255,20 +267,63 @@ func _draw_mini_timed() -> void:
 			mini.draw_colored_polygon(PackedVector2Array([e + dir * 8.0 * _ui, e - dir * 5.0 * _ui + o * 7.0 * _ui,
 				e - dir * 5.0 * _ui - o * 7.0 * _ui]), DEST)
 		dist = "%.1f km" % (d / 1000.0) if d > 950.0 else "%d m" % (int(d / 10.0) * 10)
-	# the strip along the bottom: the road you're on, and how far the destination is
-	var bh := 30.0 * k
-	mini.draw_rect(Rect2(0, sz.y - bh, sz.x, bh), Color(0.05, 0.05, 0.06, 0.78))
-	UI.text(mini, Vector2(12.0 * k, sz.y - bh * 0.32), road_here if road_here != "" else ("North up" if north_up else ""),
-		14.0 * k, UI.DIM, 500, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 100.0 * k)
-	if dist != "":
-		UI.text(mini, Vector2(sz.x - 92.0 * k, sz.y - bh * 0.32), dist, 15.0 * k, DEST, 600, HORIZONTAL_ALIGNMENT_RIGHT, 80.0 * k)
-	var sb := StyleBoxFlat.new()                           # the frame: a hairline, softly rounded
-	sb.draw_center = false
-	sb.set_border_width_all(maxi(1, int(1.5 * k)))
-	sb.border_color = Color(1, 1, 1, 0.14)
-	sb.set_corner_radius_all(int(6.0 * k))
+	_dist = dist
+
+
+## The minimap on the screen: the map as a disc, a dark rim with the compass round it (N, and E S W small), your
+## arrow at the centre (drawn with the map), the road you're on and the distance to the pin in a pill under it.
+func _draw_disc() -> void:
+	var side := mini.size.x
+	var k := _ui
+	var c := Vector2(side * 0.5, side * 0.5)
+	var rad := side * 0.5 - 4.0 * k
+	var c2 := mini_show
+	c2.draw_circle(c + Vector2(0, 5.0 * k), rad + 6.0 * k, Color(0, 0, 0, 0.3))
+	c2.draw_circle(c, rad + 4.0 * k, Color(0.05, 0.05, 0.06, 0.92))
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in 64:
+		var d := Vector2.from_angle(TAU * i / 64.0)
+		pts.append(c + d * rad)
+		uvs.append(Vector2(0.5, 0.5) + d * rad / side)
+	c2.draw_colored_polygon(pts, Color.WHITE, uvs, _vp.get_texture())
+	c2.draw_arc(c, rad, 0.0, TAU, 96, Color(1, 1, 1, 0.2), 2.0 * k, true)
+	c2.draw_arc(c, rad + 4.0 * k, 0.0, TAU, 96, Color(0, 0, 0, 0.6), 1.5 * k, true)
+	if target:
+		var head := -PI * 0.5 if north_up else _heading()
+		for q in 4:                                        # the compass round the rim
+			var dir := Vector2(0, -1).rotated(-head - PI * 0.5 + q * PI * 0.5)
+			var p := c + dir * (rad - 1.0 * k)
+			var lab: String = ["N", "E", "S", "W"][q]
+			if q == 0:
+				c2.draw_circle(p, 11.0 * k, Color(0.07, 0.07, 0.08))
+				c2.draw_arc(p, 11.0 * k, 0.0, TAU, 24, UI.RED, 1.5 * k, true)
+				UI.text(c2, p + Vector2(-11.0 * k, 5.0 * k), lab, 13.0 * k, UI.INK, 800, HORIZONTAL_ALIGNMENT_CENTER, 22.0 * k)
+			else:
+				c2.draw_circle(p, 7.0 * k, Color(0.07, 0.07, 0.08, 0.85))
+				UI.text(c2, p + Vector2(-8.0 * k, 3.5 * k), lab, 9.0 * k, UI.DIM, 700, HORIZONTAL_ALIGNMENT_CENTER, 16.0 * k)
+	# the pill under it: the road, and how far the pin is
+	var road := road_here if road_here != "" else ("North up" if north_up else "")
+	if road == "" and _dist == "":
+		return
+	var fs := 13.0 * k
+	var tw := UI.width_of(road, fs, 600) + (UI.width_of(_dist, fs, 700) + 24.0 * k if _dist != "" else 0.0) + 28.0 * k
+	tw = minf(tw, side * 1.1)
+	var pr := Rect2(c.x - tw * 0.5, side + 6.0 * k, tw, 26.0 * k)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.05, 0.06, 0.85)
+	sb.set_corner_radius_all(int(13.0 * k))
+	sb.border_color = Color(1, 1, 1, 0.12)
+	sb.set_border_width_all(1)
 	sb.anti_aliasing = true
-	mini.draw_style_box(sb, Rect2(Vector2.ZERO, sz))
+	c2.draw_style_box(sb, pr)
+	var x := pr.position.x + 14.0 * k
+	if road != "":
+		UI.text(c2, Vector2(x, pr.position.y + 17.5 * k), road, fs, UI.INK, 600, HORIZONTAL_ALIGNMENT_LEFT, tw - 28.0 * k - (UI.width_of(_dist, fs, 700) + 24.0 * k if _dist != "" else 0.0))
+	if _dist != "":
+		var dx := pr.end.x - 14.0 * k - UI.width_of(_dist, fs, 700)
+		c2.draw_circle(Vector2(dx - 10.0 * k, pr.get_center().y), 3.5 * k, DEST)
+		UI.text(c2, Vector2(dx, pr.position.y + 17.5 * k), _dist, fs, DEST, 700)
 
 
 func _w2s(p: Vector2) -> Vector2:

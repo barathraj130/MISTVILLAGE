@@ -1,7 +1,8 @@
 extends Control
 ## The driving HUD (hud_style.gd's look; the cockpit has its own dials). Everything on it is read from the game:
-##   speed cluster  bottom right: the speed (eased a tenth of a second, so it never lies for long), km/h, the gear as
-##                  the car has it (R, or the gear with AUTO / MANUAL), the revs as a thin bar with its redline
+##   speed cluster  bottom right, a round gauge: the speed on its scale (eased a tenth of a second, so it never lies for
+##                  long) and in figures, km/h, the gear as the car has it (R, or the gear with AUTO / MANUAL), the revs
+##                  as a thin inner ring with its redline
 ##   status         over the cluster, only what is so right now: handbrake, headlights, indicators or hazards (as
 ##                  they blink), body damage. (No fuel gauge in the city: it doesn't count fuel there.)
 ##   where & when   top left: the story's day, the time, the weather, the road you're on (the map's own names)
@@ -105,36 +106,78 @@ func _draw_all() -> void:
 	if fines and (life == null or life.show_meters):        # (F1: otherwise the phone has the wallet, his body the rest)
 		_draw_meters(k, vs)
 	var c = _city()
-	if car == null or car.cockpit or car.freeze or (c and c.walker != null) or (c and c.indoors):   # (on foot, or
-		return                                                                                     #  inside: no speed cluster)
+	if car == null or car.freeze or (c and c.walker != null) or (c and c.indoors):   # (on foot, or inside: no speed
+		return                                                                       #  gauge; from the driver's seat too)
 	_draw_cluster(k, vs)
 
 
-# ---- speed cluster ----
+# ---- speed cluster: a round gauge, as the big driving games have it ----
+## The dial: a dark glass disc; the speed scale round three quarters of it (major ticks every 20 km/h, numbered),
+## the speed as a lit arc from zero with a needle at its end, the revs as a thin ring inside it (its redline red);
+## the speed in big figures in the middle, km/h under it, the gear in a small box at the foot (AUTO / MANUAL).
+const A0 := PI * 0.75                       # (the scale starts at the lower left …
+const SWEEP := PI * 1.5                     #  … and runs clockwise round to the lower right)
+
+
 func _draw_cluster(k: float, vs: Vector2) -> void:
-	var w := 300.0 * k
-	var h := 118.0 * k
-	var r := Rect2(vs.x - w - 30.0 * k, vs.y - h - 30.0 * k, w, h)
-	UI.panel(self, r, k)
-	# the revs: a thin bar along the top, its last part marked as the redline
-	var frac := clampf(car.rpm / car.redline, 0.0, 1.0)
-	var bar := Rect2(r.position.x + 20.0 * k, r.position.y + 16.0 * k, w - 40.0 * k, 4.0 * k)
-	draw_rect(bar, UI.FAINT)
-	draw_rect(Rect2(bar.position.x + bar.size.x * 0.86, bar.position.y, bar.size.x * 0.14, bar.size.y), UI.fade(UI.RED, 0.35))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), UI.RED if frac > 0.86 else UI.fade(UI.INK, 0.85))
-	# the gear, as the car has it
+	var rad := 124.0 * k
+	var c := Vector2(vs.x - rad - 34.0 * k, vs.y - rad - 30.0 * k)
+	var top_kmh: float = maxf(60.0, ceilf(float(car.top_speed) * 3.6 / 20.0) * 20.0) if "top_speed" in car else 160.0
+	draw_circle(c + Vector2(0, 5.0 * k), rad + 6.0 * k, Color(0, 0, 0, 0.28))           # (its shadow)
+	draw_circle(c, rad, Color(0.06, 0.065, 0.075, 0.86))
+	draw_arc(c, rad, 0.0, TAU, 96, Color(1, 1, 1, 0.14), 2.0 * k, true)
+	draw_arc(c, rad - 5.0 * k, 0.0, TAU, 96, Color(1, 1, 1, 0.05), 1.0 * k, true)
+	# the scale
+	var ring := rad - 16.0 * k
+	draw_arc(c, ring, A0, A0 + SWEEP, 72, UI.FAINT, 6.0 * k, true)
+	var n := int(top_kmh / 10.0)
+	for i in n + 1:
+		var a := A0 + SWEEP * i / n
+		var d := Vector2.from_angle(a)
+		var major := i % 2 == 0
+		draw_line(c + d * (ring - (9.0 if major else 5.0) * k), c + d * (ring - 2.0 * k), Color(1, 1, 1, 0.75 if major else 0.35), (2.0 if major else 1.2) * k, true)
+		if major and (n <= 16 or i % 4 == 0):
+			var lp := c + d * (ring - 22.0 * k)
+			UI.text(self, lp + Vector2(-16.0 * k, 4.5 * k), str(i * 10), 11.0 * k, UI.DIM, 600, HORIZONTAL_ALIGNMENT_CENTER, 32.0 * k)
+	# the speed, lit along the scale (white, warming to amber, red near the top), the needle at its end
+	var f := clampf(_kmh / top_kmh, 0.0, 1.0)
+	if f > 0.002:
+		var segs := maxi(4, int(f * 60.0))
+		for s in segs:
+			var a0 := A0 + SWEEP * f * s / segs
+			var a1 := A0 + SWEEP * f * (s + 1) / segs
+			var ff := float(s + 1) / segs * f
+			var col := Color(0.95, 0.96, 1.0).lerp(UI.AMBER, clampf((ff - 0.55) / 0.25, 0.0, 1.0)).lerp(UI.RED, clampf((ff - 0.82) / 0.12, 0.0, 1.0))
+			draw_arc(c, ring, a0, a1 + 0.004, 3, col, 6.0 * k, true)
+	var na := A0 + SWEEP * f
+	var nd := Vector2.from_angle(na)
+	draw_line(c + nd * (ring - 30.0 * k), c + nd * (ring + 4.0 * k), UI.RED, 3.0 * k, true)
+	draw_circle(c + nd * (ring + 4.0 * k), 2.2 * k, UI.RED)
+	# the revs: a thin inner ring, its last part the redline
+	var rr := ring - 38.0 * k
+	var rf := clampf(car.rpm / car.redline, 0.0, 1.0)
+	draw_arc(c, rr, A0, A0 + SWEEP, 60, Color(1, 1, 1, 0.08), 3.0 * k, true)
+	draw_arc(c, rr, A0 + SWEEP * 0.86, A0 + SWEEP, 12, UI.fade(UI.RED, 0.45), 3.0 * k, true)
+	if rf > 0.01:
+		draw_arc(c, rr, A0, A0 + SWEEP * rf, maxi(3, int(rf * 40.0)), UI.RED if rf > 0.86 else Color(0.55, 0.8, 1.0, 0.9), 3.0 * k, true)
+	# the figures
+	UI.text(self, Vector2(c.x - rad, c.y + 14.0 * k), "%d" % roundi(_kmh), 52.0 * k, UI.INK, 700, HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0)
+	UI.text(self, Vector2(c.x - rad, c.y + 32.0 * k), "km/h", 12.0 * k, UI.DIM, 600, HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0)
+	# the gear, in its box at the foot of the dial
 	var g := _gear()
-	var gx := r.position.x + 20.0 * k
+	var gb := Rect2(c.x - 22.0 * k, c.y + 46.0 * k, 44.0 * k, 34.0 * k)
 	var gcol := UI.AMBER.lerp(Color.WHITE, _gear_pulse * 0.6)
-	UI.text(self, Vector2(gx, r.position.y + 78.0 * k), g, (44.0 + 6.0 * _gear_pulse) * k, gcol, 600)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.35)
+	sb.border_color = Color(gcol, 0.55)
+	sb.set_border_width_all(maxi(1, int(1.5 * k)))
+	sb.set_corner_radius_all(int(7.0 * k))
+	sb.anti_aliasing = true
+	draw_style_box(sb, gb)
+	UI.text(self, Vector2(gb.position.x, gb.position.y + 26.0 * k), g, (24.0 + 4.0 * _gear_pulse) * k, gcol, 700, HORIZONTAL_ALIGNMENT_CENTER, gb.size.x)
 	var mode := "REV" if g == "R" else ("MANUAL" if car.manual else "AUTO")
-	UI.text(self, Vector2(gx, r.position.y + 100.0 * k), mode, 11.0 * k, UI.DIM, 600)
-	draw_line(Vector2(gx + 84.0 * k, r.position.y + 36.0 * k), Vector2(gx + 84.0 * k, r.end.y - 18.0 * k), UI.FAINT, maxf(1.0, k))
-	# the speed
-	var sp := "%d" % roundi(_kmh)
-	UI.text(self, Vector2(r.position.x, r.position.y + 86.0 * k), sp, 64.0 * k, UI.INK, 700, HORIZONTAL_ALIGNMENT_RIGHT, w - 74.0 * k)
-	UI.text(self, Vector2(r.end.x - 66.0 * k, r.position.y + 86.0 * k), "km/h", 15.0 * k, UI.DIM, 500)
-	_draw_status(k, Vector2(r.end.x, r.position.y - 10.0 * k))
+	UI.text(self, Vector2(c.x - rad, gb.end.y + 13.0 * k), mode, 9.0 * k, UI.DIM, 700, HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0)
+	_draw_status(k, Vector2(c.x + rad, c.y - rad - 12.0 * k))
 
 
 ## The status chips over the cluster, right-aligned: only what is so right now.
