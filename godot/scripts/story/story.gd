@@ -62,6 +62,7 @@ const Interact := preload("res://scripts/story/interactable.gd")
 const Fight := preload("res://scripts/story/fight.gd")
 const Hide := preload("res://scripts/story/hide.gd")
 const Dvr := preload("res://scripts/story/dvr.gd")
+const News := preload("res://scripts/story/news.gd")
 const Doorbell := preload("res://scripts/story/doorbell.gd")
 const Keypad := preload("res://scripts/story/keypad.gd")
 const Jigsaw := preload("res://scripts/story/jigsaw.gd")
@@ -120,6 +121,7 @@ var tasks: Control
 var table: Control                    # the questioning (table.gd)
 var wall: Control                     # the wall in his room (wall.gd)
 var dvr: Control                      # a camera recorder's footage on someone's monitor (dvr.gd)
+var news: Control                     # the news of sir's death: the radio, the TV, the paper (news.gd)
 var court: Control                    # the trial: the prosecution's points, his evidence, the night on the map (court.gd)
 var shop: Control                     # a shop's counter: racks, prices, his wallet (shop.gd)
 var dealer: Control                   # the dealership's cards and finance desk (dealer.gd)
@@ -639,7 +641,7 @@ func _next() -> void:
 		_end_climb()
 	if room != null and not str(cur["do"]) in ["room", "task", "talk", "comfort_verdict", "deliver_verdict", "card", "home", "choose", "fight",
 			"give", "take", "note", "message", "contact", "pin", "call", "table", "dvr", "deal", "money", "bail", "snapshot", "evidence", "record",
-			"dealer", "finance_desk", "jigsaw", "keypad", "pattern", "lasers", "erp"]:   # (the puzzles: in the room he's in)
+			"dealer", "finance_desk", "jigsaw", "keypad", "pattern", "lasers", "erp", "news"]:   # (the puzzles: in the room he's in)
 		_unload_room()
 		_cams_back()
 	for k in cur.get("hide", []):                       # (someone gone in: sir into his car, through his gate)
@@ -804,6 +806,8 @@ func _next() -> void:
 		"dvr":
 			_photo_hook()
 			_dvr_open()
+		"news":                                          # the radio, the TV, the paper (news.gd)
+			_news_open()
 		"doorbell":
 			_photo_hook()
 			_doorbell_open()
@@ -1305,6 +1309,8 @@ func _door_thought(dt: float) -> void:
 	_door_t = maxf(0.0, _door_t - dt)
 	if room == null or city == null or city.walker == null or _door_t > 0.0 or str(cur.get("do", "")) != "home" \
 			or _in_task or _goal_first == "" or not city.walker.visible:   # (eating, a chore: not at the door)
+		return
+	if float(cur.get("knock", 0.0)) > 0.0:              # (someone at the door: opening it IS the thing to do)
 		return
 	for v in cur.get("visits", []):
 		if str(v.get("to", "")) == "door":
@@ -4569,6 +4575,35 @@ func _on_dial(c: Dictionary) -> void:
 	_next()
 
 
+## "news": what the city is told about sir's death (news.gd): "medium" radio / tv / paper, its words in the step. He
+## listens or reads; E reads on, and at the end he's back where he was.
+func _news_open() -> void:
+	if city.walker:
+		city.walker.active = false
+	_in_task = true
+	news.open(cur, lang)
+	if _skip:                                           # (testing: a look at it, a picture, on)
+		await get_tree().create_timer(2.6).timeout
+		if news.medium == "tv":
+			news.line_i = 1
+			await get_tree().create_timer(0.4).timeout
+		_shot()
+		await get_tree().create_timer(0.3).timeout
+		if news.visible:
+			news.close()
+			news.closed.emit()
+
+
+func _news_closed() -> void:
+	if str(cur.get("do", "")) != "news":
+		return
+	_in_task = false
+	if city.walker:
+		city.walker.active = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_next()
+
+
 func _dvr_open() -> void:
 	if city.walker:
 		city.walker.active = false
@@ -5270,6 +5305,10 @@ func _build_ui() -> void:
 	dvr.visible = false
 	dvr.closed.connect(_dvr_closed)
 	ui.add_child(dvr)
+	news = News.new()
+	news.visible = false
+	news.closed.connect(_news_closed)
+	ui.add_child(news)
 	court = Court.new()
 	court.visible = false
 	court.finished.connect(_court_done)

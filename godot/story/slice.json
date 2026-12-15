@@ -2826,6 +2826,141 @@
    "keep": true
   },
   {
+   "do": "news",
+   "medium": "radio",
+   "channel": {
+    "en": "Akashvani Coimbatore  ·  MW 999 kHz  ·  Morning news, 6:45",
+    "ta": "ஆகாசவாணி கோயம்புத்தூர்  ·  MW 999 kHz  ·  காலைச் செய்திகள், 6:45"
+   },
+   "speaker": {
+    "en": "Amma's radio, in the kitchen",
+    "ta": "கிச்சன்ல அம்மாவோட ரேடியோ"
+   },
+   "lines": [
+    {
+     "say": {
+      "en": "Akashvani, Coimbatore. The morning news, read by S. Kalaiselvi.",
+      "ta": "ஆகாசவாணி, கோயம்புத்தூர். காலைச் செய்திகள், வாசிப்பவர் எஸ். கலைச்செல்வி."
+     }
+    },
+    {
+     "say": {
+      "en": "The body of a well-known Coimbatore builder, R. Raghavan, sixty-one, was found at dawn today at a construction site off the Thondamuthur road.",
+      "ta": "கோவையின் பிரபல கட்டுமான நிறுவன அதிபர் ஆர். ராகவன், அறுபத்தொரு வயது, இன்று அதிகாலை தொண்டாமுத்தூர் சாலை அருகே ஒரு கட்டுமானத் தளத்தில் இறந்து கிடந்தார்."
+     }
+    },
+    {
+     "say": {
+      "en": "Workers arriving at the site found him. Police said he had a head injury, and have registered a case of murder.",
+      "ta": "தளத்துக்கு வந்த தொழிலாளர்கள் அவரைக் கண்டனர். அவர் தலையில் காயம் இருந்ததாகவும், கொலை வழக்குப் பதிவு செய்யப்பட்டுள்ளதாகவும் போலீசார் தெரிவித்தனர்."
+     }
+    }
+   ]
+  },
+  {
+   "do": "news",
+   "medium": "tv",
+   "people": {
+    "karthik": {
+     "model": "story_karthik",
+     "hair": "#0f0c0a"
+    },
+    "raghavan": {
+     "model": "story_raghavan",
+     "hair": "#9a958c"
+    }
+   },
+   "clock": "07:02",
+   "channel": {
+    "en": "KONGU NEWS 24×7",
+    "ta": "கொங்கு நியூஸ் 24×7"
+   },
+   "speaker": {
+    "en": "Divya has put the TV on",
+    "ta": "திவ்யா டிவிய போட்டிருக்கா"
+   },
+   "ticker": [
+    {
+     "en": "Builder found dead off Thondamuthur road",
+     "ta": "தொண்டாமுத்தூர் சாலை அருகே கட்டுமான அதிபர் சடலம்"
+    },
+    {
+     "en": "Police: case of murder registered",
+     "ta": "போலீஸ்: கொலை வழக்குப் பதிவு"
+    },
+    {
+     "en": "Coimbatore: 31° / 21°, clear",
+     "ta": "கோவை: 31° / 21°, தெளிவான வானம்"
+    }
+   ],
+   "lines": [
+    {
+     "inset": "raghavan",
+     "inset_caption": {
+      "en": "R. Raghavan (61), Raghavan Developers",
+      "ta": "ஆர். ராகவன் (61), ராகவன் டெவலப்பர்ஸ்"
+     },
+     "head": {
+      "en": "BUILDER R. RAGHAVAN FOUND DEAD",
+      "ta": "கட்டுமான அதிபர் ஆர். ராகவன் சடலமாக மீட்பு"
+     },
+     "say": {
+      "en": "Breaking news this morning. The builder R. Raghavan, of Raghavan Developers, has been found dead at one of his own sites off the Thondamuthur road.",
+      "ta": "இன்று காலை வந்த செய்தி. ராகவன் டெவலப்பர்ஸ் அதிபர் ஆர். ராகவன், தொண்டாமுத்தூர் சாலை அருகே உள்ள தனது சொந்தக் கட்டுமானத் தளத்தில் இறந்து கிடந்தார்."
+     }
+    },
+    {
+     "inset": "raghavan",
+     "inset_caption": {
+      "en": "R. Raghavan (61), Raghavan Developers",
+      "ta": "ஆர். ராகவன் (61), ராகவன் டெவலப்பர்ஸ்"
+     },
+     "head": {
+      "en": "POLICE: 'A CASE OF MURDER'",
+      "ta": "போலீஸ்: 'இது கொலை வழக்கு'"
+     },
+     "say": {
+      "en": "Police say it is murder. He was last seen leaving his office last night, in his own car.",
+      "ta": "இது கொலை என்று போலீசார் கூறுகின்றனர். நேற்று இரவு தனது காரில் அலுவலகத்திலிருந்து புறப்பட்டதுதான் அவர் கடைசியாகக் காணப்பட்டது."
+     }
+    },
+    {
+     "inset": "karthik",
+     "inset_caption": {
+      "en": "His driver",
+      "ta": "அவரது ஓட்டுநர்"
+     },
+     "head": {
+      "en": "POLICE LOOKING FOR BUILDER'S DRIVER",
+      "ta": "கட்டுமான அதிபரின் ஓட்டுநரைத் தேடுகிறது போலீஸ்"
+     },
+     "say": {
+      "en": "Sources say a team from Nagar police station has gone to question his driver, a young man from Ganapathy.",
+      "ta": "நகர் காவல் நிலையக் குழு ஒன்று, கணபதியைச் சேர்ந்த அவரது இளம் ஓட்டுநரை விசாரிக்கச் சென்றுள்ளதாகத் தகவல்."
+     }
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "divya",
+     "en": "Anna... that's your sir. Anna, that's YOUR photo!",
+     "ta": "அண்ணா... அது உங்க சார். அண்ணா, அது உங்க ஃபோட்டோ!",
+     "emotion": "fear",
+     "intensity": "high"
+    },
+    {
+     "who": "karthik",
+     "en": "(I dropped him at his gate at half past nine. He waved. He was fine.)",
+     "ta": "(ஒன்பதரைக்கு அவர் கேட்ல விட்டேன். கை காட்டினார். நல்லாத்தான் இருந்தார்.)",
+     "emotion": "surprised",
+     "intensity": "high"
+    }
+   ]
+  },
+  {
    "do": "home",
    "room": "home",
    "at": "home",
@@ -2877,8 +3012,8 @@
     },
     {
      "who": "karthik",
-     "en": "Sir... dead? I dropped him home last night. He was...",
-     "ta": "சார்... இறந்துட்டாரா? நேத்து ராத்திரி நான் தான் வீட்ல விட்டேன். அவர் நல்லா...",
+     "en": "Sir, I just saw it on the TV. I dropped him home last night. He was...",
+     "ta": "சார், இப்போதான் டிவியில பார்த்தேன். நேத்து ராத்திரி நான் தான் வீட்ல விட்டேன். அவர் நல்லா...",
      "emotion": "surprised",
      "intensity": "high"
     },
@@ -3630,6 +3765,106 @@
    "do": "bail"
   },
   {
+   "do": "news",
+   "medium": "tv",
+   "people": {
+    "karthik": {
+     "model": "story_karthik",
+     "hair": "#0f0c0a"
+    },
+    "raghavan": {
+     "model": "story_raghavan",
+     "hair": "#9a958c"
+    }
+   },
+   "garland": "raghavan",
+   "clock": "08:30",
+   "channel": {
+    "en": "KONGU NEWS 24×7",
+    "ta": "கொங்கு நியூஸ் 24×7"
+   },
+   "speaker": {
+    "en": "On Amma's TV",
+    "ta": "அம்மாவோட டிவியில"
+   },
+   "garland_caption": {
+    "en": "R. Raghavan (61)",
+    "ta": "ஆர். ராகவன் (61)"
+   },
+   "ticker": [
+    {
+     "en": "Siruvani supply cut in the city on Thursday",
+     "ta": "வியாழன் அன்று நகரில் சிறுவாணி குடிநீர் நிறுத்தம்"
+    },
+    {
+     "en": "Avinashi Road flyover: traffic diverted at Hope College",
+     "ta": "அவிநாசி சாலை மேம்பாலம்: ஹோப் காலேஜில் போக்குவரத்து மாற்றம்"
+    },
+    {
+     "en": "Gold: ₹7,240 a gram",
+     "ta": "தங்கம்: கிராம் ₹7,240"
+    },
+    {
+     "en": "Coimbatore: 31° / 21°, clear",
+     "ta": "கோவை: 31° / 21°, தெளிவான வானம்"
+    }
+   ],
+   "lines": [
+    {
+     "inset": "raghavan",
+     "head": {
+      "en": "BUILDER R. RAGHAVAN'S FUNERAL TODAY",
+      "ta": "கட்டுமான அதிபர் ஆர். ராகவன் இறுதிச் சடங்கு இன்று"
+     },
+     "say": {
+      "en": "Good morning. The funeral of the builder R. Raghavan will be held at four this evening, at his home in Race Course.",
+      "ta": "வணக்கம். கட்டுமான நிறுவன அதிபர் ஆர். ராகவனின் இறுதிச் சடங்கு இன்று மாலை நான்கு மணிக்கு ரேஸ் கோர்ஸில் உள்ள அவரது இல்லத்தில் நடைபெறுகிறது."
+     }
+    },
+    {
+     "inset": "karthik",
+     "inset_caption": {
+      "en": "Karthik M. (28), the accused",
+      "ta": "கார்த்திக் ம. (28), குற்றம் சாட்டப்பட்டவர்"
+     },
+     "head": {
+      "en": "ACCUSED DRIVER OUT ON CONDITIONAL BAIL",
+      "ta": "குற்றம் சாட்டப்பட்ட ஓட்டுநருக்கு நிபந்தனை ஜாமீன்"
+     },
+     "say": {
+      "en": "His driver, Karthik M., accused of the murder, was given conditional bail yesterday. He must sign at Nagar police station every evening.",
+      "ta": "கொலைக் குற்றம் சாட்டப்பட்ட அவரது ஓட்டுநர் கார்த்திக் ம.வுக்கு நேற்று நிபந்தனை ஜாமீன் வழங்கப்பட்டது. அவர் தினமும் மாலை நகர் காவல் நிலையத்தில் கையெழுத்திட வேண்டும்."
+     }
+    },
+    {
+     "inset": "karthik",
+     "inset_caption": {
+      "en": "Karthik M. (28), the accused",
+      "ta": "கார்த்திக் ம. (28), குற்றம் சாட்டப்பட்டவர்"
+     },
+     "head": {
+      "en": "₹4 LAKH DRAWN THAT MORNING STILL MISSING: POLICE",
+      "ta": "அன்று காலை எடுத்த ₹4 லட்சம் இன்னும் கிடைக்கவில்லை: போலீஸ்"
+     },
+     "say": {
+      "en": "Police say four lakh rupees drawn from the firm's account that morning, in the driver's signature, has not been recovered.",
+      "ta": "அன்று காலை ஓட்டுநரின் கையெழுத்தில் நிறுவனக் கணக்கிலிருந்து எடுக்கப்பட்ட நான்கு லட்சம் ரூபாய் இன்னும் மீட்கப்படவில்லை என்று போலீசார் கூறுகின்றனர்."
+     }
+    },
+    {
+     "inset": "raghavan",
+     "head": {
+      "en": "'SIR TRUSTED EVERYONE': FIRM'S MANAGER",
+      "ta": "'சார் எல்லாரையும் நம்பினார்': நிறுவன மேலாளர்"
+     },
+     "say": {
+      "en": "Raghavan Developers' manager, Suresh Kumar, said the staff were shattered. 'Sir trusted everyone. That was his only mistake.'",
+      "ta": "ராகவன் டெவலப்பர்ஸ் மேலாளர் சுரேஷ் குமார், ஊழியர்கள் நிலைகுலைந்து போயுள்ளதாகக் கூறினார். 'சார் எல்லாரையும் நம்பினார். அதுதான் அவர் செஞ்ச ஒரே தப்பு.'"
+     }
+    }
+   ]
+  },
+  {
    "do": "talk",
    "lines": [
     {
@@ -4125,6 +4360,129 @@
     }
    ],
    "when": "honest_watchman"
+  },
+  {
+   "do": "news",
+   "medium": "paper",
+   "people": {
+    "karthik": {
+     "model": "story_karthik",
+     "hair": "#0f0c0a"
+    },
+    "raghavan": {
+     "model": "story_raghavan",
+     "hair": "#9a958c"
+    }
+   },
+   "photo": "karthik",
+   "masthead": {
+    "en": "The Kovai Daily",
+    "ta": "கோவை நாளிதழ்"
+   },
+   "ear": {
+    "en": "12 PAGES",
+    "ta": "12 பக்கங்கள்"
+   },
+   "price": "₹ 6.00",
+   "weather": "31° / 21°",
+   "edition": {
+    "en": "COIMBATORE EDITION  ·  MORNING",
+    "ta": "கோயம்புத்தூர் பதிப்பு  ·  காலை"
+   },
+   "dateline": {
+    "en": "Vol. XLII  ·  No. 211",
+    "ta": "மலர் 42  ·  இதழ் 211"
+   },
+   "kicker": {
+    "en": "CITY",
+    "ta": "நகரம்"
+   },
+   "headline": {
+    "en": "Builder Raghavan laid to rest; driver 'had motive and means', say police",
+    "ta": "கட்டுமான அதிபர் ராகவன் உடல் நல்லடக்கம்; ஓட்டுநருக்கு 'நோக்கமும் வாய்ப்பும் இருந்தது': போலீஸ்"
+   },
+   "sub": {
+    "en": "Hundreds at the Race Course funeral  ·  Accused out on bail, signs at the station daily  ·  ₹4 lakh still missing",
+    "ta": "ரேஸ் கோர்ஸ் இறுதிச் சடங்கில் நூற்றுக்கணக்கானோர்  ·  ஜாமீனில் வெளிவந்த குற்றம் சாட்டப்பட்டவர் தினமும் நிலையத்தில் கையெழுத்து  ·  ₹4 லட்சம் இன்னும் கிடைக்கவில்லை"
+   },
+   "caption": {
+    "en": "Karthik M. (28), driver to the deceased, at Nagar police station. — Staff photo",
+    "ta": "இறந்தவரின் ஓட்டுநர் கார்த்திக் ம. (28), நகர் காவல் நிலையத்தில். — நமது புகைப்படக் கலைஞர்"
+   },
+   "byline": {
+    "en": "OUR STAFF REPORTER  ·  COIMBATORE",
+    "ta": "நமது நிருபர்  ·  கோயம்புத்தூர்"
+   },
+   "body": [
+    {
+     "en": "The body of R. Raghavan (61), founder of Raghavan Developers, was cremated yesterday evening after a funeral at his Race Course home attended by builders, officials and his workers.",
+     "ta": "ராகவன் டெவலப்பர்ஸ் நிறுவனர் ஆர். ராகவனின் (61) உடல், நேற்று மாலை ரேஸ் கோர்ஸ் இல்லத்தில் கட்டுமான அதிபர்கள், அதிகாரிகள், தொழிலாளர்கள் பங்கேற்ற இறுதிச் சடங்கிற்குப் பின் தகனம் செய்யப்பட்டது."
+    },
+    {
+     "en": "Raghavan was found dead at one of his sites off the Thondamuthur road with a head injury. Nagar police have charged his driver of six years, Karthik M. (28) of Ganapathy, with murder.",
+     "ta": "தொண்டாமுத்தூர் சாலை அருகே தனது கட்டுமானத் தளம் ஒன்றில் தலைக் காயத்துடன் ராகவன் இறந்து கிடந்தார். ஆறு ஆண்டுகளாக அவரது ஓட்டுநராக இருந்த கணபதியைச் சேர்ந்த கார்த்திக் ம. (28) மீது நகர் போலீசார் கொலை வழக்குப் பதிவு செய்துள்ளனர்."
+    },
+    {
+     "en": "According to the police, a message from the driver's phone told Raghavan at 9.52 p.m. that he was coming with the car, and the car was seen going west on Lawley Road at 10.12 p.m.",
+     "ta": "போலீசார் தகவல்படி, இரவு 9.52 மணிக்கு ஓட்டுநரின் ஃபோனிலிருந்து 'காருடன் வருகிறேன்' என்று ராகவனுக்குச் செய்தி அனுப்பப்பட்டது; 10.12 மணிக்கு லாலி சாலையில் கார் மேற்கு நோக்கிச் சென்றது பதிவாகியுள்ளது."
+    },
+    {
+     "en": "Rs 4 lakh drawn from the firm's account that morning in the driver's signature has not been recovered. 'He had motive and means. We are confident,' said Inspector M. Murugesan.",
+     "ta": "அன்று காலை ஓட்டுநரின் கையெழுத்தில் நிறுவனக் கணக்கிலிருந்து எடுக்கப்பட்ட ரூ.4 லட்சம் மீட்கப்படவில்லை. 'அவருக்கு நோக்கமும் வாய்ப்பும் இருந்தது. நாங்கள் உறுதியாக இருக்கிறோம்' என்று ஆய்வாளர் எம். முருகேசன் தெரிவித்தார்."
+    },
+    {
+     "en": "The accused, released on conditional bail, denies the charge. His mother told reporters he was at home all night. The firm's manager, Suresh Kumar, said the company would 'carry sir's work forward'.",
+     "ta": "நிபந்தனை ஜாமீனில் வெளிவந்துள்ள குற்றம் சாட்டப்பட்டவர் குற்றச்சாட்டை மறுக்கிறார். அவர் இரவு முழுவதும் வீட்டில்தான் இருந்ததாக அவரது தாயார் கூறினார். 'சாரின் பணியைத் தொடர்வோம்' என்று நிறுவன மேலாளர் சுரேஷ் குமார் தெரிவித்தார்."
+    },
+    {
+     "en": "Police said the investigation was 'all but complete' and a charge sheet would be filed soon.",
+     "ta": "விசாரணை 'கிட்டத்தட்ட முடிந்துவிட்டது', விரைவில் குற்றப்பத்திரிகை தாக்கல் செய்யப்படும் என்று போலீசார் கூறினர்."
+    }
+   ],
+   "side": [
+    {
+     "head": {
+      "en": "Siruvani supply cut on Thursday",
+      "ta": "வியாழன் சிறுவாணி குடிநீர் நிறுத்தம்"
+     },
+     "body": {
+      "en": "The Corporation said water to wards in the west and centre will be cut from 6 a.m. on Thursday for pipeline work at Thondamuthur.",
+      "ta": "தொண்டாமுத்தூரில் குழாய்ப் பணிக்காக வியாழன் காலை 6 மணி முதல் மேற்கு, மத்திய வார்டுகளுக்கு குடிநீர் நிறுத்தப்படும் என்று மாநகராட்சி தெரிவித்தது."
+     }
+    },
+    {
+     "head": {
+      "en": "Jasmine at ₹900 a kilo at the flower market",
+      "ta": "பூ மார்க்கெட்டில் மல்லிகை கிலோ ₹900"
+     },
+     "body": {
+      "en": "With the wedding season on and rain in Sathy, jasmine prices at the Pookadai doubled in a week, traders said.",
+      "ta": "திருமண சீசனும் சத்தியில் மழையும் சேர்ந்து, ஒரே வாரத்தில் பூக்கடையில் மல்லிகை விலை இரண்டு மடங்கானது என்று வியாபாரிகள் கூறினர்."
+     }
+    }
+   ],
+   "ad": {
+    "head": {
+     "en": "KONGU SILKS",
+     "ta": "கொங்கு சில்க்ஸ்"
+    },
+    "body": {
+     "en": "Wedding collection\nSilk · Cotton · Churidar\nCross-Cut Road, Gandhipuram",
+     "ta": "திருமணத் தொகுப்பு\nபட்டு · பருத்தி · சுடிதார்\nகிராஸ் கட் ரோடு, காந்திபுரம்"
+    }
+   }
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "karthik",
+     "en": "(Six years I drove him. Two lines about the funeral. The rest of it is about me.)",
+     "ta": "(ஆறு வருஷம் அவர ஓட்டினேன். அடக்கத்தப் பத்தி ரெண்டு வரி. மீதி எல்லாம் என்னப் பத்தி.)",
+     "emotion": "sad",
+     "intensity": "low"
+    }
+   ]
   },
   {
    "do": "talk",
