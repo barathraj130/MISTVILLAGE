@@ -2439,7 +2439,7 @@ func _drive_camera(dt: float) -> void:
 				_cam_heading = flat
 			_cam_heading = _cam_heading.slerp(flat, 1.0 - exp(-dt * lerpf(2.2, 4.0, clampf(absf(car.speed) / 25.0, 0.0, 1.0)) / float(cfg["smooth"]))).normalized()
 			var h := _cam_heading.rotated(Vector3.UP, _orbit.x + _look_yaw)
-			var back: float = (car.chase_back + _cam_acc * 0.14 + clampf(absf(car.speed) / 30.0, 0.0, 1.0) * 1.2) * float(cfg["follow"])
+			var back: float = (car.chase_back + _cam_acc * 0.1 + clampf(absf(car.speed) / 30.0, 0.0, 1.0) * 0.8) * float(cfg["follow"])
 			var up: float = car.chase_up * float(cfg["height"]) + _orbit.y * back * inv
 			if cam_mode == 4:                                 # cinematic: round it slowly, a little lower, nearer
 				_cine += dt * 0.22
@@ -2450,7 +2450,7 @@ func _drive_camera(dt: float) -> void:
 			cam.global_position = cam.global_position.lerp(want, 1.0 - exp(-dt * 6.0 / float(cfg["smooth"])))
 			var pivot := jt.origin + Vector3.UP * 1.6
 			cam.global_position = _clear_view(pivot, cam.global_position)
-			cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.48) + h * (4.0 if cam_mode == 0 else 0.0))
+			cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.42) + h * (7.0 if cam_mode == 0 else 0.0))   # (past the vehicle: the road ahead)
 			cam.fov = lerpf(cam.fov, float(cfg["fov_chase"]) + clampf(absf(car.speed) / 30.0, 0.0, 1.0) * 10.0, 1.0 - exp(-dt * 1.5))
 		1, 2:
 			cam.fov = float(cfg["fov"])
