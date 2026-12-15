@@ -4,7 +4,7 @@ extends Node
 ## from one piece to the next. A piece not made yet (no file) is silence: the game never waits on the music.
 ##   Music.play(tree, "court")   that piece, faded in over the last (the same piece again: nothing)
 ##   Music.play(tree, "")        fade out to silence (the street's own sound under it: street_sound.gd)
-## Files: res://assets/music/<piece>.ogg, .mp3 or .wav, looped. Loudness: settings' audio/music (0..1).
+## Files: res://assets/music/<piece>.ogg, .mp3 or .wav, looped. Loudness: the Music channel (settings' audio/music).
 
 const Settings := preload("res://scripts/settings.gd")
 const DIR := "res://assets/music/"
@@ -52,9 +52,11 @@ static func stream_of(piece: String) -> AudioStream:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS              # (under the pause menu it plays on)
+	preload("res://scripts/audio/audio_bus.gd").ensure()   # (its channel there before it plays)
 	_a = AudioStreamPlayer.new()
 	_b = AudioStreamPlayer.new()
 	for p in [_a, _b]:
+		p.bus = "Music"                                  # (its level in the settings is the channel's: audio_bus.gd)
 		p.volume_db = -80.0
 		add_child(p)
 
@@ -78,8 +80,7 @@ func _want(piece: String, fade: float) -> void:
 
 
 func _target_db() -> float:
-	var v := clampf(float(Settings.get_value("audio", "music", 0.8)), 0.0, 1.0)
-	return linear_to_db(maxf(v, 0.0001)) + float(LEVEL.get(current, -12.0))
+	return float(LEVEL.get(current, -12.0))
 
 
 func _process(dt: float) -> void:

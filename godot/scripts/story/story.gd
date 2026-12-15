@@ -5441,7 +5441,8 @@ func _voice_line(who_k: String, text: String) -> void:
 	var path := "res://assets/voice/%s/%s.mp3" % [lang, ("%s|%s" % [who_k, text]).sha1_text().left(16)]
 	if _voice == null:
 		_voice = AudioStreamPlayer.new()
-		_voice.bus = "Master"
+		_voice.name = "Voice"
+		_voice.bus = "Voice"                             # (its own level in the settings: audio_bus.gd)
 		add_child(_voice)
 	_voice.stop()
 	if "--voicelog" in OS.get_cmdline_user_args():

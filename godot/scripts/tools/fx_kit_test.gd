@@ -1,0 +1,67 @@
+extends SceneTree
+## (testing) The sound and visual effects toolkit (audio_bus.gd, sfx.gd, vfx.gd), headless:
+##   godot --headless --audio-driver Dummy --path godot --script res://scripts/tools/fx_kit_test.gd
+## Prints FXKIT PASS or FXKIT FAIL <what>.
+
+const Bus := preload("res://scripts/audio/audio_bus.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
+const Vfx := preload("res://scripts/fx/vfx.gd")
+var fails: Array = []
+
+
+func _check(ok: bool, what: String) -> void:
+	print("FXKIT %s %s" % ["ok  " if ok else "FAIL", what])
+	if not ok:
+		fails.append(what)
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	current_scene = scene
+	preload("res://scripts/settings.gd").apply_audio()
+	await process_frame
+	await process_frame
+	for ch in Bus.CHANNELS:
+		_check(AudioServer.get_bus_index(ch) > 0, "channel %s exists" % ch)
+	_check(root.get_node_or_null("AudioBus") != null, "router under the root")
+	var plain := AudioStreamPlayer.new()
+	scene.add_child(plain)
+	_check(plain.bus == "SFX", "a plain player goes to SFX (%s)" % plain.bus)
+	var v := AudioStreamPlayer.new()
+	v.name = "Voice"
+	scene.add_child(v)
+	_check(v.bus == "Voice", "a Voice player goes to Voice (%s)" % v.bus)
+	var mine := AudioStreamPlayer.new()
+	mine.bus = "Music"
+	scene.add_child(mine)
+	_check(mine.bus == "Music", "a player's own channel is kept")
+	_check(Sfx.play(scene, "no_such_sound_yet") == null, "a sound with no file is silent")
+	var wav := AudioStreamWAV.new()                      # (a 0.1 s click made here)
+	wav.format = AudioStreamWAV.FORMAT_8_BITS
+	wav.mix_rate = 22050
+	var b := PackedByteArray()
+	b.resize(2205)
+	for i in b.size():
+		b[i] = (randi() % 64) if i < 300 else 0
+	wav.data = b
+	var p2 = Sfx.play_stream(scene, wav)
+	var p3 = Sfx.play_stream(scene, wav, Vector3(1, 2, 3))
+	_check(p2 is AudioStreamPlayer and p2.bus == "SFX", "a 2D one-shot on SFX")
+	_check(p3 is AudioStreamPlayer3D and (p3 as Node3D).global_position.is_equal_approx(Vector3(1, 2, 3)), "a 3D one-shot where asked")
+	var made := []
+	for e in Vfx.PRESETS:
+		var fx = Vfx.spawn(scene, e, Vector3(0, 1, 0), Vector3(0.3, 1, 0))
+		made.append(fx)
+		_check(fx is CPUParticles3D and fx.emitting and fx.global_transform.basis.y.normalized().is_equal_approx(Vector3(0.3, 1, 0).normalized()), "vfx %s bursts along the normal" % e)
+	_check(Vfx.spawn(scene, "no_such_effect", Vector3.ZERO) == null, "an unknown effect is nothing")
+	await create_timer(3.5).timeout
+	var left := made.filter(func(n): return is_instance_valid(n)).size()
+	_check(left == 0, "every vfx freed itself (%d left)" % left)
+	_check(not is_instance_valid(p2), "the 2D one-shot freed itself")
+	print("FXKIT PASS" if fails.is_empty() else "FXKIT FAIL %s" % str(fails))
+	quit()

@@ -10,6 +10,7 @@ extends Node3D
 ## --nodrivefx: off (testing).
 
 var car                                  # the jeep.gd VehicleBody3D this sits on
+const Vfx := preload("res://scripts/fx/vfx.gd")
 const FWD := 1.0                         # (jeep.gd FWD: it drives along +Z)
 var _smoke: Array = []                   # [CPUParticles3D] per rear wheel
 var _dust: Array = []
@@ -32,39 +33,6 @@ static func attach(c: Node3D) -> void:
 	c.add_child(fx)
 
 
-static func _quad(size: float, col: Color, additive := false) -> QuadMesh:
-	var qm := QuadMesh.new()
-	qm.size = Vector2(size, size)
-	var m := StandardMaterial3D.new()
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if additive else BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	if additive:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = col
-	m.albedo_texture = _soft_dot()
-	m.vertex_color_use_as_albedo = true
-	m.disable_receive_shadows = true
-	qm.material = m
-	return qm
-
-
-static var _dot: Texture2D
-## a round soft dot (no file): the puffs are round, not square
-static func _soft_dot() -> Texture2D:
-	if _dot:
-		return _dot
-	var n := 32
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	for y in n:
-		for x in n:
-			var d := Vector2(x - n * 0.5 + 0.5, y - n * 0.5 + 0.5).length() / (n * 0.5)
-			var a := clampf(1.0 - d, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
-	_dot = ImageTexture.create_from_image(img)
-	return _dot
-
-
 func _puffs(at: Vector3, amount: int, life: float, size: float, col: Color, vel: Vector2, grow: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = amount
@@ -81,7 +49,7 @@ func _puffs(at: Vector3, amount: int, life: float, size: float, col: Color, vel:
 	p.damping_max = 3.0
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 0.15
-	p.mesh = _quad(size, col)
+	p.mesh = Vfx.quad(size, col)
 	var c := Curve.new()                    # (grows as it spreads)
 	c.add_point(Vector2(0, 0.5))
 	c.add_point(Vector2(1, grow))
@@ -132,7 +100,7 @@ func _ready() -> void:
 		_drops.initial_velocity_min = 0.6
 		_drops.initial_velocity_max = 1.2
 		_drops.gravity = Vector3(0, -9.8, 0)
-		_drops.mesh = _quad(0.05, Color(0.85, 0.9, 1.0, 0.5), true)
+		_drops.mesh = Vfx.quad(0.05, Color(0.85, 0.9, 1.0, 0.5), true)
 		add_child(_drops)
 	for l in car.get("_headlights"):          # a halo on each main lamp (the low beam's fill has none)
 		var s := l as SpotLight3D
@@ -146,7 +114,7 @@ func _ready() -> void:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_texture = _soft_dot()
+		m.albedo_texture = Vfx.soft_dot()
 		m.albedo_color = Color(0.9, 0.94, 1.0, 0.4)
 		m.no_depth_test = false
 		qm.material = m

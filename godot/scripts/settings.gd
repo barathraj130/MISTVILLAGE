@@ -1,7 +1,8 @@
 extends RefCounted
 ## The player's settings beside the graphics (graphics.gd keeps [graphics]), all in user://settings.cfg:
 ##   [audio] master        the overall volume, 0–1 (the Master bus)
-##   [audio] music         the score under it, 0–1 (scripts/audio/music.gd)
+##   [audio] music         the score under it, 0–1 (scripts/audio/music.gd; the Music channel)
+##   [audio] voice / sfx / ambience   the spoken lines, the effects, the street and rooms: 0–1 each (audio_bus.gd)
 ##   [controls] look_sens  mouse look, a share of the usual (0.5–2): on foot in the city, the cockpit, the resort
 ##   [driving] steer_sens  the jeep's steering (0.4–1.5; [ and ] change it while driving, drive_game.gd)
 ##   [game] lang           "auto" (the computer's language), "en" or "ta": what the story starts in (T still switches)
@@ -47,3 +48,7 @@ static func apply_audio() -> void:
 	var v := clampf(float(get_value("audio", "master", 1.0)), 0.0, 1.0)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
 	AudioServer.set_bus_mute(0, v <= 0.001)
+	var Bus := preload("res://scripts/audio/audio_bus.gd")
+	Bus.ensure()                                         # (the channels, and their router: audio_bus.gd)
+	for ch in [["Music", "music", 0.8], ["Voice", "voice", 1.0], ["SFX", "sfx", 1.0], ["Ambience", "ambience", 1.0]]:
+		Bus.set_level(ch[0], clampf(float(get_value("audio", ch[1], ch[2])), 0.0, 1.0))
