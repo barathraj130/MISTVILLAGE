@@ -12,6 +12,7 @@ const Fluxora := preload("res://scripts/story/fluxora.gd")
 const Wall := preload("res://scripts/story/wall.gd")
 const Court := preload("res://scripts/story/court.gd")
 const Dealer := preload("res://scripts/story/dealer.gd")
+const Phone := preload("res://scripts/story/phone.gd")
 const TA_IDS := ["warrant", "fir", "e16_patta", "cheque", "property_slip", "e11_jobcard", "selvi_note"]   # (Tamil: a few)
 const JEWEL := {"header": {"en": "Kovai Nagar Co-operative Bank", "ta": "கோவை நகர் கூட்டுறவு வங்கி"},   # (money.gd's, built in code)
 	"form": {"en": "JEWEL LOAN: APPRAISAL AND PLEDGE", "ta": "நகைக்கடன்: மதிப்பீடு மற்றும் அடமானம்"},
@@ -99,7 +100,7 @@ func _run() -> void:
 		await tree.create_timer(0.5).timeout
 		await _shot("pocket_en")
 		hands.pocket_open = false
-	if only != "" and not only in ["forms", "table", "jigsaw", "erp", "wall", "court", "dealer"]:
+	if only != "" and not only in ["forms", "table", "jigsaw", "erp", "wall", "court", "dealer", "phone"]:
 		tree.quit()
 		return
 	var layer := CanvasLayer.new()
@@ -213,4 +214,70 @@ func _run() -> void:
 			await tree.create_timer(0.6).timeout
 			await _shot("dealer_finance_%s" % lang)
 			dl.queue_free()
+	if only == "" or only == "phone":                     # the alarm, and his phone: each app, the rider app, a call
+		for lang in langs:
+			var tk: Control = Tasks.new()
+			layer.add_child(tk)
+			tk.start("ready", {"chores": ["alarm"]}, lang)
+			await tree.create_timer(0.8).timeout
+			await _shot("phone_alarm_%s" % lang)
+			var click := InputEventMouseButton.new()           # (a click on "Snooze", then on "Get up": they still work)
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			click.position = (tk._chore_rects()["snooze"] as Rect2).get_center()
+			tk._ready_input(click)
+			var snoozed: int = tk.minutes
+			click.position = (tk._chore_rects()["up"] as Rect2).get_center()
+			tk._ready_input(click)
+			print("DOCCHECK alarm snooze=%d chore=%d" % [snoozed, tk.chore])
+			tk.queue_free()
+			var ph: Control = Phone.new()
+			layer.add_child(ph)
+			ph.lang = lang
+			var sc := get_tree().current_scene
+			if sc and "fines" in sc:
+				ph.city = sc
+			ph.note({"en": "Drive Raghavan sir to the office in Gandhipuram, smoothly.", "ta": "ராகவன் சாரை காந்திபுரம் ஆஃபீஸுக்கு கூட்டிட்டு போங்க."}, false)
+			ph.note({"en": "Pay Divya's college fees by Friday.", "ta": "வெள்ளிக்குள்ள திவ்யா காலேஜ் ஃபீஸ் கட்டணும்."}, false)
+			ph.message({"en": "Divya", "ta": "திவ்யா"}, {"en": "Anna, fees on Friday. Don't forget!!", "ta": "அண்ணா, வெள்ளி ஃபீஸ்!!"}, "8:12 AM")
+			ph.message({"en": "Amma", "ta": "அம்மா"}, {"en": "Eat something before you drive.", "ta": "ஓட்டறதுக்கு முன்னாடி ஏதாவது சாப்பிடு."}, "7:40 AM")
+			ph.add_contact({"name": {"en": "Kathir (CCTV repair)", "ta": "கதிர் (CCTV ரிப்பேர்)"}, "number": "98431 •••••", "where": {"en": "Saibaba Colony, 10 AM – 7 PM", "ta": "சாயிபாபா காலனி, காலை 10 – இரவு 7"}})
+			ph.add_contact({"name": {"en": "Raghavan sir", "ta": "ராகவன் சார்"}, "number": "94430 •••••", "where": {"en": "Race Course", "ta": "ரேஸ் கோர்ஸ்"}})
+			ph.pin("office", {"en": "Raghavan & Sons, Gandhipuram", "ta": "ராகவன் & சன்ஸ், காந்திபுரம்"})
+			ph.unread = 0
+			ph.hold(true)
+			ph._slide = 1.0
+			for a in ["", "notes", "messages", "contacts", "map", "recorder"]:
+				ph._open_app(a)
+				ph._view = -1
+				await tree.create_timer(0.4).timeout
+				await _shot("phone_app_%s_%s" % ["home" if a == "" else a, lang])
+			ph.rider_offer({"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}, [{"en": "Pickup 9:50 PM · Hotel Anna Mess, Gandhipuram", "ta": "பிக்கப் இரவு 9:50 · ஹோட்டல் அண்ணா மெஸ், காந்திபுரம்"}, {"en": "Drop by 10:20 PM · Saravanampatti", "ta": "டிராப் இரவு 10:20 · சரவணம்பட்டி"}, {"en": "Earn ₹64", "ta": "வருமானம் ₹64"}])
+			ph._open_app("rider")
+			await tree.create_timer(0.4).timeout
+			await _shot("phone_rider_offer_%s" % lang)
+			var got := []
+			ph.rider_answer.connect(func(yes: bool): got.append(yes), CONNECT_ONE_SHOT)
+			var tap := InputEventMouseButton.new()
+			tap.button_index = MOUSE_BUTTON_LEFT
+			tap.pressed = true
+			tap.position = ph._rider_btn(1).get_center()
+			ph._gui_input(tap)
+			print("DOCCHECK rider accept=%s" % str(got))
+			ph.rider_otp({"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}, [{"en": "Drop · 14, 3rd Street, Saravanampatti", "ta": "டிராப் · 14, 3வது தெரு, சரவணம்பட்டி"}], "5512")
+			ph.rider["typed"] = "55"
+			ph._open_app("rider")
+			await tree.create_timer(0.4).timeout
+			await _shot("phone_rider_otp_%s" % lang)
+			ph.enable_nilam({"taluk": "Perur", "village": "Pudhur Vayal", "from": "112", "to": "118"})
+			ph.nilam["from"] = "112"
+			ph._open_app("nilam")
+			await tree.create_timer(0.4).timeout
+			await _shot("phone_nilam_%s" % lang)
+			ph.call_from({"en": "Unknown number", "ta": "தெரியாத நம்பர்"})
+			await tree.create_timer(0.6).timeout
+			await _shot("phone_call_%s" % lang)
+			ph.ringing = {}
+			ph._ring_sound(false)
+			ph.queue_free()
 	tree.quit()

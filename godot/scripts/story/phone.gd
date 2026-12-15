@@ -14,6 +14,8 @@ extends Control
 ## A buzz and a dot on the phone's corner when something new arrives; a ringing call slides it up by itself
 ## (Enter or Answer). Nothing on the phone is narration: it is what is on the phone.
 const Prof := preload("res://scripts/drive/prof.gd")
+const PK := preload("res://scripts/ui/phone_kit.gd")
+const Hud := preload("res://scripts/ui/hud_style.gd")
 
 signal photo_taken(tag: String)
 signal recording_stopped(clip: Dictionary)
@@ -77,7 +79,7 @@ var font: Font
 
 
 func _ready() -> void:
-	font = ThemeDB.fallback_font
+	font = Hud.font(400)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buzz = AudioStreamPlayer.new()
@@ -628,115 +630,169 @@ func _draw() -> void:
 			var vs := get_viewport_rect().size
 			var c := Vector2(vs.x - 60.0, vs.y - 300.0)
 			var k := 0.5 + 0.5 * sin(_t * 5.0)
-			draw_rect(Rect2(c - Vector2(14, 24), Vector2(28, 48)), Color(0.08, 0.08, 0.1))
-			draw_rect(Rect2(c - Vector2(11, 20), Vector2(22, 38)), Color(0.25, 0.45, 0.8, 0.6 + 0.4 * k))
-			draw_circle(c + Vector2(13, -22), 7.0, Color(0.95, 0.3, 0.25))
+			PK.rr(self, Rect2(c - Vector2(15, 26), Vector2(30, 52)), PK.BODY, 8.0, PK.RIM, 1.0)
+			PK.rr(self, Rect2(c - Vector2(12, 22), Vector2(24, 44)), Color(0.25, 0.45, 0.8, 0.55 + 0.4 * k), 6.0)
+			draw_circle(c + Vector2(14, -24), 7.0, PK.RED)
 		return
 	var r := _rect()
-	draw_rect(Rect2(r.position + Vector2(6, 8), r.size), Color(0, 0, 0, 0.35))
-	draw_rect(r, Color(0.04, 0.04, 0.05))
+	var glass := PK.body(self, r)
 	var s := _screen()
-	draw_rect(s, BG)
-	_text(Vector2(s.position.x + 10.0, s.position.y + 22.0), _now(), 15, FG)
-	if city and city.fines:
-		_text(Vector2(s.position.x, s.position.y + 22.0), "₹%s" % _money(city.fines.sim.money), 15, FG, s.size.x - 10.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var busy := not ringing.is_empty() or not calling.is_empty()
+	var light := not busy and (app == "rider" or app == "nilam")
+	if busy:
+		PK.rr_grad(self, glass, PK.RADIUS - 6.0, [Color(0.1, 0.14, 0.26), Color(0.06, 0.08, 0.14), Color(0.03, 0.04, 0.07)])
+	elif app == "":
+		PK.wallpaper(self, glass)
+	elif light:
+		PK.rr(self, glass, Color(0.965, 0.96, 0.955), PK.RADIUS - 6.0)
+	else:
+		PK.rr(self, glass, PK.DARK_BG, PK.RADIUS - 6.0)
+	_draw_content(s, glass)
+	PK.status(self, glass, _now(), true)
+	PK.camera_hole(self, glass)
 	if recording:
-		draw_circle(Vector2(s.get_center().x, s.position.y + 16.0), 5.0, Color(0.95, 0.2, 0.2, 0.5 + 0.5 * sin(_t * 6.0)))
-	draw_rect(_back_rect(), Color(0.2, 0.2, 0.23))
+		var rp := Vector2(glass.position.x + 92.0, glass.position.y + 17.0)
+		draw_circle(rp, 4.0, Color(0.95, 0.2, 0.2, 0.5 + 0.5 * sin(_t * 6.0)))
+		Hud.text(self, rp + Vector2(8, 4), "REC", 9.0, Color(1, 0.5, 0.5), 700)
+	if city and city.fines and not busy:            # (what's in his account, always in sight)
+		var mt := "₹%s" % _money(city.fines.sim.money)
+		var mw := Hud.width_of(mt, 12.0, 600) + 18.0
+		var mr := Rect2(s.end.x - mw - 6.0, s.position.y + 4.0, mw, 20.0)
+		PK.rr(self, mr, Color(0, 0, 0, 0.28) if not light else Color(1, 1, 1, 0.22), 10.0)
+		Hud.text(self, Vector2(mr.position.x, mr.position.y + 14.5), mt, 12.0, PK.FG, 600, HORIZONTAL_ALIGNMENT_CENTER, mr.size.x)
+	PK.nav(self, _back_rect(), not light)
+	if _flash > 0.0:
+		PK.rr(self, glass, Color(1, 1, 1, _flash), PK.RADIUS - 6.0)
+
+
+func _card(rr: Rect2, hi := false) -> void:
+	PK.rr(self, rr, PK.CARD_HI if hi else PK.CARD, 14.0)
+
+
+func _draw_content(s: Rect2, glass: Rect2) -> void:
 	if not ringing.is_empty():
 		_draw_call(s)
 		return
 	if not calling.is_empty():
-		draw_rect(s, Color(0.1, 0.13, 0.2))
 		var cc := s.get_center() + Vector2(0, -80)
-		draw_circle(cc, 46.0, Color(0.55, 0.57, 0.62))
-		_text(Vector2(s.position.x, cc.y + 90.0), t_(calling["name"]), 22, FG, s.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(Vector2(s.position.x, cc.y + 120.0), L("Calling…", "அழைக்கிறது…"), 15, DIM, s.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		var k := fmod(_t, 1.4) / 1.4
+		draw_arc(cc, 52.0 + k * 30.0, 0.0, TAU, 48, Color(PK.ACCENT, 0.5 * (1.0 - k)), 2.0, true)
+		PK.avatar(self, cc, 46.0, t_(calling["name"]), PK.name_col(t_(calling["name"])))
+		Hud.text(self, Vector2(s.position.x, cc.y + 90.0), t_(calling["name"]), 21.0, PK.FG, 600, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
+		Hud.text(self, Vector2(s.position.x, cc.y + 116.0), L("Calling…", "அழைக்கிறது…"), 14.0, PK.DIM, 400, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 		return
 	match app:
 		"":
+			var h := _now()                               # (the clock, under the apps, over the hills)
 			for i in APPS.size():
 				var a: String = APPS[i]
 				var ar := _app_rect(i)
-				draw_rect(ar, APP_COL[a])
+				PK.icon(self, ar.grow(-4.0), APP_COL[a])
 				_glyph(a, ar)
-				_text(Vector2(ar.position.x - 8.0, ar.end.y + 18.0), L(APP_NAME[a][0], APP_NAME[a][1]), 13, FG, ar.size.x + 16.0, HORIZONTAL_ALIGNMENT_CENTER)
+				var lb := L(APP_NAME[a][0], APP_NAME[a][1])
+				Hud.text(self, Vector2(ar.position.x - 10.0, ar.end.y + 15.0), lb, 12.0, Color(0, 0, 0, 0.5), 500, HORIZONTAL_ALIGNMENT_CENTER, ar.size.x + 20.0)
+				Hud.text(self, Vector2(ar.position.x - 10.0, ar.end.y + 14.0), lb, 12.0, PK.FG, 500, HORIZONTAL_ALIGNMENT_CENTER, ar.size.x + 20.0)
 				if a == "messages" and _unread_msgs() > 0:
-					draw_circle(ar.position + Vector2(ar.size.x, 0), 9.0, Color(0.95, 0.3, 0.25))
+					var bp := ar.position + Vector2(ar.size.x - 6.0, 6.0)
+					draw_circle(bp, 10.0, PK.RED)
+					Hud.text(self, bp + Vector2(-10, 4.5), str(_unread_msgs()), 11.0, Color.WHITE, 700, HORIZONTAL_ALIGNMENT_CENTER, 20.0)
+			if h != "":
+				Hud.text(self, Vector2(s.position.x, s.end.y - 34.0), h.get_slice(" ", 0), 34.0, Color(1, 1, 1, 0.9), 300, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 		"notes":
-			_title(s, APP_NAME["notes"])
-			var y := s.position.y + 70.0
+			_title(s, APP_NAME["notes"], APP_COL["notes"])
+			var y := s.position.y + 76.0
 			for n in notes.slice(0, 7 if statements.is_empty() else 3):
-				var col := DIM if n["done"] else FG
+				var col := PK.DIM if n["done"] else PK.FG
+				var th := font.get_multiline_string_size(t_(n["text"]), HORIZONTAL_ALIGNMENT_LEFT, s.size.x - 52.0, 15, 4).y
+				_card(Rect2(s.position.x + 8.0, y - 18.0, s.size.x - 16.0, th + 16.0), not n["done"])
 				if not n["done"]:
-					draw_rect(Rect2(s.position.x + 10.0, y - 14.0, 10, 10), APP_COL["notes"])
-				y += _wrap(Vector2(s.position.x + 28.0, y), t_(n["text"]), 16, col, s.size.x - 40.0, 4) + 12.0
+					draw_circle(Vector2(s.position.x + 22.0, y - 4.0), 5.0, APP_COL["notes"])
+				else:
+					draw_arc(Vector2(s.position.x + 22.0, y - 4.0), 5.0, 0.0, TAU, 16, PK.DIM, 1.2, true)
+				_wrap(Vector2(s.position.x + 34.0, y), t_(n["text"]), 15, col, s.size.x - 52.0, 4)
+				y += th + 24.0
 				if y > s.end.y - 30.0:
 					break
 			if not statements.is_empty() and y < s.end.y - 80.0:   # what people told him
-				y += 6.0
-				_text(Vector2(s.position.x + 12.0, y), L("What people said", "மக்கள் சொன்னது"), 14, APP_COL["notes"])
+				Hud.text(self, Vector2(s.position.x + 12.0, y), L("What people said", "மக்கள் சொன்னது"), 13.0, APP_COL["notes"], 700)
 				y += 20.0
 				for st in statements:
 					y += _wrap(Vector2(s.position.x + 12.0, y), "%s: %s (%s)" % [t_(st["who"]), t_(st["text"]), t_(st["how"])],
-						14, FG, s.size.x - 24.0, 4) + 10.0
+						13, PK.FG, s.size.x - 24.0, 4) + 10.0
 					if y > s.end.y - 30.0:
 						break
 		"case":
-			_title(s, APP_NAME["case"])
+			_title(s, APP_NAME["case"], APP_COL["case"])
 			_case(s)
 		"messages":
-			_title(s, APP_NAME["messages"])
 			if _view >= 0 and _view < messages.size():
 				var m: Dictionary = messages[_view]
-				_text(Vector2(s.position.x + 12.0, s.position.y + 76.0), t_(m["from"]), 17, FG)
-				var b := Rect2(s.position.x + 12.0, s.position.y + 92.0, s.size.x - 50.0, 10.0)
-				var h := font.get_multiline_string_size(t_(m["text"]), HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 20.0, 16).y
-				b.size.y = h + 26.0
-				draw_rect(b, Color(0.2, 0.22, 0.26))
-				_wrap(b.position + Vector2(10, 22), t_(m["text"]), 16, FG, b.size.x - 20.0)
-				_text(Vector2(b.position.x, b.end.y + 16.0), str(m["time"]), 12, DIM)
+				var who := t_(m["from"])
+				PK.avatar(self, Vector2(s.position.x + 26.0, s.position.y + 46.0), 15.0, who, PK.name_col(who))
+				Hud.text(self, Vector2(s.position.x + 48.0, s.position.y + 51.0), who, 17.0, PK.FG, 600)
+				draw_line(Vector2(s.position.x, s.position.y + 70.0), Vector2(s.end.x, s.position.y + 70.0), Color(1, 1, 1, 0.08), 1.0)
+				var b := Rect2(s.position.x + 12.0, s.position.y + 90.0, s.size.x - 60.0, 10.0)
+				var h := font.get_multiline_string_size(t_(m["text"]), HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 24.0, 15).y
+				b.size.y = h + 24.0
+				PK.rr(self, b, Color(0.2, 0.22, 0.27), 16.0)
+				PK.rr(self, Rect2(b.position.x, b.end.y - 16.0, 16.0, 16.0), Color(0.2, 0.22, 0.27), 3.0)   # (the bubble's tail corner)
+				_wrap(b.position + Vector2(12, 21), t_(m["text"]), 15, PK.FG, b.size.x - 24.0)
+				Hud.text(self, Vector2(b.position.x + 4.0, b.end.y + 16.0), str(m["time"]), 11.0, PK.DIM)
 			else:
+				_title(s, APP_NAME["messages"], APP_COL["messages"])
 				for i in mini(messages.size(), 6):
 					var m: Dictionary = messages[i]
 					var rr := _row(i)
-					draw_rect(rr, Color(0.13, 0.14, 0.17))
-					_text(rr.position + Vector2(10, 22), t_(m["from"]), 16, FG if not m["read"] else DIM)
-					_text(rr.position + Vector2(10, 46), t_(m["text"]).left(30) + "…", 13, DIM)
+					var who := t_(m["from"])
+					_card(rr)
+					PK.avatar(self, rr.position + Vector2(26, rr.size.y * 0.5), 17.0, who, PK.name_col(who))
+					Hud.text(self, rr.position + Vector2(52, 25), who, 15.0, PK.FG if not m["read"] else PK.DIM, 700 if not m["read"] else 500)
+					Hud.text(self, rr.position + Vector2(rr.size.x - 70.0, 25), str(m["time"]), 10.0, PK.DIM, 400, HORIZONTAL_ALIGNMENT_RIGHT, 62.0)
+					Hud.text(self, rr.position + Vector2(52, 46), t_(m["text"]).left(24) + "…", 12.0, PK.DIM)
+					if not m["read"]:
+						draw_circle(rr.position + Vector2(rr.size.x - 14.0, 42.0), 5.0, APP_COL["messages"])
 		"contacts":
-			_title(s, APP_NAME["contacts"])
+			_title(s, APP_NAME["contacts"], APP_COL["contacts"])
 			for i in mini(contacts.size(), 6):
 				var c: Dictionary = contacts[i]
 				var rr := _row(i, 70.0)
-				draw_rect(rr, Color(0.13, 0.14, 0.17))
-				_text(rr.position + Vector2(10, 22), t_(c["name"]), 16, FG)
-				_text(rr.position + Vector2(10, 42), str(c.get("number", "")), 13, DIM)
-				_text(rr.position + Vector2(10, 61), t_(c.get("where", "")), 12, DIM, rr.size.x - 20.0)
+				var nm := t_(c["name"])
+				_card(rr)
+				PK.avatar(self, rr.position + Vector2(26, 26), 17.0, nm, PK.name_col(nm))
+				Hud.text(self, rr.position + Vector2(52, 22), nm, 15.0, PK.FG, 600, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 92.0)
+				Hud.text(self, rr.position + Vector2(52, 40), str(c.get("number", "")), 12.0, PK.DIM)
+				Hud.text(self, rr.position + Vector2(52, 58), t_(c.get("where", "")), 11.0, PK.DIM, 400, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 60.0)
+				PK.round_button(self, rr.position + Vector2(rr.size.x - 24.0, 26.0), 13.0, PK.GREEN, "phone")
 		"map":
-			_title(s, APP_NAME["map"])
+			_title(s, APP_NAME["map"], APP_COL["map"])
 			for i in mini(pins.size(), 6):
 				var rr := _row(i, 46.0)
-				draw_rect(rr, Color(0.13, 0.14, 0.17))
-				draw_circle(rr.position + Vector2(18, 23), 7.0, Color(0.95, 0.35, 0.25))
-				_text(rr.position + Vector2(34, 28), t_(pins[i]["label"]), 15, FG, rr.size.x - 40.0)
+				_card(rr)
+				var pc := rr.position + Vector2(20, 21)
+				draw_circle(pc, 8.0, PK.RED)
+				draw_colored_polygon(PackedVector2Array([pc + Vector2(-7, 3), pc + Vector2(7, 3), pc + Vector2(0, 14)]), PK.RED)
+				draw_circle(pc, 3.0, Color.WHITE)
+				Hud.text(self, rr.position + Vector2(38, 28), t_(pins[i]["label"]), 13.0, PK.FG, 500, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 46.0)
 		"recorder":
-			_title(s, APP_NAME["recorder"])
+			_title(s, APP_NAME["recorder"], APP_COL["recorder"])
 			var c := s.get_center()
-			draw_circle(c, 60.0, Color(0.2, 0.2, 0.23))
+			draw_circle(c, 64.0, Color(1, 1, 1, 0.05))
+			draw_arc(c, 64.0, 0.0, TAU, 64, Color(1, 1, 1, 0.15), 2.0, true)
 			if recording:
-				draw_rect(Rect2(c - Vector2(22, 22), Vector2(44, 44)), Color(0.95, 0.25, 0.25))
-				_text(Vector2(s.position.x, c.y + 100.0), "%d:%02d" % [floori(_rec_t / 60.0), floori(fmod(_rec_t, 60.0))], 26, FG, s.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+				PK.rr(self, Rect2(c - Vector2(22, 22), Vector2(44, 44)), PK.RED, 8.0)
+				Hud.text(self, Vector2(s.position.x, c.y + 104.0), "%d:%02d" % [floori(_rec_t / 60.0), floori(fmod(_rec_t, 60.0))], 26.0, PK.FG, 300, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 				for k in 24:                               # (the level, moving while anyone speaks)
 					var hh := 6.0 + 26.0 * absf(sin(_t * 7.0 + k * 0.9)) * (1.0 if _rec.size() > 0 else 0.3)
-					draw_rect(Rect2(s.position.x + 30.0 + k * 9.5, c.y + 150.0 - hh * 0.5, 5.0, hh), Color(0.95, 0.4, 0.4))
+					PK.rr(self, Rect2(s.position.x + 30.0 + k * 9.5, c.y + 150.0 - hh * 0.5, 5.0, hh), Color(0.95, 0.4, 0.4), 2.5)
 			else:
-				draw_circle(c, 30.0, Color(0.95, 0.25, 0.25))
+				draw_circle(c, 32.0, PK.RED)
+				Hud.text(self, Vector2(s.position.x, c.y + 104.0), L("Tap to record", "பதிவு செய்ய தட்டுங்க"), 13.0, PK.DIM, 400, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 		"rider":
-			_draw_rider(s)
+			_draw_rider(s, glass)
 		"nilam":
-			_draw_nilam(s)
+			_draw_nilam(s, glass)
 		"photos":
-			_title(s, APP_NAME["photos"])
+			_title(s, APP_NAME["photos"], APP_COL["photos"])
 			if _view >= 0 and _view < photos.size():
 				var p: Dictionary = photos[_view]
 				if p.has("tex"):
@@ -746,7 +802,7 @@ func _draw() -> void:
 				else:
 					var y := s.position.y + 76.0
 					for ln in p["lines"]:
-						y += _wrap(Vector2(s.position.x + 12.0, y), "%s: %s" % ln, 14, FG, s.size.x - 24.0, 4) + 8.0
+						y += _wrap(Vector2(s.position.x + 12.0, y), "%s: %s" % ln, 14, PK.FG, s.size.x - 24.0, 4) + 8.0
 						if y > s.end.y - 30.0:
 							break
 			else:
@@ -755,96 +811,118 @@ func _draw() -> void:
 					var p: Dictionary = photos[i]
 					if p.has("tex"):
 						draw_texture_rect(p["tex"], tr, false)
+						draw_rect(tr, Color(1, 1, 1, 0.12), false, 1.0)
 					else:
-						draw_rect(tr, Color(0.25, 0.12, 0.12))
-						draw_circle(tr.get_center(), 14.0, Color(0.95, 0.3, 0.3))
-	if _flash > 0.0:
-		draw_rect(s, Color(1, 1, 1, _flash))
+						PK.rr(self, tr, Color(0.25, 0.12, 0.13), 10.0)
+						draw_circle(tr.get_center(), 14.0, PK.RED)
 
 
-func _draw_nilam(s: Rect2) -> void:
-	draw_rect(s, Color(0.97, 0.97, 0.95))
-	draw_rect(Rect2(s.position, Vector2(s.size.x, 52)), APP_COL["nilam"])
-	_text(s.position + Vector2(12, 24), L("Tamil Nilam · e-Services", "தமிழ் நிலம் · இ-சேவைகள்"), 15, Color.WHITE)
-	_text(s.position + Vector2(12, 43), L("Revenue Dept., Govt. of Tamil Nadu", "வருவாய் துறை, தமிழ்நாடு அரசு"), 11, Color(0.85, 0.95, 0.88))
+func _draw_nilam(s: Rect2, glass: Rect2) -> void:
+	var green: Color = APP_COL["nilam"]
+	PK.header(self, glass, s.position.y + 56.0, green)
+	Hud.text(self, s.position + Vector2(12, 30), L("Tamil Nilam · e-Services", "தமிழ் நிலம் · இ-சேவைகள்"), 15.0, Color.WHITE, 700)
+	Hud.text(self, s.position + Vector2(12, 48), L("Revenue Dept., Govt. of Tamil Nadu", "வருவாய் துறை, தமிழ்நாடு அரசு"), 10.0, Color(0.85, 0.95, 0.88))
 	var ink := Color(0.1, 0.1, 0.12)
 	var dim := Color(0.4, 0.42, 0.45)
+	var field := Color(0.91, 0.93, 0.91)
 	var x0 := s.position.x + 10.0
 	var w := s.size.x - 20.0
 	var stage := str(nilam.get("stage", ""))
 	if stage == "":
-		_text(Vector2(x0, s.position.y + 84.0), L("No application open.", "விண்ணப்பம் எதுவும் இல்ல."), 14, dim)
+		Hud.text(self, Vector2(x0, s.position.y + 88.0), L("No application open.", "விண்ணப்பம் எதுவும் இல்ல."), 14.0, dim)
 		return
-	_text(Vector2(x0, s.position.y + 72.0), L("Patta extract: application", "பட்டா நகல்: விண்ணப்பம்"), 15, ink)
-	_text(Vector2(x0, s.position.y + 92.0), L("District: Coimbatore", "மாவட்டம்: கோயம்புத்தூர்"), 13, dim)
+	Hud.text(self, Vector2(x0, s.position.y + 74.0), L("Patta extract: application", "பட்டா நகல்: விண்ணப்பம்"), 14.0, ink, 700)
+	Hud.text(self, Vector2(x0, s.position.y + 90.0), L("District: Coimbatore", "மாவட்டம்: கோயம்புத்தூர்"), 12.0, dim)
 	if stage == "done":
 		_wrap(Vector2(x0, s.position.y + 130.0), str(nilam["msg"]), 15, Color(0.1, 0.45, 0.25), w, 8)
 		return
 	var vill: Array = _nilam_villages()
 	for row in [[112.0, L("Taluk", "வட்டம்"), TALUKS[int(nilam["taluk"])]], [168.0, L("Village", "கிராமம்"), vill[int(nilam["village"])]]]:
-		_text(Vector2(x0, s.position.y + row[0] - 4.0), row[1], 11, dim)
-		draw_rect(Rect2(x0, s.position.y + row[0], w, 34.0), Color(0.9, 0.92, 0.9))
-		_text(Vector2(x0, s.position.y + row[0] + 23.0), str(row[2]), 15, ink, w, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(Vector2(x0 + 10.0, s.position.y + row[0] + 24.0), "‹", 22, APP_COL["nilam"])
-		_text(Vector2(x0 + w - 22.0, s.position.y + row[0] + 24.0), "›", 22, APP_COL["nilam"])
-	_text(Vector2(x0, s.position.y + 222.0), L("Survey no.   from            to", "சர்வே எண்   முதல்            வரை"), 11, dim)
+		Hud.text(self, Vector2(x0 + 4.0, s.position.y + row[0] - 4.0), row[1], 10.0, dim, 600)
+		PK.rr(self, Rect2(x0, s.position.y + row[0], w, 34.0), field, 10.0)
+		Hud.text(self, Vector2(x0, s.position.y + row[0] + 22.0), str(row[2]), 14.0, ink, 600, HORIZONTAL_ALIGNMENT_CENTER, w)
+		Hud.text(self, Vector2(x0 + 12.0, s.position.y + row[0] + 24.0), "‹", 22.0, green, 700)
+		Hud.text(self, Vector2(x0 + w - 22.0, s.position.y + row[0] + 24.0), "›", 22.0, green, 700)
+	Hud.text(self, Vector2(x0 + 4.0, s.position.y + 222.0), L("Survey no.   from            to", "சர்வே எண்   முதல்            வரை"), 10.0, dim, 600)
 	for f in ["from", "to"]:
 		var r := Rect2(x0 + (0.0 if f == "from" else w * 0.5 + 6.0), s.position.y + 226.0, w * 0.5 - 6.0, 34.0)
-		draw_rect(r, Color(0.9, 0.92, 0.9))
-		if str(nilam["field"]) == f and stage == "form":
-			draw_rect(r, APP_COL["nilam"], false, 2.0)
-		_text(r.position + Vector2(0, 24), str(nilam[f]) + ("_" if str(nilam["field"]) == f and stage == "form" and fmod(_t, 1.0) < 0.5 else ""), 17, ink, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		var on: bool = str(nilam["field"]) == str(f) and stage == "form"
+		PK.rr(self, r, field, 10.0, green if on else Color(0, 0, 0, 0), 2.0 if on else 0.0)
+		_text(r.position + Vector2(0, 24), str(nilam[f]) + ("_" if on and fmod(_t, 1.0) < 0.5 else ""), 17, ink, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 	if stage == "pay":
-		_text(Vector2(x0, s.position.y + 296.0), L("Fee: ₹50", "கட்டணம்: ₹50"), 17, ink)
+		Hud.text(self, Vector2(x0, s.position.y + 296.0), L("Fee: ₹50", "கட்டணம்: ₹50"), 17.0, ink, 700)
 		_wrap(Vector2(x0, s.position.y + 322.0), L("Pay by UPI from your account. Then the application is sent.", "உங்க கணக்குல இருந்து UPI-ல கட்டுங்க. அப்புறம் விண்ணப்பம் போகும்."), 13, dim, w, 4)
 	else:
 		for r in _nilam_rects():
 			var k := str(r[1])
 			if k.length() == 1 or k == "⌫":
-				draw_rect(r[0], Color(0.86, 0.87, 0.88))
-				_text((r[0] as Rect2).position + Vector2(0, 25), k, 17, ink, (r[0] as Rect2).size.x, HORIZONTAL_ALIGNMENT_CENTER)
+				PK.rr(self, r[0], Color(0.88, 0.89, 0.9), 10.0)
+				Hud.text(self, (r[0] as Rect2).position + Vector2(0, 24), k, 16.0, ink, 500, HORIZONTAL_ALIGNMENT_CENTER, (r[0] as Rect2).size.x)
 	if str(nilam.get("msg", "")) != "":
 		_wrap(Vector2(x0, s.end.y - 92.0), str(nilam["msg"]), 12, Color(0.75, 0.15, 0.1), w, 3)
-	var sb := Rect2(x0, s.end.y - 50.0, w, 40.0)
-	draw_rect(sb, APP_COL["nilam"])
-	_text(sb.position + Vector2(0, 27), L("Pay ₹50 by UPI", "UPI-ல ₹50 கட்டு") if stage == "pay" else L("Submit", "சமர்ப்பி"), 16, Color.WHITE, sb.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	PK.pill(self, Rect2(x0, s.end.y - 50.0, w, 40.0), L("Pay ₹50 by UPI", "UPI-ல ₹50 கட்டு") if stage == "pay" else L("Submit", "சமர்ப்பி"), green)
 
 
-func _draw_rider(s: Rect2) -> void:
-	draw_rect(s, Color(0.97, 0.96, 0.95))
-	draw_rect(Rect2(s.position, Vector2(s.size.x, 52)), APP_COL["rider"])
-	_text(s.position + Vector2(12, 34), t_(rider.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"})), 18, Color.WHITE)
+func _draw_rider(s: Rect2, glass: Rect2) -> void:
+	var brand: Color = APP_COL["rider"]
+	PK.header(self, glass, s.position.y + 56.0, brand)
+	var bag := s.position + Vector2(24, 36)                 # (the app's mark: a delivery bag)
+	PK.rr(self, Rect2(bag - Vector2(11, 9), Vector2(22, 18)), Color.WHITE, 4.0)
+	draw_arc(bag + Vector2(0, -9), 6.0, PI, TAU, 10, Color.WHITE, 2.0, true)
+	draw_line(bag + Vector2(-6, 0), bag + Vector2(6, 0), brand, 2.0)
+	Hud.text(self, s.position + Vector2(42, 42), t_(rider.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"})), 17.0, Color.WHITE, 700)
 	var ink := Color(0.1, 0.1, 0.12)
+	var dim := Color(0.4, 0.4, 0.45)
 	var mode := str(rider.get("mode", ""))
 	var y := s.position.y + 84.0
 	if mode == "":
-		_text(Vector2(s.position.x + 12.0, y), L("No order now.", "இப்போ ஆர்டர் இல்ல."), 15, Color(0.4, 0.4, 0.45))
+		Hud.text(self, Vector2(s.position.x + 12.0, y + 4.0), L("No order now.", "இப்போ ஆர்டர் இல்ல."), 14.0, dim)
+		Hud.text(self, Vector2(s.position.x + 12.0, y + 24.0), L("● Online", "● ஆன்லைன்"), 12.0, PK.GREEN, 700)
 		return
+	var lines: Array = rider.get("lines", [])
+	var top := y - 18.0
+	var card_h := 30.0 if mode == "offer" else 0.0
+	for ln in lines:
+		card_h += font.get_multiline_string_size(t_(ln), HORIZONTAL_ALIGNMENT_LEFT, s.size.x - 60.0, 14, 3).y + 10.0
+	var card := Rect2(s.position.x + 8.0, top, s.size.x - 16.0, card_h + 16.0)
+	PK.rr(self, Rect2(card.position + Vector2(0, 2), card.size), Color(0, 0, 0, 0.08), 14.0)
+	PK.rr(self, card, Color.WHITE, 14.0)
 	if mode == "offer":
-		_text(Vector2(s.position.x + 12.0, y), L("New order nearby", "அருகில் புது ஆர்டர்"), 19, ink)
+		Hud.text(self, Vector2(s.position.x + 20.0, y + 2.0), L("New order nearby", "அருகில் புது ஆர்டர்"), 16.0, ink, 700)
+		var k := 0.5 + 0.5 * sin(_t * 5.0)
+		draw_circle(Vector2(card.end.x - 18.0, y - 4.0), 5.0, Color(brand, 0.5 + 0.5 * k))
 		y += 30.0
-	for ln in rider.get("lines", []):
-		y += _wrap(Vector2(s.position.x + 12.0, y), t_(ln), 14, ink, s.size.x - 24.0, 3) + 6.0
+	var dots: Array = []
+	for i in lines.size():
+		var tx := t_(lines[i])
+		var dc := brand if i == 0 else (PK.GREEN if i == 1 else dim)
+		draw_circle(Vector2(s.position.x + 26.0, y - 5.0), 4.5 if i < 2 else 3.0, dc)
+		dots.append(y - 5.0)
+		y += _wrap(Vector2(s.position.x + 40.0, y), tx, 14, ink if i < 2 else dim, s.size.x - 60.0, 3) + 10.0
+	if dots.size() >= 2:                                    # (pickup to drop, a dotted route)
+		var a: float = dots[0] + 8.0
+		while a < float(dots[1]) - 8.0:
+			draw_line(Vector2(s.position.x + 26.0, a), Vector2(s.position.x + 26.0, a + 3.0), Color(dim, 0.6), 1.5)
+			a += 6.0
 	match mode:
 		"offer":
 			var a := _rider_btn(0)
 			var b := _rider_btn(1)
-			draw_rect(a, Color(0.6, 0.6, 0.64))
-			draw_rect(b, Color(0.2, 0.6, 0.3))
-			_text(a.position + Vector2(0, 35), t_(rider["decline"]), 15, Color.WHITE, a.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-			_text(b.position + Vector2(0, 35), L("Accept", "ஏத்துக்கோ"), 17, Color.WHITE, b.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+			PK.pill(self, a, t_(rider["decline"]), Color(0.45, 0.46, 0.5), false, 15.0)
+			PK.pill(self, b, L("Accept", "ஏத்துக்கோ"), PK.GREEN, true, 17.0)
 		"otp":
-			_text(Vector2(s.position.x + 12.0, s.position.y + 196.0), L("Customer's OTP", "வாடிக்கையாளர் OTP"), 14, Color(0.4, 0.4, 0.45))
+			Hud.text(self, Vector2(s.position.x + 12.0, s.position.y + 140.0), L("Customer's OTP", "வாடிக்கையாளர் OTP"), 12.0, dim, 700)
 			var t := str(rider.get("typed", ""))
 			var wrong := float(rider.get("wrong", 0.0))
 			for i in 4:
-				var bx := Rect2(s.position.x + 40.0 + i * 52.0 + sin(wrong * 30.0) * wrong * 6.0, s.position.y + 160.0 - 8.0, 40.0, 0.0)
-				draw_line(Vector2(bx.position.x, bx.position.y + 30.0), Vector2(bx.end.x, bx.position.y + 30.0), Color(0.95, 0.3, 0.25) if wrong > 0.0 else ink, 2.0)
+				var bx := Rect2(s.position.x + 34.0 + i * 54.0 + sin(wrong * 30.0) * wrong * 6.0, s.position.y + 150.0, 44.0, 50.0)
+				var on := i == t.length()
+				PK.rr(self, bx, Color.WHITE, 10.0, PK.RED if wrong > 0.0 else (brand if on else Color(0.8, 0.8, 0.82)), 2.0 if on or wrong > 0.0 else 1.0)
 				if i < t.length():
-					_text(Vector2(bx.position.x, bx.position.y + 24.0), t[i], 24, ink, 40.0, HORIZONTAL_ALIGNMENT_CENTER)
+					Hud.text(self, Vector2(bx.position.x, bx.position.y + 35.0), t[i], 24.0, ink, 600, HORIZONTAL_ALIGNMENT_CENTER, bx.size.x)
 			for k in _rider_keys():
-				draw_rect(k[0], Color(0.88, 0.88, 0.9))
-				_text((k[0] as Rect2).position + Vector2(0, 31), str(k[1]), 20, ink, (k[0] as Rect2).size.x, HORIZONTAL_ALIGNMENT_CENTER)
+				PK.rr(self, k[0], Color(0.9, 0.9, 0.92), 12.0)
+				Hud.text(self, (k[0] as Rect2).position + Vector2(0, 30), str(k[1]), 20.0, ink, 500, HORIZONTAL_ALIGNMENT_CENTER, (k[0] as Rect2).size.x)
 
 
 func _thumb(i: int) -> Rect2:
@@ -911,8 +989,9 @@ func _case(s: Rect2) -> void:
 		last = ty + h
 
 
-func _title(s: Rect2, n: Array) -> void:
-	_text(Vector2(s.position.x + 12.0, s.position.y + 48.0), L(n[0], n[1]), 20, FG)
+func _title(s: Rect2, n: Array, col := PK.ACCENT) -> void:
+	PK.rr(self, Rect2(s.position.x + 12.0, s.position.y + 32.0, 4.0, 20.0), col, 2.0)
+	Hud.text(self, Vector2(s.position.x + 24.0, s.position.y + 49.0), L(n[0], n[1]), 20.0, PK.FG, 700)
 
 
 func _unread_msgs() -> int:
@@ -938,15 +1017,28 @@ func _money(v: int) -> String:
 
 
 func _draw_call(s: Rect2) -> void:
-	draw_rect(s, Color(0.1, 0.13, 0.2))
-	var c := s.get_center() + Vector2(0, -80)
-	var k := 0.5 + 0.5 * sin(_t * 6.0)
-	draw_circle(c, 56.0 + k * 10.0, Color(0.3, 0.65, 0.4, 0.25 + 0.3 * k))
-	draw_circle(c, 46.0, Color(0.55, 0.57, 0.62))
-	_text(Vector2(s.position.x, c.y + 90.0), t_(ringing["from"]), 22, FG, s.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	var who := t_(ringing["from"])
+	var c := s.get_center() + Vector2(0, -90)
+	var k := fmod(_t, 1.2) / 1.2
+	for q in 2:                                          # (rings going out from the caller)
+		var kk := fmod(k + q * 0.5, 1.0)
+		draw_arc(c, 52.0 + kk * 40.0, 0.0, TAU, 48, Color(PK.GREEN, 0.55 * (1.0 - kk)), 2.0, true)
+	var known := false                                   # (a name he has saved, or only a number)
+	for ct in contacts:
+		if t_(ct["name"]) == who:
+			known = true
+	if known:
+		PK.avatar(self, c, 46.0, who, PK.name_col(who))
+	else:
+		PK.silhouette(self, c, 46.0)
+	Hud.text(self, Vector2(s.position.x, c.y - 70.0), L("Incoming call", "உள்வரும் அழைப்பு"), 13.0, PK.DIM, 500, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
+	Hud.text(self, Vector2(s.position.x, c.y + 86.0), who, 22.0, PK.FG, 600, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
+	Hud.text(self, Vector2(s.position.x, c.y + 110.0), L("Mobile · Coimbatore", "மொபைல் · கோயம்புத்தூர்"), 12.0, PK.DIM, 400, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 	var b := Rect2(s.position.x + 20.0, s.end.y - 90.0, s.size.x - 40.0, 60.0)
-	draw_rect(b, Color(0.2, 0.65, 0.35))
-	_text(b.position + Vector2(0, 38), L("Answer", "எடு"), 20, Color.WHITE, b.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	var bob := sin(_t * 8.0) * 2.0
+	PK.rr(self, Rect2(b.position + Vector2(0, bob), b.size), PK.GREEN, 30.0)
+	PK.round_button(self, Vector2(b.position.x + 30.0, b.get_center().y + bob), 22.0, PK.GREEN.lightened(0.15), "phone")
+	Hud.text(self, Vector2(b.position.x + 30.0, b.get_center().y + 7.0 + bob), L("Answer", "எடு"), 19.0, Color.WHITE, 700, HORIZONTAL_ALIGNMENT_CENTER, b.size.x - 30.0)
 
 
 func _draw_viewfinder() -> void:
@@ -969,6 +1061,10 @@ func _glyph(a: String, r: Rect2) -> void:
 	var c := r.get_center()
 	var w := Color(1, 1, 1, 0.92)
 	match a:
+		"rider":                                         # a delivery bag
+			draw_rect(Rect2(c - Vector2(15, 9), Vector2(30, 24)), w)
+			draw_arc(c + Vector2(0, -9), 8.0, PI, TAU, 12, w, 3.0, true)
+			draw_line(c + Vector2(-8, 3), c + Vector2(8, 3), APP_COL["rider"], 3.0)
 		"nilam":                                         # a field's boundary stones on a plot
 			draw_rect(Rect2(c - Vector2(16, 12), Vector2(32, 24)), w, false, 2.0)
 			draw_line(c + Vector2(-16, 0), c + Vector2(16, 0), w, 1.5)

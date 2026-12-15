@@ -18,6 +18,7 @@ signal stage_changed                            # (getting ready: the next chore
 signal dish_chosen(food: String)                # (a meal out: the dish picked from the menu, to put on his leaf)
 
 const Kit := preload("res://scripts/ui/ui_kit.gd")
+const PK := preload("res://scripts/ui/phone_kit.gd")
 const Doc := preload("res://scripts/ui/doc_kit.gd")
 const Hud := preload("res://scripts/ui/hud_style.gd")
 const Art := preload("res://scripts/ui/item_art.gd")
@@ -1149,15 +1150,25 @@ func _draw_phone() -> void:
 
 
 # ---- getting ready ----
+## The alarm: his phone, ringing, standing in the card's picture.
+func _alarm_phone() -> Rect2:
+	var p := _panel()
+	var c := p.get_center() + Vector2(90, 10)
+	var h := minf(p.size.y - 100.0, 500.0)
+	return Rect2(c.x - h * 0.27, p.position.y + (p.size.y - 64.0 - h) * 0.5, h * 0.54, h)
+
+
 func _chore_rects() -> Dictionary:
 	"""Hotspots of the current chore's picture (panel coordinates)."""
 	var p := _panel()
 	var c := p.get_center() + Vector2(90, 10)
 	var out := {}
 	match chores[chore]:
-		"alarm":
-			out["snooze"] = Rect2(c + Vector2(-230, 140), Vector2(200, 54))
-			out["up"] = Rect2(c + Vector2(30, 140), Vector2(200, 54))
+		"alarm":                                         # (the two round buttons at the foot of the phone's screen)
+			var ap := _alarm_phone()
+			var by := ap.end.y - 96.0
+			out["snooze"] = Rect2(ap.position.x + 20.0, by - 46.0, 100.0, 110.0)
+			out["up"] = Rect2(ap.end.x - 120.0, by - 46.0, 100.0, 110.0)
 		"brush", "bath":
 			out["area"] = Rect2(p.position.x + 230, p.position.y + 10, p.size.x - 245, p.size.y - 120)
 		"dress":
@@ -1355,13 +1366,34 @@ func _draw_ready(p: Rect2) -> void:
 	var c := p.get_center() + Vector2(90, 10)
 	match chores[chore]:
 		"alarm":
-			draw_rect(Rect2(c - Vector2(110, 180), Vector2(220, 300)), Color(0.08, 0.08, 0.1))      # the phone
-			draw_rect(Rect2(c - Vector2(100, 170), Vector2(200, 280)), Color(0.15, 0.2, 0.35))
-			var shake := sin(_t * 40.0) * 4.0
-			_text(c + Vector2(-100 + shake, -60), "6:%02d" % (30 + minutes), 54, Color.WHITE, 200, HORIZONTAL_ALIGNMENT_CENTER)
-			_text(c + Vector2(-100, 0), L("ALARM", "அலாரம்"), 22, Color(1, 0.8, 0.3), 200, HORIZONTAL_ALIGNMENT_CENTER)
-			_btn(r["snooze"], L("Snooze (+10 min)", "ஸ்னூஸ் (+10 நிமி)"), true)
-			_btn(r["up"], L("Get up", "எழுந்திரு"), true)
+			var buzz := fmod(_t, 1.4) < 0.7                # (it vibrates, on and off)
+			var ap := _alarm_phone()
+			ap.position.x += sin(_t * 45.0) * 2.5 if buzz else 0.0
+			var glass := PK.body(self, ap)
+			PK.wallpaper(self, glass)
+			PK.rr(self, glass, Color(0.02, 0.03, 0.08, 0.35), PK.RADIUS - 6.0)
+			var hm := 6 * 60 + 30 + minutes
+			PK.status(self, glass, "%d:%02d" % [hm / 60, hm % 60])
+			PK.camera_hole(self, glass)
+			var cx := glass.position.x
+			var w := glass.size.x
+			var bell := Vector2(glass.get_center().x, glass.position.y + 70.0)
+			var ring := fmod(_t, 1.0)
+			draw_arc(bell, 16.0 + ring * 14.0, 0.0, TAU, 32, Color(1, 1, 1, 0.5 * (1.0 - ring)), 1.5, true)
+			PK.round_button(self, bell, 14.0, Color(1, 1, 1, 0.16), "alarm_off")
+			Hud.text(self, Vector2(cx, glass.position.y + 112.0), L("Alarm", "அலாரம்"), 14.0, Color(1, 1, 1, 0.8), 500, HORIZONTAL_ALIGNMENT_CENTER, w)
+			Hud.text(self, Vector2(cx, glass.position.y + 186.0), "%d:%02d" % [hm / 60, hm % 60], 66.0, Color.WHITE, 300, HORIZONTAL_ALIGNMENT_CENTER, w)
+			Hud.text(self, Vector2(cx, glass.position.y + 214.0), L("Work · leave by 7:15", "வேலை · 7:15-க்கு கிளம்பணும்"), 12.0, Color(1, 1, 1, 0.75), 500, HORIZONTAL_ALIGNMENT_CENTER, w)
+			var sz: Rect2 = r["snooze"]
+			var up: Rect2 = r["up"]
+			var hov_s := sz.has_point(_mouse)
+			var hov_u := up.has_point(_mouse)
+			PK.round_button(self, Vector2(sz.get_center().x, sz.position.y + 40.0), 32.0 if not hov_s else 35.0, Color(0.3, 0.36, 0.5, 0.95), "zz", ring if buzz else 0.0)
+			PK.round_button(self, Vector2(up.get_center().x, up.position.y + 40.0), 32.0 if not hov_u else 35.0, Color(0.92, 0.42, 0.24), "alarm_off", ring if buzz else 0.0)
+			Hud.text(self, Vector2(sz.position.x - 10.0, sz.position.y + 96.0), L("Snooze", "ஸ்னூஸ்"), 13.0, Color.WHITE, 600, HORIZONTAL_ALIGNMENT_CENTER, sz.size.x + 20.0)
+			Hud.text(self, Vector2(sz.position.x - 10.0, sz.position.y + 112.0), L("+10 min", "+10 நிமி"), 11.0, Color(1, 1, 1, 0.6), 400, HORIZONTAL_ALIGNMENT_CENTER, sz.size.x + 20.0)
+			Hud.text(self, Vector2(up.position.x - 10.0, up.position.y + 96.0), L("Get up", "எழுந்திரு"), 13.0, Color.WHITE, 600, HORIZONTAL_ALIGNMENT_CENTER, up.size.x + 20.0)
+			PK.nav(self, Rect2(glass.get_center().x - 40.0, glass.end.y - 22.0, 80.0, 12.0))
 		"brush", "bath":
 			groom.draw(self, font)
 		"dress":
