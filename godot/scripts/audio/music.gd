@@ -11,7 +11,9 @@ const DIR := "res://assets/music/"
 const PIECES := ["menu_theme", "home_morning", "city_drive", "investigation", "tension", "court", "verdict_won",
 	"jail", "finale_hills", "chase"]
 ## each piece's level under the rest (dB): what plays while he drives sits under the engine and the street
-const LEVEL := {"city_drive": -10.0, "investigation": -6.0, "tension": -5.0, "home_morning": -6.0, "chase": -7.0}
+## (the user, 2026-12-15: the music must not take the attention from the game: light, quiet, at its key moments only)
+const LEVEL := {"menu_theme": -8.0, "home_morning": -15.0, "chase": -13.0, "court": -14.0, "city_drive": -16.0,
+	"investigation": -14.0, "tension": -13.0}
 
 var current := ""
 var _a: AudioStreamPlayer
@@ -77,7 +79,7 @@ func _want(piece: String, fade: float) -> void:
 
 func _target_db() -> float:
 	var v := clampf(float(Settings.get_value("audio", "music", 0.8)), 0.0, 1.0)
-	return linear_to_db(maxf(v, 0.0001)) + float(LEVEL.get(current, -3.0))
+	return linear_to_db(maxf(v, 0.0001)) + float(LEVEL.get(current, -12.0))
 
 
 func _process(dt: float) -> void:

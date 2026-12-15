@@ -50,3 +50,26 @@ Source: ACE-Step 1.5 (open, prompts ready) or CC0 tracks. Memory (2026-12-09) sa
 ## First slice
 Prologue morning (Divya, Karthik, Amma) and Fluxora's opening (Raghavan, Karthik) in both languages, plus `menu_theme` and
 `home_morning`. Tested headless with `--audio-driver Dummy` and a `--voicelog` print. Samples to listen to go in `docs/voice_samples/`.
+
+## Music sources searched (2026-12-15; the user asked to try Pixabay, Epidemic Sound and other sites)
+| Site | Allowed in a sold game? | Verdict |
+|---|---|---|
+| Pixabay Music | yes, free, no credit (Pixabay Content License); skip tracks marked "Content ID Registered" | **use** |
+| OpenGameArt (CC0 filter) | yes, CC0 | use for generic cues; there is little Indian music |
+| Freesound (CC0 filter) | yes, CC0 | samples only (tanpura drones, mridangam patterns); downloads need a login |
+| Free Music Archive | the Indian tracks are almost all CC BY-NC or NC-ND (no commercial use) | skip |
+| Mixkit | no: its licence bars video games | skip |
+| Epidemic Sound | only on a paid business plan | skip (free-only rule) |
+| itch.io asset packs | per pack | blocked automated browsing; the user can browse it |
+
+Pixabay shortlist (none marked Content ID):
+- menu_theme: "Mysterious Indian Spiritual Flute - Cinematic Background", uday_chakradhari, 1:46 · alt: Raga Kanada veena loop, Saseendran, 0:21
+- home_morning: Jugalbandhi Veena Flute Tabla, Saseendran, 0:40 · alt: Hameer Kalyan Veena Tabla, Saseendran, 0:42
+- investigation: Darbari Kanada Veena Guitar Tavil, Saseendran, 0:25
+- tension: Tension Dramatic Raga Kiravani, Saseendran, 1:24
+- chase: Nagada Panic, Openly, 4:12 · alt: Indian Music Bollywood Action Chase, OpenMindAudio, 3:07
+- court: Raag Yaman – Orchestral Backdrop, boopul, 2:57
+- verdict_won: Energetic Nadaswaram Solo, ASTERHERE, 4:57 · alt: South India Nadaswaram Thavil (Kappi), Saseendran, 0:29
+- jail: Classical instrumental sad music, fictionvfxstudio, 3:59
+- finale_hills, city_drive: nothing clean found; make these with ACE-Step.
+OpenGameArt CC0 extras: "A Newcomer (Indian tense music)", "Courtroom and Judgement", "Unsolved Investigation", "Chase in the night".

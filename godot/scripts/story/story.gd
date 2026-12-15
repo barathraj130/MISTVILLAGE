@@ -478,6 +478,9 @@ func _route_goal() -> void:
 const INVESTIGATE := ["evidence", "pin", "record", "dvr", "snapshot", "covert", "keypad", "spot", "table", "hide", "doorbell"]
 const PRESSED := ["bail", "gate", "provoke", "fight", "retry"]
 var _music_piece := ""
+## the score plays at these moments only, quietly (the user, 2026-12-15: it mustn't take the interest from the play);
+## driving, looking into things and the pressure keep the street's and the room's own sound
+const KEY_MOMENTS := ["home_morning", "chase", "court", "verdict_won", "jail", "finale_hills"]
 
 
 func _score() -> void:
@@ -499,6 +502,8 @@ func _score() -> void:
 		piece = "finale_hills"
 	elif d == "home" and fines:
 		piece = "home_morning" if fmod(fines.sim.minute / 60.0, 24.0) < 11.0 else ""
+	if not piece in KEY_MOMENTS:                         # (the rest of the game: its own sound, no score over it)
+		piece = ""
 	if piece != _music_piece:
 		_music_piece = piece
 		Music.play(get_tree(), piece, 3.0)
@@ -4213,7 +4218,7 @@ func _chase_tick(here: Vector3) -> void:
 	if gone:
 		flags[str(_chase.get("flag", "tail_lost"))] = true
 		print("STORY chase: lost it (%.0f m behind)" % behind)
-		_music_piece = "city_drive"                      # (shaken off: the chase's piece gives way to the city's)
+		_music_piece = ""                                # (shaken off: the chase's piece fades, the street again)
 		Music.play(get_tree(), _music_piece, 4.0)
 		_ensure_lines()
 		_sub.text = tr_(_chase["lost"])
