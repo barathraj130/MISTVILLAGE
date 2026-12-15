@@ -520,6 +520,7 @@ func configure(kind: String, paint := Color(0, 0, 0, 0)) -> void:
 	_camera_rig(sp)
 	_build_lights()
 	set_lights(lights_on)
+	preload("res://scripts/drive/drive_fx.gd").attach(self)   # (smoke, dust, spray, exhaust, lamp glow, rain on it)
 	_apply_grip()
 	if sp.has("glb") and not two_wheeler and not "--nomerge" in OS.get_cmdline_user_args():
 		_merge_model()
