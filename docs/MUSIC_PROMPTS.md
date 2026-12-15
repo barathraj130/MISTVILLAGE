@@ -17,7 +17,7 @@ Decided 2026-12-09: street sound is made in code (street_sound.gd); the music co
 
 Keep each caption the same apart from its mood, so the pieces sound like one score.
 
-## The nine pieces
+## The ten pieces
 
 ### 1. Menu theme: `menu_theme`
 - **Caption:** `Tamil film score, instrumental, cinematic, veena melody with soft string orchestra, gentle mridangam, tanpura drone, misty hills at dawn, mysterious and warm, slow build, no vocals`
@@ -54,6 +54,10 @@ Keep each caption the same apart from its mood, so the pieces sound like one sco
 ### 9. North to the hills: `finale_hills`
 - **Caption:** `Tamil film score, instrumental, soaring bansuri flute theme, veena, full string orchestra, mridangam, hopeful journey north into misty mountains, new beginning, cinematic, no vocals`
 - **Duration:** 150 s · **BPM:** 84 · **Key:** G major
+
+### 10. Chased, the black sedan behind him: `chase`
+- **Caption:** `Tamil thriller film score, instrumental, fast thavil and mridangam rhythm, urgent cello and string ostinato, tanpura drone, pursuit through city streets, racing pulse, tense, cinematic, no vocals`
+- **Duration:** 90 s · **BPM:** 132 · **Key:** E minor
 
 ## Notes
 

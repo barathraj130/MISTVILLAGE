@@ -486,7 +486,7 @@ func _score() -> void:
 	if cur.has("music"):
 		piece = str(cur["music"])
 	elif d in ["drive", "ride"]:
-		piece = "city_drive"
+		piece = "chase" if (cur.get("tail", {}) as Dictionary).has("chase") else "city_drive"   # (a tail he can shake)
 	elif d in INVESTIGATE:
 		piece = "investigation"
 	elif d in PRESSED:
@@ -4213,6 +4213,8 @@ func _chase_tick(here: Vector3) -> void:
 	if gone:
 		flags[str(_chase.get("flag", "tail_lost"))] = true
 		print("STORY chase: lost it (%.0f m behind)" % behind)
+		_music_piece = "city_drive"                      # (shaken off: the chase's piece gives way to the city's)
+		Music.play(get_tree(), _music_piece, 4.0)
 		_ensure_lines()
 		_sub.text = tr_(_chase["lost"])
 		_sub.visible = true
@@ -5419,9 +5421,11 @@ func _say(line: Dictionary, arrow := true) -> void:
 	_voice_line(str(line.get("who", "")), str(tr_(line)).strip_edges())
 
 
-## The line spoken, when it has a voice (tools/voice/fish_voices.py: Fish Audio, one clip a line and language, at
-## res://assets/voice/<lang>/<id>.mp3, id = the first 16 hex of sha1("<who>|<the line as shown>")): the previous line
-## stopped, this one played; a line without a clip (not made yet, or its text changed since) is silent. --novoice: off.
+## The line spoken, when it has a voice (tools/voice/parler_voices.py: AI4Bharat Indic Parler-TTS, one clip a line and
+## language, at res://assets/voice/<lang>/<id>.mp3, id = the first 16 hex of sha1("<who>|<the line as shown>")): the
+## previous line stopped, this one played; a line without a clip (not made yet, or its text changed since) is silent.
+## Karthik's thoughts (a line all in brackets) come quieter and roomier, baked into their clips. --novoice: off;
+## --voicelog: each line's clip printed, found or missing (testing).
 var _voice: AudioStreamPlayer
 const NO_VOICE := "--novoice"
 
@@ -5435,6 +5439,8 @@ func _voice_line(who_k: String, text: String) -> void:
 		_voice.bus = "Master"
 		add_child(_voice)
 	_voice.stop()
+	if "--voicelog" in OS.get_cmdline_user_args():
+		print("VOICE %s %s %s" % [who_k, path, "found" if ResourceLoader.exists(path) else "missing"])
 	if ResourceLoader.exists(path):
 		_voice.stream = load(path)
 		_voice.play()

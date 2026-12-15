@@ -1,5 +1,5 @@
 extends Node
-## The score (docs/MUSIC_PROMPTS.md: nine pieces, Tamil cinematic, made with ACE-Step 1.5): one player under the
+## The score (docs/MUSIC_PROMPTS.md: ten pieces, Tamil cinematic, made with ACE-Step 1.5): one player under the
 ## tree's root, so a piece carries on across a change of scene (the court into the finale's drive), crossfading
 ## from one piece to the next. A piece not made yet (no file) is silence: the game never waits on the music.
 ##   Music.play(tree, "court")   that piece, faded in over the last (the same piece again: nothing)
@@ -9,9 +9,9 @@ extends Node
 const Settings := preload("res://scripts/settings.gd")
 const DIR := "res://assets/music/"
 const PIECES := ["menu_theme", "home_morning", "city_drive", "investigation", "tension", "court", "verdict_won",
-	"jail", "finale_hills"]
+	"jail", "finale_hills", "chase"]
 ## each piece's level under the rest (dB): what plays while he drives sits under the engine and the street
-const LEVEL := {"city_drive": -10.0, "investigation": -6.0, "tension": -5.0, "home_morning": -6.0}
+const LEVEL := {"city_drive": -10.0, "investigation": -6.0, "tension": -5.0, "home_morning": -6.0, "chase": -7.0}
 
 var current := ""
 var _a: AudioStreamPlayer

@@ -1,0 +1,16 @@
+{
+ "_note": "One voice per character (tools/voice/parler_voices.py). speaker = a Parler speaker the model was trained on, seed fixed: change either here and remake that character's clips. Tamil has only Kavitha and Jaya (women); the men borrow Malayalam/Kannada/Telugu speakers. First draft, to be judged by ear from the samples.",
+ "_women": ["amma", "divya", "selvi", "lakshmi", "meenakshi", "priya", "finance"],
+ "karthik":  {"en": {"speaker": "Tarun", "how": "is warm and slightly expressive, a young man in his twenties, at a moderate pace", "seed": 11},
+              "ta": {"speaker": "Harish", "how": "is warm and slightly expressive, a young man in his twenties, at a moderate pace", "seed": 11}},
+ "amma":     {"en": {"speaker": "Swapna", "how": "is soft and slow, an older woman in her fifties, with a slightly low pitch", "seed": 21},
+              "ta": {"speaker": "Kavitha", "how": "is soft and slow, an older woman in her fifties, with a slightly low pitch", "seed": 21}},
+ "divya":    {"en": {"speaker": "Sneha", "how": "is bright and slightly fast, a young woman of twenty, expressive", "seed": 31},
+              "ta": {"speaker": "Jaya", "how": "is bright and slightly fast, a young woman of twenty, expressive", "seed": 31}},
+ "raghavan": {"en": {"speaker": "Raghav", "how": "is deep and calm, an older man in his sixties, slow and assured, with a low pitch", "seed": 41},
+              "ta": {"speaker": "Prakash", "how": "is deep and calm, an older man in his sixties, slow and assured, with a low pitch", "seed": 41}},
+ "_default_male":   {"en": {"speaker": "Dinesh", "how": "speaks with a moderate speed and pitch, slightly expressive", "seed": 51},
+                     "ta": {"speaker": "Suresh", "how": "speaks with a moderate speed and pitch, slightly expressive", "seed": 51}},
+ "_default_female": {"en": {"speaker": "Meera", "how": "speaks with a moderate speed and pitch, slightly expressive", "seed": 61},
+                     "ta": {"speaker": "Jaya", "how": "speaks with a moderate speed and pitch, slightly expressive", "seed": 61}}
+}
