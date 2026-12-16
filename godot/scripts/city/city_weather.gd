@@ -1,6 +1,7 @@
 extends Node3D
 ## Weather in the city (the mountain drive's own, scripts/drive/sim.gd WEATHER, on the same save):
-##   rain       streaks round the camera (none indoors), its hiss, a grey sky, less sun, more haze
+##   rain       streaks round the camera (none indoors), its hiss, a grey sky, less sun, more haze; in heavy rain
+##              lightning now and then, and its thunder (lightning.gd)
 ##   wet roads  the roads soak in a minute or so of rain and dry slowly after: the asphalt darkens and shines
 ##              (road_surface.gdshader `wet`), the pavements and open ground darken, tyres hold less (grip
 ##              × 0.72 soaked, as on the ghat), the wipers run, and the traffic drives a little slower
@@ -15,6 +16,7 @@ const SOAKED_GRIP := 0.72                    # (sim.gd WEATHER "rain": the same 
 var city
 var story_weather := "clear"
 var _rain: GPUParticles3D
+var _lightning: Node3D
 var _audio: AudioStreamPlayer
 var _pb: AudioStreamGeneratorPlayback
 var _lp := 0.0
@@ -113,6 +115,10 @@ func apply(env: Environment, sun: DirectionalLight3D, cam: Camera3D) -> void:
 		_rain.amount_ratio = r
 		var mv: Vector3 = city.car.linear_velocity if city.car and city.driving else Vector3.ZERO
 		_rain.global_position = cam.global_position + Vector3(0, 14.0, 0) + mv * 0.6
+	if _lightning == null:                              # (flashes and thunder in heavy rain: lightning.gd)
+		_lightning = preload("res://scripts/city/lightning.gd").new()
+		add_child(_lightning)
+	_lightning.step(r, city.indoors, get_physics_process_delta_time())
 	_audio.volume_db = linear_to_db(maxf(r * (0.12 if city.indoors else 0.35), 0.0001))
 	if _pb:
 		for i in _pb.get_frames_available():

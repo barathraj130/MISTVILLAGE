@@ -10,6 +10,7 @@ extends RefCounted
 ##   clue                             something found: two soft bell notes
 ##   chapter                          a chapter card: a low, warm swell
 ##   call_end                         the line gone: three short tones
+##   thunder                          a crack and a long low roll (lightning.gd)
 
 const RATE := 22050
 static var _made := {}
@@ -17,7 +18,7 @@ static var _made := {}
 
 static func has(sound: String) -> bool:
 	return sound in ["ui_tap", "ui_back", "ui_confirm", "key_beep", "key_wrong", "lock_open", "dial_click", "pay_ok",
-		"pay_fail", "shutter", "clue", "chapter", "call_end"]
+		"pay_fail", "shutter", "clue", "chapter", "call_end", "thunder"]
 
 
 static func make(sound: String) -> AudioStreamWAV:
@@ -63,6 +64,9 @@ static func make(sound: String) -> AudioStreamWAV:
 		"chapter":
 			_add(s, 0.0, _swell(110.0, 2.2, 0.18))
 			_add(s, 0.0, _swell(165.0, 2.2, 0.1))
+		"thunder":
+			_add(s, 0.0, _rumble(4.5, 0.32))
+			_add(s, 0.0, _noise(0.35, 0.22, 0.1))
 		"call_end":
 			for i in 3:
 				_add(s, i * 0.32, _tone(480.0, 0.2, 0.2, 2.0))
@@ -107,6 +111,24 @@ static func _swell(f: float, dur: float, amp: float) -> PackedFloat32Array:
 		var t := float(i) / RATE
 		var env := sin(PI * clampf(t / dur, 0.0, 1.0)) ** 2
 		a[i] = (sin(TAU * f * t) + 0.3 * sin(TAU * f * 2.0 * t)) * amp * env
+	return a
+
+
+## a long low roll: brown noise swelling and dying in waves
+static func _rumble(dur: float, amp: float) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var a := PackedFloat32Array()
+	a.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var b := 0.0
+	var lo := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		b = clampf(b + rng.randf_range(-1.0, 1.0) * 0.04, -1.0, 1.0)   # brown: a walk
+		lo = lerpf(lo, b, 0.08)
+		var env := minf(1.0, t * 12.0) * exp(-1.1 * t) * (0.75 + 0.25 * sin(t * 5.3) * sin(t * 2.1))
+		a[i] = lo * amp * 3.0 * env
 	return a
 
 
