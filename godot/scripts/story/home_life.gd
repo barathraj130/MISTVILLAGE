@@ -57,6 +57,10 @@ func _process(dt: float) -> void:
 		ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	actor.play(clip)
 	CrowdClips.hold(actor.model, str(p[1]))
+	if _mark == "amma_kitchen" and actor.has_method("face"):   # (at the stove and the counter: facing them, not the room)
+		var stove := actor.get_tree().current_scene.find_child("Look_kitchen", true, false) as Node3D
+		if stove:
+			actor.face(stove.global_position)
 	_t = _rng.randf_range(float(p[2]), float(p[3]))
 	_steam(str(p[0]) == "Stir" and _mark == "amma_kitchen")
 
