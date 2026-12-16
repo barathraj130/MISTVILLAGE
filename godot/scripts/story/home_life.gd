@@ -21,6 +21,7 @@ var plan: Array = []
 var _i := -1
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
+var _mark := ""
 
 
 ## For this person at this mark; false if there's nothing for them to do there.
@@ -28,6 +29,7 @@ func setup(a: Node3D, st: Node, who: String, mark: String) -> bool:
 	actor = a
 	story = st
 	plan = PLAN.get(mark, PLAN.get(who, []))
+	_mark = mark
 	if plan.is_empty() or a.get("model") == null:
 		return false
 	if not CrowdClips.add(a.model, "w", true):
@@ -41,6 +43,7 @@ func setup(a: Node3D, st: Node, who: String, mark: String) -> bool:
 func _process(dt: float) -> void:
 	if actor == null or not is_instance_valid(actor) or not actor.visible:
 		return
+	_steam_shot(dt)
 	if story == null or str(story.cur.get("do", "")) != "home":      # (a talk, a cutscene: theirs to pose)
 		return
 	_t -= dt
@@ -55,12 +58,79 @@ func _process(dt: float) -> void:
 	actor.play(clip)
 	CrowdClips.hold(actor.model, str(p[1]))
 	_t = _rng.randf_range(float(p[2]), float(p[3]))
+	_steam(str(p[0]) == "Stir" and _mark == "amma_kitchen")
+
+
+## Steam off the pot while she cooks (the effects list, 2026-12-15): a soft plume rising off the stove (the room's
+## Look_kitchen point, the stove top), only while she stirs, fading when she turns to something else.
+var _plume: CPUParticles3D
+
+
+func _steam(on: bool) -> void:
+	if _plume == null and on:
+		var stove := actor.get_tree().current_scene.find_child("Look_kitchen", true, false) as Node3D
+		if stove == null:
+			return
+		var Vfx := preload("res://scripts/fx/vfx.gd")
+		_plume = CPUParticles3D.new()
+		_plume.amount = 18
+		_plume.lifetime = 2.6
+		_plume.direction = Vector3.UP
+		_plume.spread = 10.0
+		_plume.initial_velocity_min = 0.18
+		_plume.initial_velocity_max = 0.32
+		_plume.gravity = Vector3(0.02, 0.1, 0)
+		_plume.damping_min = 0.05
+		_plume.damping_max = 0.1
+		_plume.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		_plume.emission_sphere_radius = 0.06
+		_plume.mesh = Vfx.quad(0.2, Color(1, 1, 1, 0.38))
+		var c := Curve.new()
+		c.add_point(Vector2(0, 0.5))
+		c.add_point(Vector2(1, 3.0))
+		_plume.scale_amount_curve = c
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0))
+		g.add_point(0.15, Color(1, 1, 1, 1))
+		g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+		_plume.color_ramp = g
+		stove.add_child(_plume)
+		_plume.position = Vector3(0, 0.05, 0)
+	if _plume:
+		_plume.emitting = on
 
 
 ## Done: nothing in her hands any more (the scene takes her over).
 func stop() -> void:
+	if _plume and is_instance_valid(_plume):
+		_plume.queue_free()
 	if actor and is_instance_valid(actor) and actor.get("model"):
 		CrowdClips.hold(actor.model, "")
 	if get_parent():
 		get_parent().remove_child(self)                  # (its name free at once for the next)
 	queue_free()
+
+
+## (testing) --steamshot=/abs/file.jpg: a picture of her at the pot, 3 s into the steam, then quit.
+var _shot_t := 0.0
+
+
+func _steam_shot(dt: float) -> void:
+	if _plume == null or not _plume.emitting:
+		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--steamshot="):
+			_shot_t += dt
+			if _shot_t > 3.0:
+				_shot_t = -1000.0
+				var cam := Camera3D.new()
+				actor.get_tree().current_scene.add_child(cam)
+				var ck := actor.get_tree().current_scene.find_child("Cam_kitchen", true, false) as Node3D
+				cam.global_position = ck.global_position if ck else _plume.global_position + Vector3(1.2, 0.6, 1.2)
+				cam.look_at(_plume.global_position + Vector3.UP * 0.3)
+				cam.make_current()
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				actor.get_viewport().get_texture().get_image().save_jpg(a.get_slice("=", 1), 0.85)
+				print("HOMELIFE steam shot")
+				actor.get_tree().quit()

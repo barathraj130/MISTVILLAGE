@@ -45,10 +45,10 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 |---|---|---|---|---|
 | Rain hiss, streaks, wet roads | SFX+VFX | Have | code | |
 | Thunder (far and near) | SFX | Need | file | A |
-| Lightning flash over the sky | VFX | Need | code | A |
+| Lightning flash over the sky | VFX | Have (lightning.gd, with code-made thunder) | code | A |
 | Rain drumming on a roof or a car roof from inside | SFX | Need | both | B |
 | Puddle ripples, drips from roofs | VFX | Need | code | B |
-| Mist banks in the hills (the finale), fog in the forest | VFX | Need | code | A |
+| Mist banks in the hills (the finale), fog in the forest | VFX | Left out: the finale drive (drive.tscn) is not in the game; the city's fog is the weather's | code | A |
 | Wind in the trees on the ghat | SFX | Need | file | B |
 
 ## 4. Home (162 home steps)
@@ -59,7 +59,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | Pressure cooker's whistle, mixie, gas stove's click | SFX | Need | file | A |
 | Steel vessels and tumblers, a ladle on the kadai | SFX | Need | file | B |
 | Tap water, the bucket filling | SFX | Need | file | B |
-| Steam off the cooker, the tea, the idli plate | VFX | Need | code | A |
+| Steam off the cooker, the tea, the idli plate | VFX | Have: off the stove while Amma cooks (home_life.gd); tea and idli plates later | code | A |
 | Incense and lamp smoke at the pooja shelf | VFX | Need | code | B |
 | A TV in the next room (no words), the radio news | SFX | Have (news.gd) / Need (TV bed) | code | B |
 | Doors, the gate's latch, slippers on the floor | SFX | Need | file | A |
@@ -75,7 +75,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | Prison: dust in the light from the high window | VFX | Need | code | B |
 | Raghavan's office (Fluxora): keyboard, mouse, printer, AC | SFX | Need | file | B |
 | Co-op bank: the token bell, a note counter's whirr | SFX | Need | file | B |
-| CCTV shop / DVR: the drive's hum, the screen's flicker and scan lines | SFX+VFX | Need | code | A |
+| CCTV shop / DVR: the drive's hum, the screen's flicker and scan lines | SFX+VFX | VFX Have (dvr.gd's picture already has grain, scan lines, a rolling bar); hum Need | code | A |
 | Godown: echo, a pigeon's flutter, dust motes | SFX+VFX | Need | both | B |
 | Showroom: a bell at the door, the bike starting for him | SFX | Need | file | B |
 
@@ -83,8 +83,8 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | Effect | Kind | Status | Source | Pri |
 |---|---|---|---|---|
 | Blows by where they land, a block, a fall | SFX | Have (combat_fx.gd), mocap fights new | code | |
-| A small dust burst where a blow lands or a man falls | VFX | Need (preset "hit", "dust") | code | A |
-| A short camera shake on a heavy blow | VFX | Need | code | A |
+| A small dust burst where a blow lands or a man falls | VFX | Have (combat_fx.gd: "hit", "dust") | code | A |
+| A short camera shake on a heavy blow | VFX | Have (vfx.gd shake, from combat_fx.gd) | code | A |
 | Cloth swish on a swing and a miss | SFX | Need | both | B |
 | Breath and grunts (no words) | SFX | Need | file | B |
 | Things knocked over (a chair, a stall) | SFX+VFX | Have (impacts.gd) / Need (debris) | code | B |
@@ -100,7 +100,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | Papers: picking up, turning a page, putting down | SFX | Need | file | A |
 | Evidence pinned to the wall: the pin, the string | SFX | Have (wall.gd thump) / Need (pin) | file | B |
 | Keypad beeps, the safe's dial clicks, the lock opening | SFX | Need | code | A |
-| A clue found: a soft glow on the thing, a quiet chime | VFX+SFX | Need | code | A |
+| A clue found: a soft glow on the thing, a quiet chime | VFX+SFX | Chime Have; no glow, by the 2026-12-06 decision (investigation_clues.json: no glow, no prompt) | code | A |
 | Menu and phone UI: tap, back, confirm (soft) | SFX | Need | code | A |
 | A chapter card coming up | SFX | Need | code | B |
 
