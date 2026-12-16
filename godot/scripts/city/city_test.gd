@@ -1006,7 +1006,7 @@ func toggle_on_foot() -> bool:
 		bike = false
 	if bike:                                                    # (onto a two-wheeler: to its side, then on)
 		_get_on_bike()
-		Sfx.play(self, "engine_start_scooter", car.global_position, -6.0, 0.03)
+		Sfx.play(self, "engine_start_kick" if car.get("vehicle") == "bike" else "engine_start_scooter", car.global_position, -6.0, 0.03)
 		return true
 	walker.deactivate()
 	walker.queue_free()
@@ -2473,9 +2473,12 @@ func _drive_camera(dt: float) -> void:
 				back = car.chase_back * 0.85 * float(cfg["follow"])
 				up = car.chase_up * 0.55 * float(cfg["height"]) + _orbit.y * back * inv
 			var want := jt.origin - h * back + Vector3.UP * up
+			if cam.global_position.distance_to(want) > back * 1.5:   # (a drive begun from a load: the camera was
+				cam.global_position = want                    #  far off, and the wall check brought it down under the car)
 			cam.global_position = cam.global_position.lerp(want, 1.0 - exp(-dt * 6.0 / float(cfg["smooth"])))
 			var pivot := jt.origin + Vector3.UP * 1.6
 			cam.global_position = _clear_view(pivot, cam.global_position)
+			cam.global_position.y = maxf(cam.global_position.y, jt.origin.y + up * 0.5)   # (never down at the wheels)
 			cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.85) + h * (6.0 if cam_mode == 0 else 0.0))   # (past the vehicle: the road ahead)
 			cam.fov = lerpf(cam.fov, float(cfg["fov_chase"]) + clampf(absf(car.speed) / 30.0, 0.0, 1.0) * 10.0, 1.0 - exp(-dt * 1.5))
 		1, 2:
