@@ -1087,6 +1087,9 @@ const SitPerson := preload("res://scripts/people/sit_person.gd")
 func sit_down_at(seat: Vector3, yaw: float, pose := "Sit") -> void:
 	if anim == null or model == null:
 		return
+	_sat_from = global_position                           # (where he stood: back here if standing up leaves him in something)
+	if _shape:                                             # (his body out of the way while he sits: stepping onto the
+		_shape.set_deferred("disabled", true)              #  seat it shoved the movable chair off, he sat on air)
 	CrowdClips.add(model, "m")
 	if gait:                                               # (his own tree out of the way while he sits: handed over
 		gait.release()                                     #  from the pose he's in, gait.gd)
@@ -1131,6 +1134,38 @@ func stand_up_from_seat() -> void:
 		gait.resume()                                      # (the tree has him again, from the pose he stood up in)
 	elif anim.has_animation("Idle"):
 		anim.play("Idle", 0.3)
+	if _shape:
+		_shape.set_deferred("disabled", false)
+	if _in_furniture():                                    # (stood up into a desk, a counter: the room's walls and
+		var stood := global_position                       #  furniture are one-sided, he'd walk out through them, the
+		var d := 0.08                                      #  user 2026-12-16: a step back toward the seat till he's
+		while d <= 0.6 and _in_furniture():                #  clear; else back where he was before he sat)
+			global_position = stood - fwd * d
+			d += 0.08
+		if _in_furniture() and _sat_from != Vector3.INF:
+			global_position = _sat_from
+		print("PLAYER stood up inside furniture: moved %.2f m" % stood.distance_to(global_position))
+	_sat_from = Vector3.INF
+
+
+var _sat_from := Vector3.INF
+
+
+## Is his body inside something fixed (a desk, a counter, a wall)? A slim column (his middle, from the knees up), so
+## the floor, an edge he only brushes and the chair he has just left (a movable, a RigidBody) don't count.
+func _in_furniture() -> bool:
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.1
+	cap.height = 1.1
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * 0.95)
+	q.exclude = [get_rid()]
+	q.collide_with_areas = false
+	for h in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		if h.collider is StaticBody3D:
+			return true
+	return false
 
 
 func _sit_test() -> void:

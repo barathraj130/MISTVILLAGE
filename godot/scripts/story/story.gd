@@ -3597,7 +3597,7 @@ func _bench_till_six() -> void:
 		seat = Node3D.new()                              # (the bench has no mark: 3.55 m left of her chair, 1.55 m nearer the door)
 		c.get_parent().add_child(seat)
 		seat.position = c.position + Vector3(-3.55, 0.0, 1.55)
-		seat.rotation.y = PI / 2.0                       # facing into the room
+		seat.rotation.y = -PI / 2.0                      # facing into the room (its -Z, as a room mark faces: life.sit_wait)
 	print("STORY early at the register (%s): on the bench till six" % city.phone._now())
 	if city.life.busy:                                   # (already sitting or sleeping: the minutes just go by)
 		fines.sim.minute = city.bail.WINDOW + 1.0

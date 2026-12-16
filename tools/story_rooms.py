@@ -1008,10 +1008,11 @@ def dev_office(T):
     gran = mat("granite_black", (1, 1, 1), 0.15, tex=T["granite_black"], scale=1.0)
     glass = mat("glass", (0.6, 0.72, 0.75), 0.05, alpha=0.12)
     steel = mat("steel", (0.74, 0.75, 0.77), 0.32, 0.55)
-    # reception under the company board, by the door
-    box((2.2, -1.9, 0.55), (1.8, 0.55, 1.1), wood, 0.02)
-    box((2.2, -1.9, 1.12), (1.9, 0.62, 0.04), gran, 0.005)
-    office_chair(2.2, -1.3, math.pi)
+    # reception under the company board on the right wall, by the door (the receptionist's back to the board; it
+    # stood across the room once, over Karthik's chair: he sat inside the counter, the user 2026-12-16)
+    box((3.4, -1.75, 0.55), (0.55, 1.5, 1.1), wood, 0.02)
+    box((3.4, -1.75, 1.12), (0.62, 1.6, 0.04), gran, 0.005)
+    office_chair(4.05, -1.75, math.pi / 2)
     sofa = mat("leather_brown", (0.28, 0.14, 0.08), 0.4)
     box((3.6, -3.0, 0.22), (1.8, 0.75, 0.44), sofa, 0.06)
     box((3.6, -3.32, 0.62), (1.8, 0.16, 0.5), sofa, 0.06)
@@ -1033,11 +1034,11 @@ def dev_office(T):
         box((x, y + 0.18, 1.02), (0.5, 0.005, 0.28), screen)
         box((x, y - 0.1, 0.77), (0.45, 0.15, 0.02), mat("keyboard", (0.08, 0.08, 0.09), 0.4))
         office_chair(x, y - 0.6, 0.0)
-    table(1.6, -2.4, 1.0, 0.6, 0.75, mat("desk_top", (0.75, 0.68, 0.55), 0.5), steel)   # Karthik's desk
-    box((1.45, -2.45, 0.76), (0.075, 0.15, 0.01), mat("phone_black", (0.02, 0.02, 0.025), 0.15), 0.003)
-    box((1.75, -2.3, 0.77), (0.04, 0.03, 0.03), mat("charger_white", (0.93, 0.93, 0.9), 0.4))
+    table(1.4, -2.4, 1.0, 0.6, 0.75, mat("desk_top", (0.75, 0.68, 0.55), 0.5), steel)   # Karthik's desk
+    box((1.25, -2.45, 0.76), (0.075, 0.15, 0.01), mat("phone_black", (0.02, 0.02, 0.025), 0.15), 0.003)
+    box((1.55, -2.3, 0.77), (0.04, 0.03, 0.03), mat("charger_white", (0.93, 0.93, 0.9), 0.4))
     # (his steel tumbler, the fuel slips and a pen are things he can pick up: story/interactables.json "inspect")
-    office_chair(1.6, -1.9, math.pi)
+    office_chair(1.4, -1.9, math.pi)
     # Raghavan's cabin, back left behind glass with a frosted band, a wooden door
     box((-0.7, -0.2, h / 2), (0.06, 0.06, h), steel)
     box((-2.6, -0.2, h / 2), (3.8, 0.02, h), glass)
@@ -1073,15 +1074,15 @@ def dev_office(T):
     mark("visitor_l", -3.4, 0.85, 0.0)
     mark("visitor_r", -2.4, 0.85, 0.0)
     mark("suresh", -1.6, 1.9, math.pi / 2)
-    mark("karthik_desk", 1.6, -1.75, math.pi)
+    mark("karthik_desk", 1.4, -1.75, math.pi)
     mark("suresh_desk", 2.6, 0.2, 0.0)
-    mark("reception", 2.2, -1.3, math.pi)
+    mark("reception", 4.05, -1.75, math.pi / 2)
     mark("door", 1.8, -3.0, 0.0)
     shot("cabin", (0.3, -1.0, 1.9), (-2.9, 2.2, 1.0))
     shot("raghavan", (-2.6, 1.0, 1.35), (-2.9, 2.85, 1.25))
     shot("karthik", (-2.7, 2.6, 1.45), (-3.4, 0.85, 1.2))
     shot("suresh", (-2.2, 1.0, 1.5), (-1.6, 1.9, 1.5))
-    shot("desk", (0.6, -3.0, 1.6), (1.6, -2.2, 0.9))
+    shot("desk", (0.4, -3.0, 1.6), (1.4, -2.2, 0.9))
     shot("hall", (4.0, -3.2, 2.2), (-1.0, 1.2, 1.0))
 
 
@@ -1683,8 +1684,8 @@ def office_detail(T):
     text("GREEN VALLEY  -  LAYOUT PLAN", (-2.9, D / 2 - 0.045, 2.42), 0.06, mat("ink_black", (0.05, 0.05, 0.05), 0.4), "-y")
     text("MD", (-1.0, -0.22, 2.1), 0.12, mat("frosted_ink", (0.3, 0.3, 0.35), 0.4), "-y")
     # a Ganesha on the reception counter, a printer, the file racks, a wall clock, visitors' chairs
-    cyl((2.75, -1.9, 1.2), 0.05, 0.12, mat("ganesha", (0.85, 0.55, 0.3), 0.4, 0.5), 16, r2=0.035)
-    cyl((2.75, -1.9, 1.28), 0.035, 0.06, mat("ganesha", (0.85, 0.55, 0.3), 0.4, 0.5), 12)
+    cyl((3.4, -1.2, 1.2), 0.05, 0.12, mat("ganesha", (0.85, 0.55, 0.3), 0.4, 0.5), 16, r2=0.035)
+    cyl((3.4, -1.2, 1.28), 0.035, 0.06, mat("ganesha", (0.85, 0.55, 0.3), 0.4, 0.5), 12)
     table(0.3, -3.15, 0.8, 0.5, 0.75, mat("desk_top", (0.75, 0.68, 0.55), 0.5), steel)
     box((0.3, -3.15, 0.88), (0.45, 0.38, 0.22), mat("printer", (0.85, 0.85, 0.83), 0.4), 0.02)
     box((0.3, -3.12, 1.0), (0.32, 0.25, 0.02), mat("paper", (0.97, 0.97, 0.95), 0.8))

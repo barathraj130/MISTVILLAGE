@@ -331,8 +331,8 @@ func sit_wait(seat: Node3D, until_min: float, pose := "Sit") -> void:
 	waiting = true
 	w.set_physics_process(false)
 	var sits: bool = seat != null and pose.begins_with("Sit") and w.has_method("sit_down_at")
-	if sits:                                           # (he goes and sits down on it, seen)
-		await w.sit_down_at(seat.global_position, seat.global_rotation.y + PI, pose)
+	if sits:                                           # (he goes and sits down on it, seen: facing the way the seat
+		await w.sit_down_at(seat.global_position, seat.global_rotation.y, pose)   #  faces, -Z, a room mark's way: to his desk)
 	else:
 		if seat:
 			w.global_position = seat.global_position
