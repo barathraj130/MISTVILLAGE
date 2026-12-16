@@ -2402,6 +2402,15 @@ func _clear_view(pivot: Vector3, at: Vector3) -> Vector3:
 	return at
 
 
+## The next camera for V (or the pad's Y): chase, bonnet, cinematic. (The driver's-seat views, 1 and 2, are left out
+## of play, the user's call 2026-12-16; they stay for the test flags.)
+func _next_cam(m: int) -> int:
+	m = (m + 1) % CAM_MODES.size()
+	while m == 1 or m == 2:
+		m = (m + 1) % CAM_MODES.size()
+	return m
+
+
 func _drive_camera(dt: float) -> void:
 	# the car's pose between physics steps (physics interpolation): smooth at any frame rate
 	var jt: Transform3D = car.get_global_transform_interpolated()
@@ -2939,13 +2948,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		_orbit_idle = 0.0
 		return
 	if car and driving and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y:
-		cam_mode = (cam_mode + 1) % CAM_MODES.size()
-		car.set_cockpit(cam_mode == 1 or cam_mode == 2)
+		cam_mode = _next_cam(cam_mode)
+		car.set_cockpit(false)
 		return
 	if car and e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_V and driving:
-			cam_mode = (cam_mode + 1) % CAM_MODES.size()
-			car.set_cockpit(cam_mode == 1 or cam_mode == 2)
+			cam_mode = _next_cam(cam_mode)
+			car.set_cockpit(false)
 			if hud:
 				hud.warn("Camera: " + CAM_MODES[cam_mode], 1.5)
 			return
