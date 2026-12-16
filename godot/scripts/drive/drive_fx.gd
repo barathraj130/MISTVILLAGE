@@ -9,6 +9,7 @@ extends Node3D
 ##   drops        rain hitting the bonnet and roof (the city's rain falling): small splashes
 ## --nodrivefx: off (testing).
 
+const Sfx := preload("res://scripts/audio/sfx.gd")
 var car                                  # the jeep.gd VehicleBody3D this sits on
 const Vfx := preload("res://scripts/fx/vfx.gd")
 const FWD := 1.0                         # (jeep.gd FWD: it drives along +Z)
@@ -22,6 +23,8 @@ var _thr_prev := 0.0
 var _puff_t := 0.0
 var _look_t := 0.0
 var _raining := false
+var _ind_on := false                     # the indicator lamp's last state (a tick as it lights, a tock as it goes)
+var _wipe_t := 0.0
 
 
 static func attach(c: Node3D) -> void:
@@ -158,9 +161,27 @@ func _process(dt: float) -> void:
 		print("FX v=%.1f %s wet=%.2f slip=%.2f thr=%.2f smoke=%s dust=%s spray=%s exhaust=%s drops=%s" % [v, surf, wet01, slip, thr,
 			(_smoke[0] as CPUParticles3D).emitting if _smoke else false, (_dust[0] as CPUParticles3D).emitting if _dust else false,
 			(_spray[0] as CPUParticles3D).emitting if _spray else false, _exhaust.emitting, _drops.emitting if _drops else false])
+	_ticks_and_wipers(dt, v)
 	var on: bool = car.get("lights_on")
 	for gs in _glows:
 		(gs[0] as MeshInstance3D).visible = on and (gs[1] as SpotLight3D).visible
+
+
+## Inside the car, by sound: the indicator's relay ticks as the lamp lights and tocks as it goes out (in step with
+## jeep.gd's blink); in the rain the wipers swish across the glass (a car's, not a two-wheeler's), quicker when fast.
+func _ticks_and_wipers(dt: float, v: float) -> void:
+	var ind := int(car.get("indicator"))
+	var lit := ind != 0 and fmod(float(car.get("_blink")), 0.66) < 0.36
+	if lit != _ind_on:
+		_ind_on = lit
+		Sfx.play(self, "tick" if lit else "tock", null, -16.0, 0.0)
+	if _raining and not bool(car.get("two_wheeler")) and not bool(car.get("burnt")):
+		_wipe_t -= dt
+		if _wipe_t <= 0.0:
+			_wipe_t = 0.85 if v > 12.0 else 1.25
+			Sfx.play(self, "wiper", null, -22.0, 0.04)
+	else:
+		_wipe_t = 0.0
 
 
 ## (testing) --fxshot=/abs/dir: every effect on at once, the lights on, then a picture from behind and one from the

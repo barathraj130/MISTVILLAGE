@@ -11,6 +11,9 @@ extends RefCounted
 ##   chapter                          a chapter card: a low, warm swell
 ##   call_end                         the line gone: three short tones
 ##   thunder                          a crack and a long low roll (lightning.gd)
+##   tick, tock                       the indicator's relay (drive_fx.gd)
+##   wiper                            a blade across wet glass (drive_fx.gd, in the rain)
+##   tv_babble                        a TV through a wall, no words (an 8 s loop: the home at night)
 
 const RATE := 22050
 static var _made := {}
@@ -18,7 +21,7 @@ static var _made := {}
 
 static func has(sound: String) -> bool:
 	return sound in ["ui_tap", "ui_back", "ui_confirm", "key_beep", "key_wrong", "lock_open", "dial_click", "pay_ok",
-		"pay_fail", "shutter", "clue", "chapter", "call_end", "thunder"]
+		"pay_fail", "shutter", "clue", "chapter", "call_end", "thunder", "tick", "tock", "wiper", "tv_babble"]
 
 
 static func make(sound: String) -> AudioStreamWAV:
@@ -67,6 +70,16 @@ static func make(sound: String) -> AudioStreamWAV:
 		"thunder":
 			_add(s, 0.0, _rumble(4.5, 0.32))
 			_add(s, 0.0, _noise(0.35, 0.22, 0.1))
+		"tick":                                          # the indicator's relay, on
+			_add(s, 0.0, _noise(0.005, 0.45, 0.9))
+			_add(s, 0.0, _tone(1900.0, 0.018, 0.16, 160.0))
+		"tock":                                          # and off, a little lower
+			_add(s, 0.0, _noise(0.005, 0.4, 0.9))
+			_add(s, 0.0, _tone(1350.0, 0.02, 0.16, 140.0))
+		"wiper":                                         # a blade across wet glass: a soft swoosh, rising and falling
+			_add(s, 0.0, _swoosh(0.55, 0.22))
+		"tv_babble":                                     # a TV through a wall: muffled voices and music, no words
+			_add(s, 0.0, _babble(8.0, 0.2))
 		"call_end":
 			for i in 3:
 				_add(s, i * 0.32, _tone(480.0, 0.2, 0.2, 2.0))
@@ -111,6 +124,42 @@ static func _swell(f: float, dur: float, amp: float) -> PackedFloat32Array:
 		var t := float(i) / RATE
 		var env := sin(PI * clampf(t / dur, 0.0, 1.0)) ** 2
 		a[i] = (sin(TAU * f * t) + 0.3 * sin(TAU * f * 2.0 * t)) * amp * env
+	return a
+
+
+## a swoosh: filtered noise under a sine-shaped swell
+static func _swoosh(dur: float, amp: float) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var a := PackedFloat32Array()
+	a.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var lo := 0.0
+	var lo2 := 0.0
+	for i in n:
+		var u := float(i) / n
+		lo = lerpf(lo, rng.randf_range(-1.0, 1.0), 0.25 + 0.2 * u)
+		lo2 = lerpf(lo2, lo, 0.5)
+		a[i] = (lo - lo2 * 0.6) * amp * 2.5 * sin(u * PI) * sin(u * PI)
+	return a
+
+
+## voices and a little music heard through a wall: syllable-shaped bands of noise, muffled; loops cleanly (whole cycles)
+static func _babble(dur: float, amp: float) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var a := PackedFloat32Array()
+	a.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var lo := 0.0
+	var lo2 := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var syl := maxf(sin(t * TAU * 4.0 + 1.3 * sin(t * TAU * 0.5)), 0.0) * (0.5 + 0.5 * maxf(sin(t * TAU * 0.25), 0.0))
+		lo = lerpf(lo, rng.randf_range(-1.0, 1.0), 0.12)
+		lo2 = lerpf(lo2, lo, 0.2)
+		var music := 0.25 * sin(t * TAU * 220.0) * (0.5 + 0.5 * sin(t * TAU * 0.5)) + 0.15 * sin(t * TAU * 330.0) * maxf(sin(t * TAU * 1.0), 0.0)
+		a[i] = (lo2 * 3.0 * syl + music * 0.4) * amp
 	return a
 
 

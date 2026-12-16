@@ -84,6 +84,11 @@ func _start() -> void:
 		p.attenuation_filter_cutoff_hz = 6000.0
 		add_child(p)
 		_pool.append(p)
+	var amb := preload("res://scripts/city/city_ambient_fx.gd").new()   # (the small moving things: city_ambient_fx.gd)
+	amb.name = "AmbientFx"
+	amb.city = city
+	amb.street = self
+	add_child(amb)
 	_ready_sounds = true
 
 

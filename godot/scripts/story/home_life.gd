@@ -45,6 +45,7 @@ func _process(dt: float) -> void:
 	if actor == null or not is_instance_valid(actor) or not actor.visible:
 		return
 	_steam_shot(dt)
+	_broom_dust(dt)
 	if story == null or str(story.cur.get("do", "")) != "home":      # (a talk, a cutscene: theirs to pose)
 		return
 	_t -= dt
@@ -65,6 +66,20 @@ func _process(dt: float) -> void:
 	_t = _rng.randf_range(float(p[2]), float(p[3]))
 	_steam(str(p[0]) == "Stir" and _mark == "amma_kitchen")
 	_kitchen_sound(str(p[0]))
+
+
+## A little dust off the floor where the broom goes, while she sweeps.
+var _dust_t := 0.0
+
+
+func _broom_dust(dt: float) -> void:
+	if _i < 0 or str(plan[_i][0]) != "Sweep" or str(story.cur.get("do", "")) != "home":
+		return
+	_dust_t -= dt
+	if _dust_t <= 0.0:
+		_dust_t = _rng.randf_range(0.9, 1.5)
+		var xf := actor.global_transform
+		preload("res://scripts/fx/vfx.gd").spawn(actor, "dust", xf.origin + xf.basis.z * 0.55 + Vector3(0, 0.05, 0), Vector3.UP, 0.35)
 
 
 ## What her cooking sounds like, from the stove (assets/sfx): the gas lit the first time she stirs, then now and

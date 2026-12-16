@@ -14,6 +14,7 @@ extends Node
 signal hit(strength: float)
 
 const RATE := 22050
+const Vfx := preload("res://scripts/fx/vfx.gd")
 static var _bank := {}                 # material → AudioStreamWAV
 
 var material := "wood"
@@ -85,6 +86,9 @@ func _play(dv: float) -> void:
 	_player.pitch_scale = clampf(pow(5.0 / maxf(body.mass, 0.2), 0.22), 0.55, 1.8) * randf_range(0.94, 1.06)
 	_player.volume_db = clampf(-26.0 + 20.0 * log(dv / 0.7) / log(10.0) * 1.2, -26.0, 2.0)
 	_player.play()
+	if dv > 2.2 and body.is_inside_tree():               # (a hard knock: a puff of dust, bits of it for wood and cardboard)
+		Vfx.spawn(body, "debris" if material in ["wood", "cardboard"] else "dust", body.global_position, Vector3.UP,
+			clampf(dv / 5.0, 0.4, 1.2) * clampf(pow(body.mass / 10.0, 0.3), 0.5, 1.5))
 	hit.emit(dv)
 
 

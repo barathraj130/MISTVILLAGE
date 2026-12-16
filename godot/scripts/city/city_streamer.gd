@@ -2904,6 +2904,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 	if d.has("lamps"):
 		var lmi := MultiMeshInstance3D.new()
 		lmi.multimesh = _real(d["lamps"])
+		lmi.add_to_group("city_lamps")                 # (city_ambient_fx.gd: moths round their heads at night)
 		lmi.visibility_range_end = 450.0
 		node.add_child(lmi)
 	if d.has("building_shape"):

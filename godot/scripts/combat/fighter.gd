@@ -243,6 +243,7 @@ func tick(dt: float) -> void:
 				_hit_done = true
 				_missed_t = 0.5
 				attack_missed.emit(move)
+				FX.play("swish", body.global_position + Vector3.UP * 1.3, body, -12.0)   # (cloth and air past him: a miss)
 				var o = null                                 # (how far it fell short, from the nearest standing: tuning)
 				for c in opponents:
 					if c.alive() and not c.down() and (o == null or c.body.global_position.distance_to(body.global_position)
