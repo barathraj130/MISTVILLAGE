@@ -284,6 +284,7 @@ func _gui_input(e: InputEvent) -> void:
 			var c: Vector2 = e.position + _drag_off
 			if b.has_point(c):
 				state["pins"][_drag] = ((c - b.position) / b.size).clamp(Vector2(0.06, 0.2), Vector2(0.94, 0.9))
+				Sfx.play(self, "pin", null, -10.0, 0.05)       # (the pushpin into the cork)
 			else:
 				state["pins"].erase(_drag)                # (taken down again)
 				_untie_all(_drag)

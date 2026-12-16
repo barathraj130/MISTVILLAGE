@@ -28,11 +28,13 @@ const PLACES := {
 	"tea": [0.4, true, false, [["clink", 2.0, 7.0, -12.0]]],
 	"fine_dining": [0.25, false, true, [["clink", 5.0, 14.0, -18.0]]],
 	"kirana": [0.25, true, false, []],
-	"bank": [0.35, true, false, []],
-	"coopbank": [0.35, true, false, []],
+	"bank": [0.35, true, false, [["token_bell", 12.0, 30.0, -16.0], ["note_counter", 15.0, 40.0, -18.0]]],
+	"coopbank": [0.35, true, false, [["token_bell", 12.0, 30.0, -16.0], ["note_counter", 15.0, 40.0, -18.0]]],
 	"hotel": [0.2, false, true, []],
-	"office": [0.25, true, false, []],
-	"dev_office": [0.2, false, true, []],
+	"office": [0.25, true, false, [["mouse", 4.0, 12.0, -24.0], ["printer", 50.0, 110.0, -20.0]]],
+	"dev_office": [0.2, false, true, [["mouse", 4.0, 12.0, -24.0], ["printer", 40.0, 90.0, -20.0]]],
+	"godown": [0.0, false, false, [["pigeons", 14.0, 40.0, -16.0]]],
+	"showroom": [0.15, false, true, [["shop_bell", 25.0, 60.0, -18.0]]],
 	"police": [0.2, true, false, [["stamp", 8.0, 22.0, -12.0], ["wireless", 14.0, 35.0, -20.0], ["paper_shuffle", 9.0, 20.0, -16.0]]],
 	"court": [0.6, true, false, [["paper_shuffle", 7.0, 18.0, -16.0]]],
 	"prison": [0.12, false, false, [["keys", 9.0, 22.0, -12.0], ["prison_gate", 30.0, 70.0, -10.0], ["count_bell", 80.0, 160.0, -16.0]]],
@@ -40,7 +42,10 @@ const PLACES := {
 }
 ## Events that are recordings (assets/sfx, sfx.gd), not made here: the station's stamp, wireless and files; the jail's
 ## keys, gate and bell. The fans and the murmur are recordings too when there's one (ceiling_fan, hall_murmur).
-const RECORDED := ["stamp", "wireless", "paper_shuffle", "keys", "prison_gate", "count_bell"]
+const RECORDED := ["stamp", "wireless", "paper_shuffle", "keys", "prison_gate", "count_bell", "mouse", "printer", "token_bell",
+	"note_counter", "pigeons", "shop_bell"]
+## Rooms where someone is typing (a recorded loop, quiet under the rest).
+const TYPING := ["office", "dev_office", "police", "bank", "coopbank"]
 const Sfx := preload("res://scripts/audio/sfx.gd")
 
 static var _cache := {}               # loops and one-shots, made once
@@ -62,7 +67,12 @@ func setup(room_name: String, people: int) -> void:
 		var rec := Sfx.looped("ceiling_fan")
 		_loop("fans", rec if rec else _fans(), -16.0 if rec else -18.0)
 	if p[2]:
-		_loop("ac", _ac(), -20.0)
+		var rec := Sfx.looped("office_ac")
+		_loop("ac", rec if rec else _ac(), -22.0 if rec else -20.0)
+	if room_name in TYPING:
+		var rec := Sfx.looped("keyboard")
+		if rec:
+			_loop("typing", rec, -28.0)
 	for e in p[3]:
 		var pl := AudioStreamPlayer.new()
 		pl.volume_db = e[3]

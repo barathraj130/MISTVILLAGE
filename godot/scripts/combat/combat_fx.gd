@@ -10,6 +10,7 @@ extends RefCounted
 ## play(kind, at, parent): a one-shot 3D sound at `at`, freed when done, and what it shows (_show: dust, a shake).
 
 const Vfx := preload("res://scripts/fx/vfx.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 static var _cache := {}
 
 
@@ -26,6 +27,10 @@ static func play(kind: String, at: Vector3, parent: Node, db := 0.0) -> void:
 	p.play()
 	p.finished.connect(p.queue_free)
 	_show(kind, at, parent)
+	if kind in ["head", "body", "heavy"] and randf() < (0.8 if kind == "heavy" else 0.45):   # (the man hit: a grunt, no words)
+		Sfx.play(parent, "grunt", at + Vector3.UP * 0.2, db - (2.0 if kind == "heavy" else 6.0), 0.06)
+	elif kind == "swish" and randf() < 0.35:                        # (the one swinging: the effort in it)
+		Sfx.play(parent, "exertion", at, db - 8.0, 0.06)
 
 
 ## What a blow shows (the user, 2026-12-15: effects for everything; vfx.gd): a small burst of dust where it lands, a

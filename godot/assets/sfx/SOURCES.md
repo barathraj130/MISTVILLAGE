@@ -43,3 +43,43 @@ WAV (loops, which then repeat without a gap) by the session's make_sfx.py.
 Names in the game: `auto_putter_2` → auto_putter, `police_whistle_1/2` → police_whistle/, `thunder_1/2` →
 thunder/ (thunder_2 is take 1), `page_turn_1/2` → page_turn/, `paper_shuffle` → paper_shuffle/, `keys` → keys/,
 `handcuffs` → handcuffs/. auto_putter_1 was downloaded but not used.
+
+
+## B list (2026-12-16; docs/SFX_DOWNLOAD_LIST_B_2026-12-16.md)
+
+All Pixabay Content License (no Content ID mark when checked). Cut, levelled, mono; one-shots MP3, loops WAV 32 kHz with a crossfaded seam.
+
+| File in the game | Pixabay page | By | Kept |
+|---|---|---|---|
+| seatbelt | https://pixabay.com/sound-effects/film-special-effects-seat-belt-click-in-45238/ | freesound_community | a part or whole, silence trimmed |
+| handbrake | https://pixabay.com/sound-effects/film-special-effects-handbrake-106099/ | freesound_community | a part or whole, silence trimmed |
+| fuel_pump (loop) | https://pixabay.com/sound-effects/technology-petrol-pump-83868/ | freesound_community | a part, looped |
+| fuel_beep | https://pixabay.com/sound-effects/film-special-effects-grocery-checkout-beep-and-receipt-printer-sound-546642/ | vadim_makes_sound | a part or whole, silence trimmed |
+| tea_stir/1-2 (two cuts) | https://pixabay.com/sound-effects/household-mixing-tea-metal-spoon-306972/ | audiopapkin | a part or whole, silence trimmed |
+| steel_clatter | https://pixabay.com/sound-effects/film-special-effects-stainless-steel-clatter-94497/ | freesound_community | a part or whole, silence trimmed |
+| milk_pour | https://pixabay.com/sound-effects/household-065415-daniel-g-pouring-milk-38034/ | freesound_community | a part or whole, silence trimmed |
+| kettle (loop) | https://pixabay.com/sound-effects/household-kettle-boiling-32932/ | freesound_community | a part, looped |
+| shutter_up | https://pixabay.com/sound-effects/film-special-effects-075702-rolling-shutter-72498/ | freesound_community | a part or whole, silence trimmed |
+| shutter_down | https://pixabay.com/sound-effects/household-071718-rolling-shutters-down-72394/ | freesound_community | a part or whole, silence trimmed |
+| nadaswaram | https://pixabay.com/sound-effects/musical-nadaswaram-tavil-melody-449690/ | saseendran | a part or whole, silence trimmed |
+| rain_roof (loop) | https://pixabay.com/sound-effects/nature-rain-on-a-tin-roof-226791/ | u_tmwllo5zur | a part, looped |
+| rain_car_roof (loop) | https://pixabay.com/sound-effects/nature-rain-on-a-car-roof-nature-sounds-8448/ | juliush | a part, looped |
+| pot_lid | https://pixabay.com/sound-effects/film-special-effects-covering-steel-boiling-pot-with-lid-metallic-kitchen-sound-effect-360686/ | arunangshubanerjee | a part or whole, silence trimmed |
+| ladle | https://pixabay.com/sound-effects/household-metal-spoon-stirring-81319/ | freesound_community | a part or whole, silence trimmed |
+| tap (loop) | https://pixabay.com/sound-effects/household-tap-water-kitchen-450989/ | soundreality | a part, looped |
+| bucket (loop) | https://pixabay.com/sound-effects/household-filling-bucket-with-water-31058/ | freesound_community | a part, looped |
+| keyboard (loop) | https://pixabay.com/sound-effects/film-special-effects-keyboard-typing-sound-effect-335503/ | dragon-studio | a part, looped |
+| mouse | https://pixabay.com/sound-effects/film-special-effects-mouse-click-290204/ | matthewvakaliuk73627 | a part or whole, silence trimmed |
+| printer | https://pixabay.com/sound-effects/technology-printer-printing-office-sounds-31067/ | freesound_community | a part or whole, silence trimmed |
+| office_ac (loop) | https://pixabay.com/sound-effects/film-special-effects-air-conditioner-584740/ | dragon-studio | a part, looped |
+| token_bell | https://pixabay.com/sound-effects/film-special-effects-reception-bell-14620/ | freesound_community | a part or whole, silence trimmed |
+| note_counter | https://pixabay.com/sound-effects/film-special-effects-cash-counting-machine-counting-a-few-notes-291554/ | arunangshubanerjee | a part or whole, silence trimmed |
+| pigeons/2 | https://pixabay.com/sound-effects/nature-short-pigeon-wing-flap-14625/ | freesound_community | a part or whole, silence trimmed |
+| pigeons/1 | https://pixabay.com/sound-effects/nature-pigeons-flying-6351/ | freesound_community | a part or whole, silence trimmed |
+| shop_bell | https://pixabay.com/sound-effects/film-special-effects-shop-door-bell-6405/ | freesound_community | a part or whole, silence trimmed |
+| grunt/1-6 (six cuts) | https://pixabay.com/sound-effects/people-male-fight-grunts-65425/ | freesound_community | a part or whole, silence trimmed |
+| exertion/1-2 | https://pixabay.com/sound-effects/people-male-exertion-grunts-352689/ | universfield | a part or whole, silence trimmed |
+| breath | https://pixabay.com/sound-effects/people-heavy-breathing-14431/ | freesound_community | a part or whole, silence trimmed |
+| glass_break | https://pixabay.com/sound-effects/household-glass-breaking-504033/ | dragon-studio | a part or whole, silence trimmed |
+| bottle_smash | https://pixabay.com/sound-effects/film-special-effects-glass-bottle-smash-277554/ | universfield | a part or whole, silence trimmed |
+| pin | https://pixabay.com/sound-effects/film-special-effects-thumb-tack-92441/ | freesound_community | a part or whole, silence trimmed |

@@ -10,6 +10,7 @@ extends Node
 ##   low fuel  under 15 % of the tank, a message, and the nearest bunk pinned on his phone's map.
 ## The story waits on `filled` (its "refuel" step).
 
+const Sfx := preload("res://scripts/audio/sfx.gd")
 const Garage := preload("res://scripts/city/garage.gd")
 const PETROL_PAISE := Garage.PETROL_PAISE
 const GLB := "res://assets/world/fuel_bunk.glb"
@@ -41,6 +42,7 @@ var city
 var placed := {}                      # id → {node, origin, yaw, bays: [Vector3], screens: [Label3D]}
 var _tried := {}                      # id → the time it last looked for a place (and found none)
 var _ui: Control
+var _pump: AudioStreamPlayer3D          # the pump's whirr while it fills
 var _state := ""                      # "" | "ask" | "pay" | "filling"
 var _bay := {}                        # {bunk, i}
 var _ask_litres := 0.0
@@ -406,6 +408,15 @@ func _start() -> void:
 	_ui.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	city.car.freeze = true
+	var s := Sfx.looped("fuel_pump")                  # (the pump's whirr while it fills: a recording, assets/sfx)
+	if s and _pump == null:
+		_pump = AudioStreamPlayer3D.new()
+		_pump.stream = s
+		_pump.volume_db = -10.0
+		_pump.unit_size = 3.0
+		city.add_child(_pump)
+		_pump.global_position = city.car.global_position + Vector3.UP * 0.8
+		_pump.play()
 
 
 func _fill(dt: float) -> void:
@@ -430,6 +441,10 @@ func _fill(dt: float) -> void:
 		city.car.freeze = false
 		_state = ""
 		_warned = false
+		if _pump:
+			_pump.queue_free()
+			_pump = null
+		Sfx.play(city, "fuel_beep", city.car.global_position + Vector3.UP * 1.0, -12.0)   # (the meter's beep: done)
 		var vid := str(g.current)
 		g.save()
 		print("BUNK filled %s: %.2f L for ₹%d (%s); tank %.2f / %.1f L" % [vid, _put, rupees, _paid_how,
@@ -445,6 +460,9 @@ func _close() -> void:
 		c.queue_free()
 	_ui.visible = false
 	_state = ""
+	if _pump:
+		_pump.queue_free()
+		_pump = null
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 

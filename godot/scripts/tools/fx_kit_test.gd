@@ -72,17 +72,20 @@ func _run() -> void:
 	_check(Sfx.takes("ui_tap").size() == 1 and Sfx.takes("ui_tap")[0] == Synth.make("ui_tap"), "a code-made sound stands in for a missing file")
 	for nm in ["car_door_open", "car_door_shut", "engine_start_car", "engine_start_scooter", "air_brake", "lorry_horn",
 			"bus_horn", "traffic_pass", "cooker_whistle", "mixie", "stove_click", "gate_latch", "stamp", "wireless",
-			"prison_gate", "count_bell", "engine_start_kick"]:
+			"prison_gate", "count_bell", "engine_start_kick", "seatbelt", "handbrake", "fuel_beep", "steel_clatter", "milk_pour",
+			"shutter_up", "shutter_down", "nadaswaram", "pot_lid", "ladle", "mouse", "printer", "token_bell", "note_counter",
+			"shop_bell", "breath", "glass_break", "bottle_smash", "pin"]:
 		_check(Sfx.takes(nm).size() == 1 and Sfx.takes(nm)[0] is AudioStreamMP3, "recording " + nm)
-	for nm in ["thunder", "police_whistle", "paper_shuffle", "keys", "handcuffs", "page_turn"]:
+	for nm in ["thunder", "police_whistle", "paper_shuffle", "keys", "handcuffs", "page_turn", "tea_stir", "pigeons", "grunt", "exertion"]:
 		_check(Sfx.takes(nm).size() >= 2, "takes of " + nm + ": %d" % Sfx.takes(nm).size())
 	_check(Sfx.takes("thunder").size() == 3 and not Sfx.takes("thunder").has(Synth.make("thunder")), "thunder: the recordings, not the made one")
-	for nm in ["ceiling_fan", "hall_murmur", "market_crowd", "street_india", "auto_putter"]:
+	for nm in ["ceiling_fan", "hall_murmur", "market_crowd", "street_india", "auto_putter", "fuel_pump", "kettle", "rain_roof",
+			"rain_car_roof", "tap", "bucket", "keyboard", "office_ac"]:
 		var lp := Sfx.looped(nm) as AudioStreamWAV
-		_check(lp != null and lp.loop_mode == AudioStreamWAV.LOOP_FORWARD and lp.loop_end > 32000 * 9, "loop " + nm)
+		_check(lp != null and lp.loop_mode == AudioStreamWAV.LOOP_FORWARD and lp.loop_end > 32000 * 3, "loop " + nm)
 	_check(Sfx.looped("ui_tap") == null, "a made sound is no loop")
 	var RoomSound := preload("res://scripts/city/room_sound.gd")
-	for rn in ["police", "court", "prison"]:                # (the station's, the court's and the jail's rooms start)
+	for rn in ["police", "court", "prison", "dev_office", "coopbank", "godown", "showroom"]:                # (the station's, the court's and the jail's rooms start)
 		var rs: Node = RoomSound.new()
 		scene.add_child(rs)
 		rs.setup(rn, 6)

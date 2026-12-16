@@ -8,6 +8,11 @@ extends Node3D
 ##   rooms                the home's pooja lamp: a thin thread of incense smoke; the prison's and the godown's light:
 ##                        dust turning in it; and both echo (a reverb on the voices and effects while he's in them);
 ##                        at home in the evening, the neighbours' TV through the wall (synth.gd tv_babble, no words)
+## And their sounds (recordings, assets/sfx): the tea stall's spoon in a tumbler, tumblers set down, milk poured, the
+## kettle on the boil; shop shutters going up in the morning and down at night; now and then by day a wedding's
+## nadaswaram far off (instrumental); rain on the roof while he's indoors; a story room's own sound (room_sound.gd,
+## as the rooms he walks into have: the station's stamps, the office's typing, the bank's token bell, the godown's
+## pigeons); at home in the early morning a bucket filling in the bathroom.
 ## Everything is off indoors where it's an outdoor thing, and looked at a few times a second, not every frame.
 ##   --ambientlog   what's on, every two seconds
 
@@ -15,6 +20,14 @@ const Vfx := preload("res://scripts/fx/vfx.gd")
 const Synth := preload("res://scripts/audio/synth.gd")
 const LAMP_HEAD := Vector3(0, 7.82, 1.75)            # (city_streamer.gd _lamp: the head, in the pole's frame)
 const ECHO_ROOMS := ["prison", "godown"]
+const Sfx := preload("res://scripts/audio/sfx.gd")
+const RoomSound := preload("res://scripts/city/room_sound.gd")
+const STALL_SOUNDS := ["tea_stir", "steel_clatter", "milk_pour", "tea_stir"]
+var _stall_t := 3.0
+var _shutter_t := 12.0
+var _nada_t := 150.0
+var _kettle: AudioStreamPlayer3D
+var _rain_in: AudioStreamPlayer
 
 var city
 var street                                           # street_sound.gd (its clock and listener)
@@ -171,6 +184,7 @@ func _process(dt: float) -> void:
 			s.emitting = true
 		else:
 			s.emitting = false
+	_sounds(at, h, inside, rain, stalls)
 	# the wind: a gust of leaves and dust past him now and then, by day, dry
 	_gust -= 0.33
 	if _gust <= 0.0:
@@ -231,6 +245,73 @@ func _process(dt: float) -> void:
 			get_tree().quit()
 
 
+## The street's and the rooms' recorded sounds (see the top), looked at three times a second.
+func _sounds(at: Vector3, h: float, inside: bool, rain: float, stalls: Array) -> void:
+	# the tea stall nearest him, within 14 m: its kettle on the boil and now and then a tumbler, a pour
+	var st: Vector3 = (stalls[0]["pos"] as Vector3) if not stalls.is_empty() and h > 5.5 and h < 22.0 else Vector3.INF
+	var near := st != Vector3.INF and st.distance_to(at) < 14.0
+	if near and _kettle == null:
+		var k := Sfx.looped("kettle")
+		if k:
+			_kettle = AudioStreamPlayer3D.new()
+			_kettle.stream = k
+			_kettle.volume_db = -20.0
+			_kettle.unit_size = 2.5
+			_kettle.top_level = true
+			add_child(_kettle)
+			_kettle.global_position = st + Vector3(0, 1.0, 0)
+			_kettle.play(_rng.randf() * 15.0)
+	elif not near and _kettle:
+		_kettle.queue_free()
+		_kettle = null
+	elif near and _kettle and _kettle.global_position.distance_to(st + Vector3(0, 1.0, 0)) > 0.5:
+		_kettle.global_position = st + Vector3(0, 1.0, 0)
+	_stall_t -= 0.33
+	if near and _stall_t <= 0.0:
+		_stall_t = _rng.randf_range(3.5, 9.0)
+		Sfx.play(self, STALL_SOUNDS[_rng.randi() % STALL_SOUNDS.size()], st + Vector3(0, 1.0, 0), -12.0, 0.05)
+	# shutters: shops opening (7 to 9.30) and closing (20.30 to 22.30), somewhere along the road near him
+	_shutter_t -= 0.33
+	var opening := h > 7.0 and h < 9.5
+	var closing := h > 20.5 and h < 22.5
+	if _shutter_t <= 0.0:
+		_shutter_t = _rng.randf_range(18.0, 45.0)
+		if not inside and (opening or closing):
+			var a := _rng.randf() * TAU
+			var where := at + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(12.0, 28.0)
+			where.y = at.y - 0.5
+			Sfx.play(self, "shutter_up" if opening else "shutter_down", where, -6.0, 0.05)
+	# a wedding's nadaswaram far off, by day, now and then (every few minutes; instrumental)
+	_nada_t -= 0.33
+	if _nada_t <= 0.0:
+		_nada_t = _rng.randf_range(240.0, 480.0)
+		if not inside and h > 7.0 and h < 19.0 and rain < 0.1:
+			var t := Sfx.takes("nadaswaram")
+			if not t.is_empty():
+				var pl := AudioStreamPlayer.new()
+				pl.stream = t[0]
+				pl.volume_db = -30.0
+				add_child(pl)
+				pl.play()
+				pl.finished.connect(pl.queue_free)
+	# rain on the roof while he's in
+	var want := inside and rain > 0.2
+	if want and _rain_in == null:
+		var rr := Sfx.looped("rain_roof")
+		if rr:
+			_rain_in = AudioStreamPlayer.new()
+			_rain_in.stream = rr
+			_rain_in.volume_db = -50.0
+			add_child(_rain_in)
+			_rain_in.play(_rng.randf() * 5.0)
+	if _rain_in:
+		var to := (-24.0 + rain * 8.0) if want else -60.0
+		_rain_in.volume_db = move_toward(_rain_in.volume_db, to, 6.0)
+		if not want and _rain_in.volume_db <= -59.0:
+			_rain_in.queue_free()
+			_rain_in = null
+
+
 ## The lamp heads nearest `at` (world positions), from the streamed chunks' "Lamps" multimeshes.
 func _lamp_heads(at: Vector3, r: float) -> Array:
 	var out: Array = []
@@ -265,6 +346,11 @@ func _rooms() -> void:
 	if room == null or room == _room_done:
 		return
 	_room_done = room
+	if rname != "" and rname != "home" and room.get_node_or_null("Sound") == null:
+		var snd := RoomSound.new()                      # (a story room's own sound, as city_doors.gd gives the rooms he walks into)
+		snd.name = "Sound"
+		room.add_child(snd)
+		snd.setup(rname, room.find_children("*", "Skeleton3D", true, false).size())
 	if "--ambientlog" in OS.get_cmdline_user_args():
 		print("AMBIENT room '%s' (%s): pooja lamp %s, windows %d" % [rname, room.name, str(room.find_child("Light_lamp_0", true, false) != null),
 			room.find_children("Light_window_*", "", true, false).size()])
@@ -278,6 +364,19 @@ func _rooms() -> void:
 					_pooja_shot.call_deferred(inc, a.get_slice("=", 1))
 		var h: float = street._hour()
 		var by := room.find_child("Look_room", true, false) as Node3D
+		if by and h > 5.5 and h < 8.0:                   # (early morning: a bucket filling in the bathroom)
+			var b := Sfx.takes("bucket")
+			if not b.is_empty():
+				var bp := AudioStreamPlayer3D.new()
+				bp.stream = b[0]
+				bp.volume_db = -22.0
+				bp.unit_size = 2.0
+				bp.attenuation_filter_cutoff_hz = 2500.0
+				bp.top_level = true
+				room.add_child(bp)
+				bp.global_position = by.global_position + Vector3(-2.0, 0.6, 1.0)
+				bp.play()
+				bp.finished.connect(bp.queue_free)
 		if by and h > 18.5 and h < 22.5:                 # (evenings: a TV through the wall, the neighbours', no words)
 			var tv := AudioStreamPlayer3D.new()
 			tv.name = "NeighboursTV"

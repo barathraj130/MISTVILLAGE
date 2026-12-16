@@ -76,7 +76,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | Raghavan's office (Fluxora): keyboard, mouse, printer, AC | SFX | Need | file | B |
 | Co-op bank: the token bell, a note counter's whirr | SFX | Need | file | B |
 | CCTV shop / DVR: the drive's hum, the screen's flicker and scan lines | SFX+VFX | VFX Have (dvr.gd's picture already has grain, scan lines, a rolling bar); hum Need | code | A |
-| Godown: echo, a pigeon's flutter, dust motes | SFX+VFX | Echo and motes Have (also the prison's echo); pigeon Need | both | B |
+| Godown: echo, a pigeon's flutter, dust motes | SFX+VFX | Have (echo, motes; pigeons: room_sound.gd) |
 | Showroom: a bell at the door, the bike starting for him | SFX | Need | file | B |
 
 ## 6. Fights and danger
@@ -118,3 +118,13 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 2. **A** items from files: doors, engine starts, thunder, cooker and mixie, crowd, police station, court, prison,
    papers, autos and buses. One download list, approved once.
 3. **B** items, a group at a time.
+
+
+## B recordings wired (2026-12-16)
+Downloaded on approval (docs/SFX_DOWNLOAD_LIST_B_2026-12-16.md) and in play: seat belt and handbrake (city_test.gd), the
+fuel pump and the meter's beep (fuel_bunks.gd), rain on the car roof and glass breaking in a front crash (drive_fx.gd),
+the tea stall's tumblers, milk, kettle, shop shutters morning and night, a far nadaswaram, rain on the roof indoors, the
+bathroom bucket in the morning (city_ambient_fx.gd), Amma's ladle, lids, steel vessels and the tap (home_life.gd), the
+office's typing, mouse, printer and AC, the bank's token bell and note counter, the godown's pigeons, the showroom's
+door bell (room_sound.gd; story rooms now get their room sound too), grunts and effort in fights (combat_fx.gd), his
+breath after a fight (story.gd), a pin into the evidence wall (wall.gd).

@@ -25,6 +25,8 @@ var _look_t := 0.0
 var _raining := false
 var _ind_on := false                     # the indicator lamp's last state (a tick as it lights, a tock as it goes)
 var _wipe_t := 0.0
+var _roof: AudioStreamPlayer        # rain drumming on the roof (a car's, not a two-wheeler's)
+var _front_was := 0.0                    # the front's damage before a hit (the lamps go past 0.45, the windscreen past 0.65)
 
 
 static func attach(c: Node3D) -> void:
@@ -67,6 +69,9 @@ func _puffs(at: Vector3, amount: int, life: float, size: float, col: Color, vel:
 
 
 func _ready() -> void:
+	if car.has_signal("impacted"):
+		car.impacted.connect(_on_impacted)
+		_front_was = float((car.get("damage") as Dictionary).get("front", 0.0)) if car.get("damage") is Dictionary else 0.0
 	var rear: Array = []
 	for w in car.get("_wheels"):
 		var wn := w as Node3D
@@ -162,6 +167,7 @@ func _process(dt: float) -> void:
 			(_smoke[0] as CPUParticles3D).emitting if _smoke else false, (_dust[0] as CPUParticles3D).emitting if _dust else false,
 			(_spray[0] as CPUParticles3D).emitting if _spray else false, _exhaust.emitting, _drops.emitting if _drops else false])
 	_ticks_and_wipers(dt, v)
+	_rain_roof(dt)
 	var on: bool = car.get("lights_on")
 	for gs in _glows:
 		(gs[0] as MeshInstance3D).visible = on and (gs[1] as SpotLight3D).visible
@@ -182,6 +188,41 @@ func _ticks_and_wipers(dt: float, v: float) -> void:
 			Sfx.play(self, "wiper", null, -22.0, 0.04)
 	else:
 		_wipe_t = 0.0
+
+
+## Rain drumming on the roof, from inside (a recording: assets/sfx/rain_car_roof), fading in and out with the rain.
+func _rain_roof(dt: float) -> void:
+	var want: bool = _raining and not bool(car.get("two_wheeler")) and not bool(car.get("burnt"))
+	if want and _roof == null:
+		var s := Sfx.looped("rain_car_roof")
+		if s == null:
+			return
+		_roof = AudioStreamPlayer.new()
+		_roof.stream = s
+		_roof.volume_db = -60.0
+		add_child(_roof)
+		_roof.play(randf() * 10.0)
+	if _roof:
+		var to := -15.0 if want else -60.0
+		_roof.volume_db = move_toward(_roof.volume_db, to, dt * 20.0)
+		if not want and _roof.volume_db <= -59.0:
+			_roof.queue_free()
+			_roof = null
+
+
+## Glass in a crash: the headlamps breaking (the front past 0.45, jeep.gd) and the windscreen cracking (past 0.65).
+func _on_impacted(zone: String, _severity: float, _other: Object) -> void:
+	if zone != "front" or bool(car.get("two_wheeler")):
+		return
+	var now := float((car.get("damage") as Dictionary).get("front", 0.0))
+	var at: Vector3 = car.global_position + car.global_basis.z * FWD * 1.8 + Vector3.UP * 0.7
+	if _front_was < 0.65 and now >= 0.65:
+		Sfx.play(self, "glass_break", at, -6.0, 0.03)
+		Vfx.spawn(self, "glass", at, car.global_basis.z * FWD + Vector3.UP * 0.3, 0.8)
+	elif _front_was < 0.45 and now >= 0.45:
+		Sfx.play(self, "bottle_smash", at, -8.0, 0.05)
+		Vfx.spawn(self, "glass", at, car.global_basis.z * FWD, 0.5)
+	_front_was = now
 
 
 ## (testing) --fxshot=/abs/dir: every effect on at once, the lights on, then a picture from behind and one from the

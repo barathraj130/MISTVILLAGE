@@ -1434,6 +1434,7 @@ func _load_room(name: String, at_key: String) -> void:
 ## The fight is over: "win" or "lose" set (lost: they have the ledger), and on.
 func _fight_done(won: bool) -> void:
 	flags[str(cur.get("win", "fight_won"))] = won
+	Sfx.play(self, "breath", null, -14.0)                      # (after it: his breath, heavy)
 	flags[str(cur.get("lose", "fight_lost"))] = not won
 	if not won:
 		_taken(cur.get("takes", []))

@@ -95,10 +95,34 @@ func _kitchen_sound(chore: String) -> void:
 	if chore == "Stir" and not _lit:
 		_lit = true
 		Sfx.play(actor, "stove_click", at, -12.0)
-	elif chore == "Stir" and _rng.randf() < 0.45:
+	elif chore == "Stir" and _rng.randf() < 0.3:
 		Sfx.play(actor, "cooker_whistle", at, -14.0, 0.03)
+	elif chore == "Stir":                                   # (the ladle in the pot, a lid on or off)
+		Sfx.play(actor, "ladle" if _rng.randf() < 0.6 else "pot_lid", at, -16.0, 0.05)
 	elif chore == "Arrange" and _rng.randf() < 0.3:
 		Sfx.play(actor, "mixie", at, -18.0, 0.02)
+	elif chore == "Arrange" and _rng.randf() < 0.5:         # (steel vessels put away)
+		Sfx.play(actor, "steel_clatter", at, -16.0, 0.06)
+	elif chore == "Wipe" and _rng.randf() < 0.6:            # (the tap run a moment to rinse the cloth)
+		_tap(at, 2.5)
+
+
+## The kitchen tap run for `secs` (a recorded loop, assets/sfx/tap), faded off.
+func _tap(at: Vector3, secs: float) -> void:
+	var s := Sfx.looped("tap")
+	if s == null:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = s
+	p.volume_db = -18.0
+	p.unit_size = 3.0
+	actor.get_tree().current_scene.add_child(p)
+	p.global_position = at
+	p.play(_rng.randf() * 8.0)
+	var tw := p.create_tween()
+	tw.tween_interval(secs)
+	tw.tween_property(p, "volume_db", -60.0, 0.4)
+	tw.tween_callback(p.queue_free)
 
 
 ## Steam off the pot while she cooks (the effects list, 2026-12-15): a soft plume rising off the stove (the room's

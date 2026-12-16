@@ -956,11 +956,16 @@ func cancel_switch() -> void:
 ## The car's door as he gets out (open, then shut behind him) or in (open, shut, the key turned).
 func _door_sounds(getting_in: bool) -> void:
 	var at: Vector3 = car.global_position - car.global_basis.x * 0.9 + Vector3.UP * 0.8
+	if not getting_in:
+		Sfx.play(self, "handbrake", car.global_position + Vector3.UP * 0.6, -12.0, 0.04)   # (the handbrake up before he gets out)
 	Sfx.play(self, "car_door_open", at, -8.0)
 	get_tree().create_timer(0.9 if getting_in else 1.1).timeout.connect(func():
 		if is_instance_valid(car):
 			Sfx.play(self, "car_door_shut", at, -6.0))
 	if getting_in:
+		get_tree().create_timer(1.25).timeout.connect(func():   # (the belt clicks in, then the engine)
+			if is_instance_valid(car) and walker == null:
+				Sfx.play(self, "seatbelt", car.global_position + Vector3.UP * 0.9, -14.0, 0.03))
 		get_tree().create_timer(1.6).timeout.connect(func():
 			if is_instance_valid(car) and walker == null:
 				Sfx.play(self, "engine_start_car", car.global_position, -8.0, 0.03))
