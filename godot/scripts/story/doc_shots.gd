@@ -123,20 +123,38 @@ func _run() -> void:
 			t.queue_free()
 			await tree.process_frame
 	if only == "" or only == "table":
-		var tb: Control = Table.new()
-		layer.add_child(tb)
-		var lines: Array = []
-		for ex in ["workphone", "still", "slip"]:
-			lines.append({"who": "murugesan", "en": "", "ta": "", "exhibit": ex})
-		tb.start({"lines": lines}, "en", false, -1)
-		tb._on_table.clear()
-		for ex in ["workphone", "still", "slip"]:
-			tb._on_table.append(ex)
-			tb._arrive[ex] = 1.0
-		tb._i = lines.size() - 1
-		await tree.create_timer(1.0).timeout
-		await _shot("table_exhibits_en")
-		tb.queue_free()
+		for lang in langs:
+			var tb: Control = Table.new()
+			layer.add_child(tb)
+			var lines: Array = []
+			for ex in ["workphone", "still", "slip"]:
+				lines.append({"who": "murugesan", "en": "", "ta": "", "exhibit": ex})
+			tb.start({"lines": lines}, lang, false, -1)
+			tb._on_table.clear()
+			for ex in ["workphone", "still", "slip"]:
+				tb._on_table.append(ex)
+				tb._arrive[ex] = 1.0
+			tb._i = lines.size() - 1
+			await tree.create_timer(1.0).timeout
+			await _shot("table_exhibits_%s" % lang)
+			tb._waiting = true                                  # (his answer: the panel, the patience, the phone in the tray)
+			tb._wait_t = 9.0
+			await tree.create_timer(0.4).timeout
+			await _shot("table_answer_%s" % lang)
+			tb._drag = true                                     # (his phone held up to the inspector, nearly steady)
+			tb._held = tb._show_zone().get_center()
+			tb._steady = 0.6
+			tb.skip = true
+			tb.choice = -1
+			await tree.create_timer(0.3).timeout
+			tb.set_process(false)
+			tb.queue_redraw()
+			await _shot("table_show_%s" % lang)
+			tb._drag = false
+			tb._hover = "still"                                 # (the camera still, brought close to read)
+			tb.queue_redraw()
+			await _shot("table_read_%s" % lang)
+			tb.queue_free()
 	if only == "" or only == "jigsaw":
 		for spec in jigs:
 			var jg: Control = Jigsaw.new()
