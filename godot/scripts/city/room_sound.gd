@@ -33,8 +33,15 @@ const PLACES := {
 	"hotel": [0.2, false, true, []],
 	"office": [0.25, true, false, []],
 	"dev_office": [0.2, false, true, []],
-	"police": [0.2, true, false, []],
+	"police": [0.2, true, false, [["stamp", 8.0, 22.0, -12.0], ["wireless", 14.0, 35.0, -20.0], ["paper_shuffle", 9.0, 20.0, -16.0]]],
+	"court": [0.6, true, false, [["paper_shuffle", 7.0, 18.0, -16.0]]],
+	"prison": [0.12, false, false, [["keys", 9.0, 22.0, -12.0], ["prison_gate", 30.0, 70.0, -10.0], ["count_bell", 80.0, 160.0, -16.0]]],
+	"cctv_shop": [0.1, true, false, []],
 }
+## Events that are recordings (assets/sfx, sfx.gd), not made here: the station's stamp, wireless and files; the jail's
+## keys, gate and bell. The fans and the murmur are recordings too when there's one (ceiling_fan, hall_murmur).
+const RECORDED := ["stamp", "wireless", "paper_shuffle", "keys", "prison_gate", "count_bell"]
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 static var _cache := {}               # loops and one-shots, made once
 var _events: Array = []
@@ -49,9 +56,11 @@ func setup(room_name: String, people: int) -> void:
 	if room_name == "stadium":
 		_loop("crowd", _crowd(), -6.0)
 	elif talk > 0.01:
-		_loop("murmur", _murmur(), linear_to_db(talk) - 8.0)
+		var rec := Sfx.looped("hall_murmur")
+		_loop("murmur", rec if rec else _murmur(), linear_to_db(talk) - (4.0 if rec else 8.0))
 	if p[1]:
-		_loop("fans", _fans(), -18.0)
+		var rec := Sfx.looped("ceiling_fan")
+		_loop("fans", rec if rec else _fans(), -16.0 if rec else -18.0)
 	if p[2]:
 		_loop("ac", _ac(), -20.0)
 	for e in p[3]:
@@ -76,12 +85,18 @@ func _process(dt: float) -> void:
 		if e["t"] <= 0.0:
 			e["t"] = _rng.randf_range(e["min"], e["max"])
 			var pl: AudioStreamPlayer = e["player"]
-			pl.stream = _oneshot(e["kind"])
+			if e["kind"] in RECORDED:
+				var t := Sfx.takes(e["kind"])
+				if t.is_empty():
+					continue
+				pl.stream = t[_rng.randi() % t.size()]
+			else:
+				pl.stream = _oneshot(e["kind"])
 			pl.pitch_scale = _rng.randf_range(0.94, 1.06) if e["kind"] in ["clink", "horn"] else 1.0
 			pl.play()
 
 
-func _loop(key: String, wav: AudioStreamWAV, db: float) -> void:
+func _loop(key: String, wav: AudioStream, db: float) -> void:
 	var pl := AudioStreamPlayer.new()
 	pl.stream = wav
 	pl.volume_db = db

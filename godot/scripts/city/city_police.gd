@@ -7,6 +7,7 @@ extends Node3D
 ##     are collected from the wallet
 ##   * drive through without stopping: fined on the spot (fines.gd SKIP_CHECK)
 ## The set is taken down once you are well past it, or after five minutes.
+const Sfx := preload("res://scripts/audio/sfx.gd")
 const Surfaces := preload("res://scripts/surfaces.gd")
 const Prof := preload("res://scripts/drive/prof.gd")
 
@@ -72,6 +73,7 @@ func _process_timed(dt: float) -> void:
 	if not _warned and dist < 70.0 and past < 0.0:
 		_warned = true
 		_say("Slow, slow! Stop here, police checking!")
+		_whistle(1)
 	if not _done:
 		if dist < 16.0 and absf(car.speed) < 1.0 and absf(local.x) < 9.0:
 			_stopped_for += dt
@@ -87,10 +89,19 @@ func _process_timed(dt: float) -> void:
 				_sms("Fined %s on the spot: drove through a police check." % Fines.rupees(paid))
 			else:
 				_say("Hey! Stop! Stop, I said!", 5.0)
+			_whistle(3)
 	_prev_past = past
 	if past > 150.0 or _age > 300.0 or dist > 900.0:
 		_set.queue_free()
 		_set = null
+
+
+## The constable's whistle, from where he stands: once as you come up, sharp blasts if you drive through.
+func _whistle(blasts: int) -> void:
+	var at: Vector3 = _set.global_transform * OFFICER + Vector3.UP * 1.6
+	for i in blasts:
+		get_tree().create_timer(i * 0.45).timeout.connect(func():
+			Sfx.play(self, "police_whistle", at, -2.0, 0.04))
 
 
 func _check() -> void:

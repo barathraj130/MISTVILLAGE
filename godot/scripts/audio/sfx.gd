@@ -39,6 +39,22 @@ static func takes(sound: String) -> Array:
 	return out
 
 
+## A recorded loop (a room's fan, a street's bed): the first take of `sound`, set to repeat; null if there's no file.
+static func looped(sound: String) -> AudioStream:
+	var t := takes(sound)
+	if t.is_empty() or not (t[0] is AudioStream) or Synth.has(sound) and t[0] == Synth.make(sound):
+		return null
+	var s: AudioStream = t[0]
+	if s is AudioStreamWAV:
+		var w := s as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = int(round(w.get_length() * w.mix_rate))      # (in frames; the import may compress it, QOA)
+	elif "loop" in s:
+		s.set("loop", true)
+	return s
+
+
 static func play(from: Node, sound: String, at = null, db := 0.0, pitch_var := 0.06) -> Node:
 	var t := takes(sound)
 	if "--sfxlog" in OS.get_cmdline_user_args():

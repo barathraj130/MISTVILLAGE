@@ -35,6 +35,7 @@ const Life := preload("res://scripts/city/life.gd")
 const Story := preload("res://scripts/story/story.gd")
 const Phone := preload("res://scripts/story/phone.gd")
 const Bail := preload("res://scripts/city/bail.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 const InvestigationClues := preload("res://scripts/city/investigation_clues.gd")
 const Money := preload("res://scripts/city/money.gd")
 const Garage := preload("res://scripts/city/garage.gd")
@@ -952,6 +953,19 @@ func cancel_switch() -> void:
 			walker.auto_input = Vector2.INF
 
 
+## The car's door as he gets out (open, then shut behind him) or in (open, shut, the key turned).
+func _door_sounds(getting_in: bool) -> void:
+	var at: Vector3 = car.global_position - car.global_basis.x * 0.9 + Vector3.UP * 0.8
+	Sfx.play(self, "car_door_open", at, -8.0)
+	get_tree().create_timer(0.9 if getting_in else 1.1).timeout.connect(func():
+		if is_instance_valid(car):
+			Sfx.play(self, "car_door_shut", at, -6.0))
+	if getting_in:
+		get_tree().create_timer(1.6).timeout.connect(func():
+			if is_instance_valid(car) and walker == null:
+				Sfx.play(self, "engine_start_car", car.global_position, -8.0, 0.03))
+
+
 func toggle_on_foot() -> bool:
 	if _switching:
 		return false
@@ -976,6 +990,7 @@ func toggle_on_foot() -> bool:
 			door.y = maxf(door.y, top)
 		walker.spawn_at(door + Vector3(0, 0.4, 0), car.global_position + car.forward() * 12.0)
 		walker.activate()
+		_door_sounds(false)
 		_park_t = 3.0                                          # (the car is held where it stands once it's down on its
 		_settle_parked()                                       #  four tyres: never in the air it was still dropping through)
 		streamer.target = walker
@@ -991,6 +1006,7 @@ func toggle_on_foot() -> bool:
 		bike = false
 	if bike:                                                    # (onto a two-wheeler: to its side, then on)
 		_get_on_bike()
+		Sfx.play(self, "engine_start_scooter", car.global_position, -6.0, 0.03)
 		return true
 	walker.deactivate()
 	walker.queue_free()
@@ -998,6 +1014,7 @@ func toggle_on_foot() -> bool:
 	ask_shift()
 	cam.make_current()
 	car.freeze = false
+	_door_sounds(true)
 	streamer.target = car
 	map.target = car
 	traffic.player = car

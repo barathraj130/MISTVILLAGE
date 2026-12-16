@@ -70,6 +70,32 @@ func _run() -> void:
 	_check(true, "a shake 40 m off does nothing (no error)")
 	var Synth := preload("res://scripts/audio/synth.gd")
 	_check(Sfx.takes("ui_tap").size() == 1 and Sfx.takes("ui_tap")[0] == Synth.make("ui_tap"), "a code-made sound stands in for a missing file")
+	for nm in ["car_door_open", "car_door_shut", "engine_start_car", "engine_start_scooter", "air_brake", "lorry_horn",
+			"bus_horn", "traffic_pass", "cooker_whistle", "mixie", "stove_click", "gate_latch", "stamp", "wireless",
+			"prison_gate", "count_bell", "engine_start_kick"]:
+		_check(Sfx.takes(nm).size() == 1 and Sfx.takes(nm)[0] is AudioStreamMP3, "recording " + nm)
+	for nm in ["thunder", "police_whistle", "paper_shuffle", "keys", "handcuffs", "page_turn"]:
+		_check(Sfx.takes(nm).size() >= 2, "takes of " + nm + ": %d" % Sfx.takes(nm).size())
+	_check(Sfx.takes("thunder").size() == 3 and not Sfx.takes("thunder").has(Synth.make("thunder")), "thunder: the recordings, not the made one")
+	for nm in ["ceiling_fan", "hall_murmur", "market_crowd", "street_india", "auto_putter"]:
+		var lp := Sfx.looped(nm) as AudioStreamWAV
+		_check(lp != null and lp.loop_mode == AudioStreamWAV.LOOP_FORWARD and lp.loop_end > 32000 * 9, "loop " + nm)
+	_check(Sfx.looped("ui_tap") == null, "a made sound is no loop")
+	var RoomSound := preload("res://scripts/city/room_sound.gd")
+	for rn in ["police", "court", "prison"]:                # (the station's, the court's and the jail's rooms start)
+		var rs: Node = RoomSound.new()
+		scene.add_child(rs)
+		rs.setup(rn, 6)
+		for e in rs._events:
+			e["t"] = 0.0                                    # (every event at once: each recording plays)
+		await process_frame
+		await process_frame
+		var playing := 0
+		for c in rs.get_children():
+			if c is AudioStreamPlayer and (c as AudioStreamPlayer).playing:
+				playing += 1
+		_check(playing == rs.get_child_count(), "room %s: %d of %d sounds going" % [rn, playing, rs.get_child_count()])
+		rs.queue_free()
 	await create_timer(3.5).timeout
 	_check(is_equal_approx(cam.h_offset, 0.1) and is_equal_approx(cam.v_offset, 0.0), "the view settles back where it was")
 	var left := made.filter(func(n): return is_instance_valid(n)).size()

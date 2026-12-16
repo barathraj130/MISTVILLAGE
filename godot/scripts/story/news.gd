@@ -12,6 +12,7 @@ extends Control
 signal closed
 
 const Actor := preload("res://scripts/story/actor.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 const Hud := preload("res://scripts/ui/hud_style.gd")
 
 const PAPER_SHADER := """
@@ -77,6 +78,8 @@ func open(step: Dictionary, language: String) -> void:
 	data = step
 	lang = language
 	medium = str(step.get("medium", "tv"))
+	if medium == "paper":                                # (the paper opened: a page turned)
+		Sfx.play(self, "page_turn", null, -10.0)
 	line_i = 0
 	t = 0.0
 	t_line = 0.0

@@ -8,12 +8,15 @@ extends Node
 ##                       loud; every sound written to user://street_sound/*.wav, to listen to
 
 const RoomSound := preload("res://scripts/city/room_sound.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 const RATE := 16000.0
 const LOOP_SECS := 8.0
 
 var city
 var _hum: AudioStreamPlayer
 var _night: AudioStreamPlayer
+var _bed: AudioStreamPlayer                 # a recorded Indian street under the made rumble (assets/sfx/street_india)
+var _market: AudioStreamPlayer              # a market's crowd where the road is busiest, by day (assets/sfx/market_crowd)
 var _ready_sounds := false
 var _task := -1
 var _rng := RandomNumberGenerator.new()
@@ -59,6 +62,8 @@ func _start() -> void:
 	_night.volume_db = -80.0
 	add_child(_night)
 	_night.play(_rng.randf() * LOOP_SECS * 0.9)
+	_bed = _bed_player("street_india")
+	_market = _bed_player("market_crowd")
 	for i in 6:
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = 6.0
@@ -115,6 +120,11 @@ func _process(dt: float) -> void:
 	_hum.volume_db = move_toward(_hum.volume_db, linear_to_db(maxf(hum_lin, 0.0001)) - 14.0, dt * 20.0)
 	var night_lin := (1.0 - day) * (1.0 - 0.6 * busy) * _out
 	_night.volume_db = move_toward(_night.volume_db, linear_to_db(maxf(night_lin, 0.0001)) - 22.0, dt * 20.0)
+	if _bed:                                            # (the recording has its own horns: under the rumble, by day mostly)
+		_bed.volume_db = move_toward(_bed.volume_db, linear_to_db(maxf(hum_lin * (0.35 + 0.65 * day), 0.0001)) - 12.0, dt * 20.0)
+	if _market:
+		var m := smoothstep(0.55, 0.9, busy) * day * _out
+		_market.volume_db = move_toward(_market.volume_db, linear_to_db(maxf(m, 0.0001)) - 10.0, dt * 20.0)
 	if _out < 0.2:
 		return
 	for k in _t:
@@ -140,6 +150,18 @@ func _process(dt: float) -> void:
 			_play_flat(RoomSound.sound("bell"), -20.0)
 
 
+func _bed_player(sound: String) -> AudioStreamPlayer:
+	var st := Sfx.looped(sound)
+	if st == null:
+		return null
+	var p := AudioStreamPlayer.new()
+	p.stream = st
+	p.volume_db = -80.0
+	add_child(p)
+	p.play(_rng.randf() * 15.0)
+	return p
+
+
 ## A horn from a car about him (the nearest few, one at random), its kind by the vehicle; from the street if none.
 func _horn(at: Vector3) -> void:
 	var near: Array = []
@@ -149,13 +171,16 @@ func _horn(at: Vector3) -> void:
 			if d > 6.0 and d < 90.0:
 				near.append(v)
 	var kind := "carhorn"
+	var vkind := ""
 	var pos := _around(at, 20.0, 60.0, 1.0)
 	if not near.is_empty():
 		var v: Dictionary = near[_rng.randi() % near.size()]
 		pos = (v["pos"] as Vector3) + Vector3.UP
+		vkind = str(v["kind"])
 		kind = {"auto": "autohorn", "bus": "bushorn", "lorry": "bushorn"}.get(str(v["kind"]), "carhorn")
-	if kind == "bushorn":
-		_play_at(RoomSound.sound("horn"), pos, -4.0, _rng.randf_range(0.9, 1.02), "bushorn")
+	if kind == "bushorn":                               # (a bus's or a lorry's own horn when there's a recording of it)
+		var rec := Sfx.takes("lorry_horn" if vkind == "lorry" else "bus_horn")
+		_play_at(rec[0] if not rec.is_empty() else RoomSound.sound("horn"), pos, -8.0 if not rec.is_empty() else -4.0, _rng.randf_range(0.94, 1.03), "bushorn")
 	else:
 		_play(kind, pos, -6.0, _rng.randf_range(0.92, 1.08))
 
@@ -170,7 +195,7 @@ func _play(kind: String, pos: Vector3, db: float, pitch := 1.0) -> void:
 	_play_at(_oneshot(kind), pos, db, pitch, kind)
 
 
-func _play_at(w: AudioStreamWAV, pos: Vector3, db: float, pitch: float, kind: String) -> void:
+func _play_at(w: AudioStream, pos: Vector3, db: float, pitch: float, kind: String) -> void:
 	var p: AudioStreamPlayer3D = null
 	for q in _pool:
 		if not (q as AudioStreamPlayer3D).playing:
@@ -356,6 +381,7 @@ func _test() -> void:
 				hum_db += _hum.volume_db
 				night_db += _night.volume_db
 				k += 1
-		print("STREETSOUND %s (%.0f h): ready %s, busy %.2f, rumble %.0f dB, crickets %.0f dB, played %s" % [when[1], when[0],
-			str(_ready_sounds), _busy(_listener()), hum_db / maxf(k, 1), night_db / maxf(k, 1), str(counts)])
+		print("STREETSOUND %s (%.0f h): ready %s, busy %.2f, rumble %.0f dB, crickets %.0f dB, street bed %.0f dB, market %.0f dB, played %s" % [when[1], when[0],
+			str(_ready_sounds), _busy(_listener()), hum_db / maxf(k, 1), night_db / maxf(k, 1),
+			_bed.volume_db if _bed else -999.0, _market.volume_db if _market else -999.0, str(counts)])
 	tree.quit()

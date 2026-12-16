@@ -7,6 +7,7 @@ extends Node
 ## alone: the scene's own pose wins (story.gd removes this when a scene gives an "anim").
 
 const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 ## who, where → [clip, what's in her hand, seconds at it (min, max)]
 const PLAN := {
@@ -63,6 +64,26 @@ func _process(dt: float) -> void:
 			actor.face(stove.global_position)
 	_t = _rng.randf_range(float(p[2]), float(p[3]))
 	_steam(str(p[0]) == "Stir" and _mark == "amma_kitchen")
+	_kitchen_sound(str(p[0]))
+
+
+## What her cooking sounds like, from the stove (assets/sfx): the gas lit the first time she stirs, then now and
+## then the pressure cooker's whistle; the mixie, sometimes, when she sets things out.
+var _lit := false
+
+
+func _kitchen_sound(chore: String) -> void:
+	if _mark != "amma_kitchen":
+		return
+	var stove := actor.get_tree().current_scene.find_child("Look_kitchen", true, false) as Node3D
+	var at: Vector3 = stove.global_position if stove else actor.global_position + Vector3.UP
+	if chore == "Stir" and not _lit:
+		_lit = true
+		Sfx.play(actor, "stove_click", at, -12.0)
+	elif chore == "Stir" and _rng.randf() < 0.45:
+		Sfx.play(actor, "cooker_whistle", at, -14.0, 0.03)
+	elif chore == "Arrange" and _rng.randf() < 0.3:
+		Sfx.play(actor, "mixie", at, -18.0, 0.02)
 
 
 ## Steam off the pot while she cooks (the effects list, 2026-12-15): a soft plume rising off the stove (the room's

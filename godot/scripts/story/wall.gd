@@ -18,6 +18,7 @@ const CARD0 := Vector2(230, 160)           # a card at 1080 lines (scaled: _cs()
 const Style := preload("res://scripts/ui/hud_style.gd")
 const Doc := preload("res://scripts/ui/doc_kit.gd")
 const RoomSound := preload("res://scripts/city/room_sound.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 var lang := "en"
 var pool: Array = []                       # [{"id", "title": {en, ta}, "kind": paper | note | card | photo | recording,
@@ -41,6 +42,7 @@ var _thump: AudioStreamPlayer
 
 func open(language: String) -> void:
 	lang = language
+	Sfx.play(self, "paper_shuffle", null, -12.0)         # (the wall's papers: a rustle as he comes to it)
 	font = Style.font()
 	_was_broken = broken()
 	_inspect = ""

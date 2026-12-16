@@ -13,14 +13,14 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 |---|---|---|---|---|
 | His car: engine, gears, road noise by surface, tyre squeal, horn, crash crunch | SFX | Have | code | |
 | Tyre smoke, dust, spray, exhaust puff, headlamp glow, rain on the car | VFX | Have (5267533) | code | |
-| Door open / shut when he gets in or out | SFX | Need | file | A |
-| Engine start (car key, scooter self-start, motorbike kick) | SFX | Need | file | A |
+| Door open / shut when he gets in or out | SFX | Have (city_test.gd) | file | A |
+| Engine start (car key, scooter self-start, motorbike kick) | SFX | Have (car, scooter; kick recorded, not yet used) | file | A |
 | Indicator tick inside the car | SFX | Need | code | B |
 | Wipers' swish in the rain | SFX | Need | code | B |
 | Seat-belt click, handbrake ratchet | SFX | Need | file | B |
 | Traffic: engines going past, other drivers' horns | SFX | Have (horns), engines thin | both | A |
-| Auto-rickshaw's two-stroke putter, bus air brakes, lorry's horn | SFX | Need | file | A |
-| Police whistle at the barricade, siren of the 108 | SFX | Have (siren) / Need (whistle) | file | A |
+| Auto-rickshaw's two-stroke putter, bus air brakes, lorry's horn | SFX | Horns Have (street_sound.gd); putter and air brake recorded, not yet played | file | A |
+| Police whistle at the barricade, siren of the 108 | SFX | Have (whistle: city_police.gd) | file | A |
 | Exhaust from buses and lorries, dust behind traffic on dirt | VFX | Need | code | B |
 | Brake lights' glow on the cars ahead at night | VFX | Need | code | B |
 | Pothole thump and splash | SFX+VFX | Need | code + Vfx "splash" | B |
@@ -32,7 +32,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 |---|---|---|---|---|
 | Footsteps by ground (tiles, road, mud, stairs), wet-step splash | SFX+VFX | Have (gait.gd) | code | |
 | Street: traffic rumble, horns, crows and mynahs, crickets, dogs, far temple bell | SFX | Have (street_sound.gd) | code | |
-| Market crowd murmur, vendors calling out | SFX | Have (thin) | file | A |
+| Market crowd murmur, vendors calling out | SFX | Have (recorded, on the busiest roads by day) | file | A |
 | Tea stall: glass tumblers, milk pouring, the kettle | SFX | Need | file | B |
 | Smoke and steam from tea stalls and food carts | VFX | Need | code | B |
 | Shop shutters rolling up and down | SFX | Need | file | B |
@@ -44,7 +44,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | Effect | Kind | Status | Source | Pri |
 |---|---|---|---|---|
 | Rain hiss, streaks, wet roads | SFX+VFX | Have | code | |
-| Thunder (far and near) | SFX | Need | file | A |
+| Thunder (far and near) | SFX | Have (three recordings) | file | A |
 | Lightning flash over the sky | VFX | Have (lightning.gd, with code-made thunder) | code | A |
 | Rain drumming on a roof or a car roof from inside | SFX | Need | both | B |
 | Puddle ripples, drips from roofs | VFX | Need | code | B |
@@ -56,7 +56,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 |---|---|---|---|---|
 | Room tone: fans, the AC, the kitchen | SFX | Have (room_sound.gd) | code | |
 | Brushing, bathing (scrub, bucket and mug) | SFX | Have (groom.gd, brush3d.gd) | code | |
-| Pressure cooker's whistle, mixie, gas stove's click | SFX | Need | file | A |
+| Pressure cooker's whistle, mixie, gas stove's click | SFX | Have (home_life.gd, while Amma cooks) | file | A |
 | Steel vessels and tumblers, a ladle on the kadai | SFX | Need | file | B |
 | Tap water, the bucket filling | SFX | Need | file | B |
 | Steam off the cooker, the tea, the idli plate | VFX | Have: off the stove while Amma cooks (home_life.gd); tea and idli plates later | code | A |
@@ -68,10 +68,10 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 ## 5. The story's places
 | Effect | Kind | Status | Source | Pri |
 |---|---|---|---|---|
-| Police station: rubber stamp, papers, a ceiling fan, a wireless crackle | SFX | Need | file | A |
+| Police station: rubber stamp, papers, a ceiling fan, a wireless crackle | SFX | Have (room_sound.gd) | file | A |
 | Questioning table: the taps on the table | SFX | Have (table.gd) | code | |
-| Court: the bench clerk's call, the hall's murmur, papers (no gavel: Indian courts don't use one) | SFX | Need | file | A |
-| Prison: iron gate clang, keys, the count bell, the barrack's echo | SFX | Need | file | A |
+| Court: the bench clerk's call, the hall's murmur, papers (no gavel: Indian courts don't use one) | SFX | Have, but the clerk's call (a voice line) | file | A |
+| Prison: iron gate clang, keys, the count bell, the barrack's echo | SFX | Have, but the echo | file | A |
 | Prison: dust in the light from the high window | VFX | Need | code | B |
 | Raghavan's office (Fluxora): keyboard, mouse, printer, AC | SFX | Need | file | B |
 | Co-op bank: the token bell, a note counter's whirr | SFX | Need | file | B |
@@ -97,7 +97,7 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | Ringtone for a call, the dial tone, a call ending | SFX | Need (our own tune: no real brand's sound) | code | A |
 | Payment done chime (our own, not a real app's), payment failed | SFX | Need | code | A |
 | Phone camera shutter and a white flash for a photo | SFX+VFX | Need | code | A |
-| Papers: picking up, turning a page, putting down | SFX | Need | file | A |
+| Papers: picking up, turning a page, putting down | SFX | Have (the newspaper, the evidence wall) | file | A |
 | Evidence pinned to the wall: the pin, the string | SFX | Have (wall.gd thump) / Need (pin) | file | B |
 | Keypad beeps, the safe's dial clicks, the lock opening | SFX | Need | code | A |
 | A clue found: a soft glow on the thing, a quiet chime | VFX+SFX | Chime Have; no glow, by the 2026-12-06 decision (investigation_clues.json: no glow, no prompt) | code | A |
