@@ -7,8 +7,9 @@ extends RefCounted
 ##   block   a dull tap on forearms
 ##   fall    a body on concrete: a low thud and the scuff after
 ##   swish   air past a fist or a foot, rising (a wind-up you can hear)
-## play(kind, at, parent): a one-shot 3D sound at `at`, freed when done.
+## play(kind, at, parent): a one-shot 3D sound at `at`, freed when done, and what it shows (_show: dust, a shake).
 
+const Vfx := preload("res://scripts/fx/vfx.gd")
 static var _cache := {}
 
 
@@ -24,6 +25,22 @@ static func play(kind: String, at: Vector3, parent: Node, db := 0.0) -> void:
 	p.global_position = at
 	p.play()
 	p.finished.connect(p.queue_free)
+	_show(kind, at, parent)
+
+
+## What a blow shows (the user, 2026-12-15: effects for everything; vfx.gd): a small burst of dust where it lands, a
+## bigger one where a man hits the floor, and a short shake of the view for the heavy ones when it's close.
+static func _show(kind: String, at: Vector3, parent: Node) -> void:
+	match kind:
+		"head", "body":
+			Vfx.spawn(parent, "hit", at, Vector3.UP, 0.7 if kind == "head" else 0.9)
+			Vfx.shake(parent, 0.025 if kind == "head" else 0.03, 0.18, at)
+		"heavy":
+			Vfx.spawn(parent, "hit", at, Vector3.UP, 1.3)
+			Vfx.shake(parent, 0.07, 0.3, at)
+		"fall":
+			Vfx.spawn(parent, "dust", Vector3(at.x, at.y - 0.5, at.z) if at.y > 0.4 else at, Vector3.UP, 1.4)
+			Vfx.shake(parent, 0.045, 0.25, at)
 
 
 static func sound(kind: String) -> AudioStreamWAV:

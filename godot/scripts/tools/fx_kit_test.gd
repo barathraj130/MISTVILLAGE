@@ -59,7 +59,19 @@ func _run() -> void:
 		made.append(fx)
 		_check(fx is CPUParticles3D and fx.emitting and fx.global_transform.basis.y.normalized().is_equal_approx(Vector3(0.3, 1, 0).normalized()), "vfx %s bursts along the normal" % e)
 	_check(Vfx.spawn(scene, "no_such_effect", Vector3.ZERO) == null, "an unknown effect is nothing")
+	var cam := Camera3D.new()                            # (a shake: the view's offsets move, then settle back)
+	scene.add_child(cam)
+	cam.make_current()
+	cam.h_offset = 0.1
+	Vfx.shake(scene, 0.08, 0.25, Vector3(0, 0, -2))
+	await create_timer(0.1).timeout
+	_check(absf(cam.h_offset - 0.1) > 0.0001 or absf(cam.v_offset) > 0.0001, "a shake moves the view")
+	Vfx.shake(scene, 0.08, 0.25, Vector3(0, 0, -40))
+	_check(true, "a shake 40 m off does nothing (no error)")
+	var Synth := preload("res://scripts/audio/synth.gd")
+	_check(Sfx.takes("ui_tap").size() == 1 and Sfx.takes("ui_tap")[0] == Synth.make("ui_tap"), "a code-made sound stands in for a missing file")
 	await create_timer(3.5).timeout
+	_check(is_equal_approx(cam.h_offset, 0.1) and is_equal_approx(cam.v_offset, 0.0), "the view settles back where it was")
 	var left := made.filter(func(n): return is_instance_valid(n)).size()
 	_check(left == 0, "every vfx freed itself (%d left)" % left)
 	_check(not is_instance_valid(p2), "the 2D one-shot freed itself")

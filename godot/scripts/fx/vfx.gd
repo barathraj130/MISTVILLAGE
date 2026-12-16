@@ -4,7 +4,8 @@ extends RefCounted
 ##   Vfx.spawn(self, "dust", pos)                    a puff of dust (a fall, a kick, a car off the road)
 ##   Vfx.spawn(self, "sparks", pos, normal, 1.5)     bigger, thrown along the surface's normal
 ## Presets (PRESETS): dust, smoke, sparks, splash, glass, debris, hit (a blow landing: a small burst of dust).
-## Also the shared pieces drive_fx.gd builds its trails from: soft_dot() and quad().
+## Vfx.shake(self, 0.05, 0.25, at): the view shakes a little and settles (a heavy blow, a fall), less the further
+## `at` is from the camera, nothing past 12 m. Also the shared pieces drive_fx.gd builds its trails from: soft_dot() and quad().
 ## --vfxlog: each effect printed (testing).
 
 const PRESETS := {
@@ -94,3 +95,41 @@ static func spawn(from: Node, effect: String, at: Vector3, normal := Vector3.UP,
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 	return p
+
+
+## A short shake of the view: the camera's own offsets (h_offset, v_offset), so whatever moves the camera keeps
+## doing so; back to where they were when it's done. A shake already going is outdone, not stacked.
+static func shake(from: Node, strength: float, dur: float, at = null) -> void:
+	if from == null or not from.is_inside_tree() or "--noshake" in OS.get_cmdline_user_args():
+		return
+	var cam := from.get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	if at is Vector3:
+		var d := cam.global_position.distance_to(at)
+		if d > 12.0:
+			return
+		strength *= clampf(1.0 - (d - 3.0) / 9.0, 0.0, 1.0)
+	if strength <= 0.002:
+		return
+	if cam.has_meta("shake_tween"):
+		var old = cam.get_meta("shake_tween")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var h0: float = cam.get_meta("shake_h0", cam.h_offset)
+	var v0: float = cam.get_meta("shake_v0", cam.v_offset)
+	cam.set_meta("shake_h0", h0)
+	cam.set_meta("shake_v0", v0)
+	var tw := cam.create_tween()
+	var steps := maxi(3, int(dur / 0.03))
+	for i in steps:
+		var k := strength * (1.0 - float(i) / steps)
+		tw.tween_property(cam, "h_offset", h0 + randf_range(-k, k), dur / steps)
+		tw.parallel().tween_property(cam, "v_offset", v0 + randf_range(-k, k) * 0.7, dur / steps)
+	tw.tween_property(cam, "h_offset", h0, 0.04)
+	tw.parallel().tween_property(cam, "v_offset", v0, 0.04)
+	tw.tween_callback(func():
+		cam.remove_meta("shake_h0")
+		cam.remove_meta("shake_v0")
+		cam.remove_meta("shake_tween"))
+	cam.set_meta("shake_tween", tw)
