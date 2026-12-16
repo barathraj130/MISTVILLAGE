@@ -2,7 +2,7 @@
 
 **Done 2026-12-16** (approved): the 32 Pixabay picks are in `godot/assets/sfx/` (sources in its SOURCES.md), cut,
 levelled and wired in. The Kenney packs were skipped: kenney.nl refuses downloads from outside a browser, and
-Pixabay already covered the doors, latch and page turns. Handcuffs are in but not yet played (no arrest step uses them).
+Pixabay already covered the doors, latch and page turns. All of them now play: the handcuffs and the prison gate on the Coimbatore Central Jail card.
 
 Everything here is free for a sold game with no credit needed. Nothing is downloaded until you approve this list.
 - **Kenney** (kenney.nl): CC0.

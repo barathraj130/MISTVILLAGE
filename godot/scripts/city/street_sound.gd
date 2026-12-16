@@ -17,6 +17,8 @@ var _hum: AudioStreamPlayer
 var _night: AudioStreamPlayer
 var _bed: AudioStreamPlayer                 # a recorded Indian street under the made rumble (assets/sfx/street_india)
 var _market: AudioStreamPlayer              # a market's crowd where the road is busiest, by day (assets/sfx/market_crowd)
+var _autos: Array = []                      # AudioStreamPlayer3D: the putter of the nearest autos, following them
+var _pass_cd := 0.0                         # (a car going close past: not two at once)
 var _ready_sounds := false
 var _task := -1
 var _rng := RandomNumberGenerator.new()
@@ -62,6 +64,17 @@ func _start() -> void:
 	_night.volume_db = -80.0
 	add_child(_night)
 	_night.play(_rng.randf() * LOOP_SECS * 0.9)
+	var putter := Sfx.looped("auto_putter")
+	if putter:
+		for i in 2:
+			var ap := AudioStreamPlayer3D.new()
+			ap.stream = putter
+			ap.unit_size = 3.0
+			ap.max_distance = 40.0
+			ap.volume_db = -80.0
+			add_child(ap)
+			ap.play(_rng.randf() * 9.0)
+			_autos.append(ap)
 	_bed = _bed_player("street_india")
 	_market = _bed_player("market_crowd")
 	for i in 6:
@@ -125,6 +138,7 @@ func _process(dt: float) -> void:
 	if _market:
 		var m := smoothstep(0.55, 0.9, busy) * day * _out
 		_market.volume_db = move_toward(_market.volume_db, linear_to_db(maxf(m, 0.0001)) - 10.0, dt * 20.0)
+	_traffic_sounds(at, dt)
 	if _out < 0.2:
 		return
 	for k in _t:
@@ -148,6 +162,53 @@ func _process(dt: float) -> void:
 		_t["bell"] = _rng.randf_range(35.0, 80.0)
 		if (h > 5.5 and h < 8.0) or (h > 18.0 and h < 20.0):
 			_play_flat(RoomSound.sound("bell"), -20.0)
+
+
+## What the traffic round him does (assets/sfx): the nearest autos putter as they go (two players that follow them);
+## a bus or a lorry pulling up hisses its air brakes; a car about to go close past him (within 6 m, quick) plays a
+## recorded pass-by from where it will pass, timed so its loudest is as it goes by. Indoors: the autos fade.
+func _traffic_sounds(at: Vector3, dt: float) -> void:
+	_pass_cd -= dt
+	var autos: Array = []
+	if city and city.traffic:
+		for v in city.traffic.vehicles:
+			var pos: Vector3 = v["pos"]
+			var d := pos.distance_to(at)
+			if d > 60.0:
+				continue
+			var k := str(v["kind"])
+			var sp := float(v["speed"])
+			if k == "auto" and d < 40.0:
+				autos.append([d, pos])
+			elif k == "bus" or k == "lorry":                # (pulled up from going along: the brakes' hiss)
+				var was := float(v.get("_snd_sp", sp))
+				v["_snd_sp"] = sp
+				if was > 3.0 and sp < 0.4 and d < 45.0 and _out > 0.2:
+					Sfx.play(self, "air_brake", pos + Vector3.UP * 0.8, -6.0, 0.05)
+					counts["air_brake"] = int(counts.get("air_brake", 0)) + 1
+			elif sp > 7.0 and _pass_cd <= 0.0 and _out > 0.2 and d < 35.0 and Time.get_ticks_msec() - int(v.get("_snd_pass", -99999)) > 15000:
+				var vel: Vector3 = (v["fwd"] as Vector3) * sp
+				var rel := pos - at
+				var tc := -rel.dot(vel) / maxf(vel.length_squared(), 0.01)
+				var miss := (rel + vel * tc).length()
+				if tc > 1.6 and tc < 2.4 and miss < 6.0:      # (the recording's loudest is ~2 s in)
+					v["_snd_pass"] = Time.get_ticks_msec()
+					_pass_cd = 2.5
+					Sfx.play(self, "traffic_pass", at + rel + vel * tc + Vector3.UP * 0.6, -8.0, 0.06)
+					counts["pass"] = int(counts.get("pass", 0)) + 1
+	autos.sort_custom(func(a, b): return a[0] < b[0])
+	for i in _autos.size():
+		var ap: AudioStreamPlayer3D = _autos[i]
+		var want := -80.0
+		if i < autos.size():
+			ap.global_position = (autos[i][1] as Vector3) + Vector3.UP * 0.6
+			want = -4.0 + linear_to_db(maxf(_out, 0.0001))
+			if not ap.has_meta("on"):                         # (testing: how many times an auto was taken up)
+				ap.set_meta("on", true)
+				counts["auto"] = int(counts.get("auto", 0)) + 1
+		elif ap.has_meta("on"):
+			ap.remove_meta("on")
+		ap.volume_db = move_toward(ap.volume_db, want, dt * 40.0)
 
 
 func _bed_player(sound: String) -> AudioStreamPlayer:

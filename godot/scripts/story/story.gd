@@ -5517,6 +5517,11 @@ func _refresh() -> void:
 	match kind:
 		"card":
 			Sfx.play(self, "chapter", null, -10.0, 0.0)      # (a low, warm swell under the card: synth.gd)
+			var sfx_i := 0
+			for snd in cur.get("sfx", []):                   # (a card's own sounds, in turn: "sfx": ["handcuffs", ...])
+				var nm := str(snd)
+				get_tree().create_timer(0.5 + sfx_i * 1.3).timeout.connect(func(): Sfx.play(self, nm, null, -6.0))
+				sfx_i += 1
 			big.text = tr_(cur.get("big", ""))
 			small.text = tr_(cur.get("small", ""))
 			if cur.get("missed", false) and not (flags.get("court_missed", []) as Array).is_empty():

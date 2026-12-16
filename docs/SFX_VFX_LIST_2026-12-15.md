@@ -14,12 +14,12 @@ station, prison, Raghavan's office, court, co-op bank, CCTV shop, godown, showro
 | His car: engine, gears, road noise by surface, tyre squeal, horn, crash crunch | SFX | Have | code | |
 | Tyre smoke, dust, spray, exhaust puff, headlamp glow, rain on the car | VFX | Have (5267533) | code | |
 | Door open / shut when he gets in or out | SFX | Have (city_test.gd) | file | A |
-| Engine start (car key, scooter self-start, motorbike kick) | SFX | Have (car, scooter; kick recorded, not yet used) | file | A |
+| Engine start (car key, scooter self-start, motorbike kick) | SFX | Have (car, scooter, the motorbike's kick) | file | A |
 | Indicator tick inside the car | SFX | Need | code | B |
 | Wipers' swish in the rain | SFX | Need | code | B |
 | Seat-belt click, handbrake ratchet | SFX | Need | file | B |
 | Traffic: engines going past, other drivers' horns | SFX | Have (horns), engines thin | both | A |
-| Auto-rickshaw's two-stroke putter, bus air brakes, lorry's horn | SFX | Horns Have (street_sound.gd); putter and air brake recorded, not yet played | file | A |
+| Auto-rickshaw's two-stroke putter, bus air brakes, lorry's horn | SFX | Have (street_sound.gd: the nearest autos putter, buses and lorries hiss as they pull up, their own horns; cars passing close) | file | A |
 | Police whistle at the barricade, siren of the 108 | SFX | Have (whistle: city_police.gd) | file | A |
 | Exhaust from buses and lorries, dust behind traffic on dirt | VFX | Need | code | B |
 | Brake lights' glow on the cars ahead at night | VFX | Need | code | B |

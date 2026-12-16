@@ -16025,6 +16025,10 @@
   {
    "do": "card",
    "when": "convicted",
+   "sfx": [
+    "handcuffs",
+    "prison_gate"
+   ],
    "big": {
     "en": "Coimbatore Central Jail",
     "ta": "கோவை மத்திய சிறை"

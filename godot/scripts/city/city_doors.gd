@@ -14,6 +14,7 @@ extends Node3D
 ## walking through) and the sound of them (room_sound.gd).
 ## E by the doorway inside (or walking out through it) brings you back out where you went in.
 const Prof := preload("res://scripts/drive/prof.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 const ROOMS := "res://assets/interiors/room_%s.glb"
 const Crowd := preload("res://scripts/city/crowd.gd")
@@ -312,6 +313,7 @@ func enter(d: Dictionary, walker: Node3D) -> void:
 	if not ResourceLoader.exists(path):
 		return
 	inside = d
+	_latch(d)
 	_room = (load(path) as PackedScene).instantiate() as Node3D
 	if path.ends_with("_ao.glb"):
 		load("res://scripts/city/city_streamer.gd").use_baked_ao(_room)
@@ -398,10 +400,17 @@ func enter(d: Dictionary, walker: Node3D) -> void:
 	print("DOOR in %s (%s)%s" % [d["room"], d["key"], (" · %d people" % people) if people > 0 else ""])
 
 
+## A house's front gate: its latch as he goes in or out (assets/sfx/gate_latch).
+func _latch(d: Dictionary) -> void:
+	if str(d.get("room", "")) == "home" or str(d.get("room", "")).begins_with("house_"):
+		Sfx.play(self, "gate_latch", null, -10.0)
+
+
 func leave(walker: Node3D) -> void:
 	if inside.is_empty():
 		return
 	var d := inside
+	_latch(d)
 	_drop_room()
 	var at: Vector3 = d["pos"] + d["out"] * 1.4
 	var road := _road_side(at, d["pos"], d["out"])       # out to the street: on the footpath by the road, facing it
