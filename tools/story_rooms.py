@@ -1615,9 +1615,16 @@ def cornice(W, D, h, m):
         box((s * (W / 2 - 0.03), 0, h - 0.05), (0.06, D, 0.1), m)
 
 
-def skirting(W, D, m, door_x=None, door_w=1.0):
+def skirting(W, D, m, door_x=None, door_w=1.0, side_doors=()):
+    """side_doors: (side 'L'|'R', centre along it, width): doorways in the side walls the board stops at (the
+    home's bathroom: it ran straight across, a 10 cm step he couldn't walk over, the user 2026-12-19)."""
     for s in (-1, 1):
-        box((s * (W / 2 - 0.01), 0, 0.05), (0.02, D, 0.1), m)
+        a = -D / 2
+        for side, c, ww in sorted([sd for sd in side_doors if (sd[0] == "L") == (s < 0)], key=lambda sd: sd[1]):
+            if c - ww / 2 - a > 0.01:
+                box((s * (W / 2 - 0.01), (a + c - ww / 2) / 2, 0.05), (0.02, c - ww / 2 - a, 0.1), m)
+            a = c + ww / 2
+        box((s * (W / 2 - 0.01), (a + D / 2) / 2, 0.05), (0.02, D / 2 - a, 0.1), m)
     box((0, D / 2 - 0.01, 0.05), (W, 0.02, 0.1), m)
     if door_x is None:
         return
@@ -1634,7 +1641,7 @@ def home_detail(T):
     steel = mat("steel", (0.74, 0.75, 0.77), 0.32, 0.55)
     brass = mat("brass", (0.8, 0.6, 0.25), 0.3, 1.0)
     door_leaf(-1.7, -D / 2, 0.95, teak, -1)
-    skirting(W, D, mat("skirting_red", (0.32, 0.08, 0.05), 0.3), -1.2, 1.0)
+    skirting(W, D, mat("skirting_red", (0.32, 0.08, 0.05), 0.3), -1.2, 1.0, side_doors=[("L", -0.45, 0.8)])
     cornice(W, D, H, mat("cornice_white", (0.95, 0.95, 0.93), 0.9))
     # a handloom rug in the hall, slippers just inside the door, an umbrella on a nail
     box((-0.6, 0.0, 0.006), (1.8, 1.2, 0.012), mat("rug", (1, 1, 1), 0.95, tex=os.path.join(GTEX, "handloom_rug_base.jpg"), scale=1.2))
