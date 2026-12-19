@@ -97,7 +97,7 @@ func start(m: String, a: Rect2, language: String, host: Node) -> void:
 				"u": Vector2(rng.randf_range(-0.7, 0.7), -0.3 if up else 0.32)})
 	else:
 		stage = "wet"
-	_say("")
+	_say(L("Pour the water with the mug  ·  or press E", "மக்கால தண்ணி ஊத்து  ·  அல்லது E") if mode == "bath" else "")
 	if _audio == null:
 		_audio = AudioStreamPlayer.new()
 		_audio.volume_db = -8.0
@@ -337,6 +337,50 @@ func _body_cells() -> int:                      # how many soap cells his body h
 				n += 1
 	_cells_n = n
 	return n
+
+
+## E (or Space): the bath's next step done for you, he reacts as if you had (the user, 2026-12-19: too hard by hand).
+func easy_step() -> void:
+	if done or mode != "bath":
+		return
+	match stage:
+		"wet":
+			wet = 1.0
+			_play("splash")
+			_react("shiver", 1.0)
+			stage = "soap"
+			_say(L("Brrr! Cold! Now the soap  ·  E", "ப்ர்ர்ர்! இப்போ சோப்பு  ·  E"))
+		"soap":
+			var tries := 0
+			while foam.size() < 70 and tries < 4000:
+				tries += 1
+				var bp := Vector2(randf_range(-0.45, 0.45) * area.size.x, randf_range(-0.45, 0.45) * area.size.y)
+				if _on_body_wide(bp):
+					foam.append({"p": bp / _zk(), "r": randf_range(9, 19), "w": randf() * TAU})
+			_react("giggle", 1.0)
+			stage = "rinse"
+			_say(L("All soapy! Now rinse  ·  E", "முழுக்க சோப்பு! இப்போ கழுவு  ·  E"))
+		"rinse":
+			foam.clear()
+			_play("splash")
+			_react("squeeze", 0.8)
+			stage = "towel"
+			var tries := 0
+			while beads.size() < 14 and tries < 2000:
+				tries += 1
+				var bp := Vector2(randf_range(-0.45, 0.45) * area.size.x, randf_range(-0.45, 0.45) * area.size.y)
+				if _on_body_wide(bp):
+					beads.append({"p": bp})
+			_say(L("Squeaky clean! Now the towel  ·  E", "சுத்தம்! இப்போ டவல்  ·  E"))
+		"towel":
+			beads.clear()
+			wet = 0.0
+			stage = "fresh"
+			_wait = 1.5
+			sparkle = 1.5
+			_react("grin", 1.6)
+			_play("ting")
+			_say(L("Fresh as a jasmine!", "மல்லிகை மாதிரி ஃப்ரெஷ்!"))
 
 
 # ---- the hand ----

@@ -465,6 +465,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		elif e.keycode == KEY_BACKSPACE:
 			_otp_key("⌫")
 		accept_event()
+	elif kind == "ready" and not e.echo and e.keycode in [KEY_E, KEY_SPACE] and chore < chores.size() and chores[chore] == "bath":
+		groom.easy_step()                               # (E: the next step of the bath done for you)
+		queue_redraw()
+		accept_event()
 	elif kind == "ready" and e.keycode == KEY_Z and chore < chores.size() and chores[chore] == "bath":
 		groom.set_zoom(not groom.zoom)                  # the bath: whole, or close on his face
 		queue_redraw()

@@ -24,7 +24,7 @@ const BRUSH_HOME := Vector3(-4.86, SHELF_Y + 0.008, -0.27)
 const TUBE_HOME := Vector3(-5.12, SHELF_Y + 0.018, -0.25)
 const TUMBLER_HOME := Vector3(-4.78, SHELF_Y, -0.29)
 # the camera: over the shelf and his hand (taking the brush, the paste), then his face from his front right
-const SHOTS := {"shelf": [Vector3(-4.42, 2.02, 0.42), Vector3(-4.98, 1.45, -0.2)],
+const SHOTS := {"shelf": [Vector3(-4.6, 2.25, 0.25), Vector3(-4.98, 1.25, -0.27)],   # (high over his right shoulder: the tube left of the cup in view, not behind his head)
 	"face": [Vector3(-5.13, 1.76, -0.72), Vector3(-5.03, 1.66, 0.06)]}   # (from beyond the mirror wall: the near
 const FACE_NEAR := 0.44                                                  # plane cuts the wall and glass away)
 # the palette of the morning screens: cream, charcoal, forest green, wood
@@ -121,6 +121,8 @@ func begin(chore: String) -> void:
 	_cam_t = 0.0
 	_build_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_easy = false
+	_begun_ms = Time.get_ticks_msec()
 	_set_stage("take")
 
 
@@ -443,14 +445,14 @@ func _set_stage(s: String) -> void:
 	_t = 0.0
 	match s:
 		"take":
-			_say = _L("Drag his toothbrush to him", "டூத் பிரஷை அவரிடம் இழு")
+			_say = _L("Drag his toothbrush to him  ·  or press E", "டூத் பிரஷை அவரிடம் இழு  ·  அல்லது E")
 		"paste":
-			_say = _L("Drag the paste onto the brush", "பேஸ்ட்டை பிரஷ் மேல் இழு")
+			_say = _L("Drag the paste onto the brush  ·  or press E", "பேஸ்ட்டை பிரஷ் மேல் இழு  ·  அல்லது E")
 		"scrub":
-			_say = _L("Move and scrub the toothbrush across all three sections of your teeth.",
-				"மூன்று பக்கப் பற்களிலும் பிரஷை நகர்த்தித் தேய்.")
+			_say = _L("Scrub side to side on his mouth  ·  or press E",
+				"வாயில் பக்கவாட்டில் தேய்  ·  அல்லது E")
 		"rinse":
-			_say = _L("Drag the tumbler to him to rinse", "வாய் கொப்பளிக்க டம்ளரை அவரிடம் இழு")
+			_say = _L("Drag the tumbler to him to rinse  ·  or press E", "வாய் கொப்பளிக்க டம்ளரை அவரிடம் இழு  ·  அல்லது E")
 		"putback":
 			_say = _L("All clean.", "சுத்தம்.")
 	if _ui:
@@ -635,6 +637,13 @@ func _brush_head() -> Vector3:
 func _input(e: InputEvent) -> void:
 	if stage == "" or stage == "done" or cam == null or (skip and not "--brushinput" in OS.get_cmdline_user_args()):
 		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_E, KEY_SPACE, KEY_ENTER] \
+			and Time.get_ticks_msec() - _begun_ms > 400:  # (not the E that brought him here)
+		if not _easy:
+			_easy = true
+			_auto_t = 1.0
+		get_viewport().set_input_as_handled()
+		return
 	var k := Style.s(_ui) if _ui else 1.0
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -742,7 +751,7 @@ func _process(dt: float) -> void:
 	if stage == "" or cam == null:
 		return
 	_t += dt
-	var want := "face" if stage in ["scrub", "rinse", "rinsing", "putback"] else "shelf"
+	var want := "face" if stage in ["scrub", "rinsing", "putback"] else "shelf"   # (rinse: the tumbler to drag is on the shelf, in view)
 	if stage != "done" and want != _shot_name:          # to the other framing, eased
 		_shot_name = want
 		_cam_t = 0.0
@@ -783,7 +792,7 @@ func _process(dt: float) -> void:
 	_secs += dt
 	if skip and "--brushinput" in OS.get_cmdline_user_args():
 		_drive(dt)
-	elif skip:
+	elif skip or _easy:
 		_auto(dt)
 
 
@@ -961,6 +970,8 @@ func _mouse_scrub() -> void:
 
 ## --storyskip: it plays itself (the drags made as you would, a beat apart).
 var _auto_t := 0.0
+var _easy := false                                     # E pressed: he does it himself, the drags made for you (the
+var _begun_ms := 0                                     #  user, 2026-12-19: the drags were too hard)
 func _auto(dt: float) -> void:
 	_auto_t += dt
 	if _auto_t < 1.2:

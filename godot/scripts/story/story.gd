@@ -461,6 +461,9 @@ func _route_goal() -> void:
 	goal.modulate.a = 0.0
 	prompt.text = "   ·   ".join(keys)
 	prompt.visible = not keys.is_empty() and not city.hands.is_busy() and not city.phone.is_open
+	var sc: Node = tasks.scene_chore if tasks else null  # (brushing, dressing in 3D: their own words on screen, not "E: ...")
+	if sc and str(sc.get("stage")) not in ["", "done"]:
+		prompt.visible = false
 	if rest.is_empty() or city.phone == null:
 		return
 	if rest[0] != _goal_first:
@@ -3401,7 +3404,17 @@ func _walk_in(at_mark: String) -> void:
 		city.walker.run_speed = 4.2
 		city.add_child(city.walker)
 		Walker.avatar = ""
-	city.walker.spawn_at(m.global_position + Vector3.UP * 0.1, m.global_position - m.global_basis.z)
+	var at := m.global_position
+	if room:                                             # (a chair stands on the mark, where he sits: he'd start on it,
+		for rb in room.find_children("Body_Move_*", "RigidBody3D", true, false):   #  stood on top. A step behind it)
+			var cm := (rb as Node3D).find_children("*", "MeshInstance3D", true, false)
+			var c: Vector3 = (cm[0] as MeshInstance3D).global_transform * (cm[0] as MeshInstance3D).get_aabb().get_center() \
+				if not cm.is_empty() else (rb as Node3D).global_position
+			var d := c - at
+			if Vector2(d.x, d.z).length() < 0.45:
+				at += m.global_basis.z * 0.65
+				break
+	city.walker.spawn_at(at + Vector3.UP * 0.1, at - m.global_basis.z)
 	city.walker.activate()
 	car.visible = false
 	car.freeze = true
