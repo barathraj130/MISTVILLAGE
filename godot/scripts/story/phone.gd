@@ -827,6 +827,15 @@ func _draw_content(s: Rect2, glass: Rect2) -> void:
 				PK.round_button(self, rr.position + Vector2(rr.size.x - 24.0, 26.0), 13.0, PK.GREEN, "phone")
 		"map":
 			_title(s, APP_NAME["map"], APP_COL["map"])
+			if pins.is_empty():                            # (the user, 2026-12-19: an empty black page, "map shows nothing")
+				var cy := s.position.y + s.size.y * 0.42
+				draw_circle(Vector2(s.get_center().x, cy - 8.0), 16.0, Color(1, 1, 1, 0.12))
+				draw_colored_polygon(PackedVector2Array([Vector2(s.get_center().x - 14.0, cy), Vector2(s.get_center().x + 14.0, cy),
+					Vector2(s.get_center().x, cy + 22.0)]), Color(1, 1, 1, 0.12))
+				Hud.text(self, Vector2(s.position.x, cy + 56.0), L("No places saved yet", "இன்னும் இடம் எதுவும் சேமிக்கல"), 15.0, PK.FG, 600,
+					HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
+				Hud.text(self, Vector2(s.position.x, cy + 80.0), L("Places he looks up show here", "அவன் தேடும் இடங்கள் இங்க வரும்"), 12.0, PK.DIM,
+					400, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 			for i in mini(pins.size(), 6):
 				var rr := _row(i, 46.0)
 				_card(rr)

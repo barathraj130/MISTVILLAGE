@@ -1088,6 +1088,7 @@ func sit_down_at(seat: Vector3, yaw: float, pose := "Sit") -> void:
 	if anim == null or model == null:
 		return
 	_sat_from = global_position                           # (where he stood: back here if standing up leaves him in something)
+	set_chair(seat)
 	if _shape:                                             # (his body out of the way while he sits: stepping onto the
 		_shape.set_deferred("disabled", true)              #  seat it shoved the movable chair off, he sat on air)
 	CrowdClips.add(model, "m")
@@ -1136,6 +1137,7 @@ func stand_up_from_seat() -> void:
 		anim.play("Idle", 0.3)
 	if _shape:
 		_shape.set_deferred("disabled", false)
+	free_chair()
 	if _in_furniture():                                    # (stood up into a desk, a counter: the room's walls and
 		var stood := global_position                       #  furniture are one-sided, he'd walk out through them, the
 		var d := 0.08                                      #  user 2026-12-16: a step back toward the seat till he's
@@ -1149,6 +1151,39 @@ func stand_up_from_seat() -> void:
 
 
 var _sat_from := Vector3.INF
+var _chair: RigidBody3D = null
+
+
+func free_chair() -> void:
+	if is_instance_valid(_chair):                          # (the chair's its own again: it can be knocked about)
+		_chair.freeze = false
+		_chair.sleeping = true
+	_chair = null
+
+
+## The movable chair at a seat (story.gd _movables: Body_Move_*), set back on its feet where it was built and held
+## there while he sits (the user, 2026-12-19: walked into, it lay on its side and he sat in the air over it).
+func set_chair(seat: Vector3) -> void:
+	_chair = null
+	var best := 0.9
+	for n in get_tree().root.find_children("Body_Move_*", "RigidBody3D", true, false):
+		var rb := n as RigidBody3D
+		var r := rb.get_parent() as Node3D
+		if r == null or not rb.has_meta("home"):
+			continue
+		var home: Transform3D = r.global_transform * (rb.get_meta("home") as Transform3D)
+		var d := Vector2(home.origin.x - seat.x, home.origin.z - seat.z).length()
+		var d2 := Vector2(rb.global_position.x - seat.x, rb.global_position.z - seat.z).length()
+		if minf(d, d2) < best:
+			best = minf(d, d2)
+			_chair = rb
+	if _chair == null:
+		return
+	var r2 := _chair.get_parent() as Node3D
+	_chair.linear_velocity = Vector3.ZERO
+	_chair.angular_velocity = Vector3.ZERO
+	_chair.freeze = true
+	_chair.global_transform = r2.global_transform * (_chair.get_meta("home") as Transform3D)
 
 
 ## Is his body inside something fixed (a desk, a counter, a wall)? A slim column (his middle, from the knees up), so

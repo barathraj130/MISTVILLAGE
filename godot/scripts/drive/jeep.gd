@@ -2444,7 +2444,10 @@ func _apply_damage() -> void:
 			_glass.material_override = null
 		DamageStages.apply(self, st, _stage_keep, _wheels_keep_for(st) + _cab_parts + [_rider])
 		print("DAMAGE stage %d (%s)" % [st, DamageStages.STAGE_NAMES[st]])
-	_pull = clampf(front - 0.5, 0.0, 0.5) * 0.06 * (1.0 if float(damage["left"]) >= float(damage["right"]) else -1.0)
+	# a bent front pulls to the side that was hit; a hit square on the nose, or a two-wheeler's, doesn't pull at all
+	# (the user, 2026-12-19: it pulled him left after a head-on knock, left and right both undamaged)
+	var side := float(damage["left"]) - float(damage["right"])
+	_pull = 0.0 if two_wheeler or absf(side) < 0.15 else clampf(front - 0.5, 0.0, 0.5) * 0.06 * signf(side)
 	var total: float = damage["front"] + damage["rear"] + damage["left"] + damage["right"]
 	torque_mul = float(DRIVE_OF.get(vehicle, ["", 1.0])[1]) * (0.6 if total > 2.5 else 1.0)
 

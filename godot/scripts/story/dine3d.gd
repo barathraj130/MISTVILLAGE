@@ -109,6 +109,8 @@ func begin(spec: Dictionary) -> void:
 		g.tree.active = false                             #  player.gd doesn't run the walk once he's scripted)
 		g.held = true
 	_anim_mode = anim.callback_mode_process
+	if walker.has_method("set_chair"):                   # (the room's own chair there, on its feet and held: he was
+		walker.set_chair(_w(SEAT))                       #  put into it and it went over — the user, 2026-12-19)
 	walker.global_position = _w(SEAT)
 	model.global_rotation = Vector3(0.0, room.global_rotation.y + PI, 0.0)
 	anim.play("Sit", 0.3)
@@ -339,6 +341,12 @@ func _finish() -> void:
 	cam = null
 	anim.speed_scale = 1.0
 	walker.global_position = _w(SEAT + Vector3(0.5, 0.0, 0.1))   # (up and beside the chair)
+	if anim.has_animation("Idle"):                       # (on his feet: he stood beside it still in the seated pose)
+		anim.play("Idle", 0.3)
+	if g and g.has_method("resume"):
+		g.resume()
+	if walker.has_method("free_chair"):
+		walker.free_chair()
 	walker.set("scripted", false)
 	walker.activate()
 	print("DINE3D done: %s, %d of %d bites, energy +%.0f" % [dish_id, _eaten, _total, e])
