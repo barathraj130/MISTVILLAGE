@@ -209,14 +209,52 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotation.y -= event.relative.x * mouse_sensitivity * Settings.look()
-		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity * Settings.look(), -1.45, 1.45)
+		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity * Settings.look(), _pitch_lo(), 1.45)
 		head.rotation.x = _pitch
+		_look_idle = 0.0
 	elif InputMap.has_action("camera_view") and event.is_action_pressed("camera_view"):
 		_set_view(not third_person)
 	elif event.is_action_pressed("release_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## How far down the camera may look: from behind him, not from over his head (the user, 2026-12-19: looking down
+## steeply the camera went up through the ceiling and showed the roof). First person: right down, as before.
+func _pitch_lo() -> float:
+	return -0.7 if third_person else -1.45
+
+
+## Under the ceiling: a ray up from his head; the camera kept 0.2 m below what it meets (the spring arm alone let
+## it through a room's ceiling).
+func _process(_dt: float) -> void:
+	if not third_person or camera == null or not camera.current:
+		return
+	var from := head.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 3.5)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var top: float = (hit["position"] as Vector3).y - 0.2
+		if camera.global_position.y > top:
+			camera.global_position.y = maxf(top, from.y)
+
+
+## The camera comes back behind his head (the user, 2026-12-19: "every time camera should be at back of his head"):
+## a moment after the mouse lets it be, it swings round behind him and levels to just over his shoulder; walking
+## sideways it waits (turning it then would walk him in a circle).
+var _look_idle := 0.0
+const BEHIND_AFTER := 0.8
+func _behind_him(delta: float, input: Vector2) -> void:
+	_look_idle += delta
+	if not third_person or _look_idle < BEHIND_AFTER or model == null:
+		return
+	var k := 1.0 - exp(-delta * 3.0)
+	if not (absf(input.x) > 0.3 and absf(input.x) > absf(input.y)):
+		rotation.y = lerp_angle(rotation.y, _model_yaw - PI, k)
+	_pitch = lerpf(_pitch, -0.18, k)
+	head.rotation.x = _pitch
 
 
 func _physics_process(delta: float) -> void:
@@ -252,8 +290,10 @@ func _physics_process_timed(delta: float) -> void:
 			var look := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 			if look.length() > 0.15:
 				rotation.y -= look.x * 2.6 * delta * Settings.look()
-				_pitch = clampf(_pitch - look.y * 1.8 * delta * Settings.look(), -1.45, 1.45)
+				_pitch = clampf(_pitch - look.y * 1.8 * delta * Settings.look(), _pitch_lo(), 1.45)
 				head.rotation.x = _pitch
+				_look_idle = 0.0
+			_behind_him(delta, input)
 		var dir := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
 		var running := Input.is_action_pressed("run") if auto_input == Vector2.INF else auto_run
 		var speed := (run_speed if running else walk_speed) * minf(input.length(), 1.0)   # (a stick half pushed: slower)

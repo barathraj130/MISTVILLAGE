@@ -12,8 +12,9 @@ const Sfx := preload("res://scripts/audio/sfx.gd")
 ## who, where → [clip, what's in her hand, seconds at it (min, max)]
 const PLAN := {
 	"amma_kitchen": [["Stir", "ladle", 14.0, 24.0], ["Wipe", "cloth", 8.0, 14.0], ["Arrange", "", 8.0, 12.0], ["Stir", "ladle", 10.0, 18.0]],
-	"amma": [["Fold", "", 10.0, 18.0], ["Sweep", "broom", 10.0, 16.0], ["PhoneLook", "phone", 6.0, 10.0]],
-	"divya": [["PhoneLook", "phone", 12.0, 22.0], ["Sweep", "broom", 8.0, 14.0], ["Fold", "", 8.0, 14.0], ["PhoneLook", "phone", 10.0, 16.0]],
+	# (no "Fold": with nothing in her hands it was her arms crossed and twisted — the user, 2026-12-19)
+	"amma": [["Sweep", "broom", 10.0, 16.0], ["PhoneLook", "phone", 6.0, 10.0]],
+	"divya": [["PhoneLook", "phone", 12.0, 22.0], ["Sweep", "broom", 8.0, 14.0], ["PhoneLook", "phone", 10.0, 16.0]],
 }
 
 var actor: Node3D
