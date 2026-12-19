@@ -239,7 +239,8 @@ func _draw_where(k: float, vs: Vector2) -> void:
 	var has_obj := _objective != ""
 	var oh := 0.0
 	if has_obj:
-		oh = lerpf(96.0, 34.0, _fold) * k
+		var two := _fold_two(k, 420.0 * k)
+		oh = lerpf(96.0, 56.0 if two else 34.0, _fold) * k
 	var r := Rect2(x, y, w, lines_h + oh)
 	UI.panel(self, r, k, 1.0, UI.AMBER if has_obj else Color(0, 0, 0, 0))
 	UI.text(self, Vector2(x + 20.0 * k, y + 26.0 * k), head, 16.0 * k, UI.INK, 600)
@@ -255,8 +256,10 @@ func _draw_where(k: float, vs: Vector2) -> void:
 		dist_s = "%.1f km" % (dd / 1000.0) if dd > 950.0 else "%d m" % (int(dd / 10.0) * 10)
 	if _fold >= 0.99:                                    # folded: the objective's first line and the distance, small
 		draw_line(Vector2(x + 20.0 * k, y + lines_h), Vector2(r.end.x - 20.0 * k, y + lines_h), UI.FAINT, maxf(1.0, k))
-		UI.text(self, Vector2(x + 20.0 * k, y + lines_h + 23.0 * k), _objective.get_slice("\n", 0), 14.0 * k, UI.INK, 500,
-			HORIZONTAL_ALIGNMENT_LEFT, w - 120.0 * k)
+		# (on two lines when it's long: cut at one, its end was lost, the key with it — the user, 2026-12-19: "( / )"
+		#  for the hazards never showed)
+		draw_multiline_string(UI.font(500), Vector2(x + 20.0 * k, y + lines_h + 23.0 * k), _objective.get_slice("\n", 0),
+			HORIZONTAL_ALIGNMENT_LEFT, w - 120.0 * k, int(14.0 * k), 2, UI.INK)
 		if dist_s != "":
 			UI.text(self, Vector2(x, y + lines_h + 23.0 * k), dist_s, 13.0 * k, UI.GREEN, 700, HORIZONTAL_ALIGNMENT_RIGHT, w - 20.0 * k)
 		return
@@ -274,6 +277,10 @@ func _draw_where(k: float, vs: Vector2) -> void:
 		w - 40.0 * k, int(17.0 * k), 2, UI.fade(UI.INK, a))
 	if dist_s != "":
 		UI.text(self, Vector2(x, y + lines_h + 24.0 * k), dist_s, 13.0 * k, UI.fade(UI.GREEN, a), 700, HORIZONTAL_ALIGNMENT_RIGHT, w - 20.0 * k)
+
+
+func _fold_two(k: float, w: float) -> bool:
+	return UI.width_of(_objective.get_slice("\n", 0), 14.0 * k, 500) > w - 120.0 * k
 
 
 # ---- notifications and subtitles ----

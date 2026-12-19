@@ -129,6 +129,7 @@ var drive_kind := "diesel_suv"     # this vehicle's DRIVE profile, and what it r
 var ratios: Array = RATIOS
 var final_drive := FINAL
 var reverse_ratio := REVERSE
+var _paddle_t := 0.0                # a two-wheeler walked back by his feet: how long the brake's been held at a stop
 var idle_rpm := IDLE
 var redline := REDLINE
 var _curve: Array = []
@@ -2159,6 +2160,15 @@ func _physics_process_body(delta: float) -> void:
 		br = maxf(br, (0.5 + rpm / redline * 2.4) * mass / 1500.0)
 	if in_handbrake:
 		br = brake_full * 1.2
+	# a two-wheeler has no reverse gear: held on the brake at a stop, he walks it back with his feet, slowly (the
+	# user, 2026-12-19: it wouldn't reverse)
+	if two_wheeler and not manual and _brk > 0.3 and _thr < 0.05 and speed < 0.3 and not in_handbrake:
+		_paddle_t += delta
+		if _paddle_t > 0.35:
+			br = 0.0
+			drive_force = -mass * 1.6 if speed > -1.0 else 0.0
+	else:
+		_paddle_t = 0.0
 	# the road's grip caps what the tyres can do (VehicleWheel3D's friction doesn't limit the brakes or the drive by
 	# itself): about 1 g on dry tarmac, 0.7 wet, less off the road. Braking past it is lost, as ABS loses it (he
 	# keeps steering), and the tyres squeal; the drive past it spins them.

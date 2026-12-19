@@ -1021,8 +1021,65 @@ static func _has_median(r: Dictionary) -> bool:
 	return int(r["o"]) == 0 and (r["c"] in ["trunk", "motorway", "primary"] or float(r["w"]) >= 11.0)
 
 
+## Where other roads meet a divided road along its length, not only at its ends (the user, 2026-12-19: a turning,
+## and the median ran straight across it): road index → [[point (x, z), how far round it stays open]]. A meeting
+## is another road's end that is a junction (c0 / c1 set) near this road's line, or another road crossing it.
+static func _median_gaps(roads: Array) -> Dictionary:
+	var out := {}
+	var segs: Array = []                                 # [road index, a, b] of every road, flat
+	var ends: Array = []                                 # [road index, point, its half width]: roads that end at a junction
+	for ri in roads.size():
+		var r: Dictionary = roads[ri]
+		var p: PackedFloat32Array = r["p"]
+		var cnt := p.size() / 3
+		if cnt < 2:
+			continue
+		var plen := 0.0
+		for i in cnt - 1:
+			var a := Vector2(p[i * 3], p[i * 3 + 2])
+			var b := Vector2(p[i * 3 + 3], p[i * 3 + 5])
+			segs.append([ri, a, b])
+			plen += a.distance_to(b)
+		if float(r["c0"]) > 0.0 and float(r["a0"]) < 0.05:
+			ends.append([ri, Vector2(p[0], p[2]), float(r["w"]) * 0.5])
+		if float(r["c1"]) > 0.0 and float(r["a0"]) + plen > float(r["len"]) - 0.05:
+			ends.append([ri, Vector2(p[(cnt - 1) * 3], p[(cnt - 1) * 3 + 2]), float(r["w"]) * 0.5])
+	for ri in roads.size():
+		var r: Dictionary = roads[ri]
+		if not _has_median(r):
+			continue
+		var hw := float(r["w"]) * 0.5
+		var list: Array = []
+		for s in segs:
+			if int(s[0]) != ri:
+				continue
+			var a: Vector2 = s[1]
+			var b: Vector2 = s[2]
+			for e in ends:                               # a road ending on this one (a side street, a T)
+				if int(e[0]) == ri:
+					continue
+				var q: Vector2 = e[1]
+				if Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q) < hw + 2.0:
+					list.append([q, float(e[2]) + 4.0])
+			for o in segs:                               # a road crossing it
+				if int(o[0]) == ri or _has_same_line(roads[int(o[0])], r):
+					continue
+				var x = Geometry2D.segment_intersects_segment(a, b, o[1], o[2])
+				if x != null:
+					list.append([x as Vector2, float(roads[int(o[0])]["w"]) * 0.5 + 4.0])
+		if not list.is_empty():
+			out[ri] = list
+	return out
+
+
+## (two pieces of the same road, cut at a tile's edge: not a crossing)
+static func _has_same_line(o: Dictionary, r: Dictionary) -> bool:
+	return o["c"] == r["c"] and absf(float(o["len"]) - float(r["len"])) < 0.01 and absf(float(o["w"]) - float(r["w"])) < 0.01
+
+
 ## The median: 1.2 m wide, 0.25 m high, kerbs painted black and yellow, a planted top; it stops short of each
 ## junction (the way's clear zones) so traffic can turn; solid to drive into.
+static var _gap_n := 0                                 # (median pieces left open at mid-way junctions: --mediangaps prints it)
 func _medians(roads: Array, out: Dictionary) -> void:
 	var t := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
 	var faces := PackedVector3Array()
@@ -1030,9 +1087,12 @@ func _medians(roads: Array, out: Dictionary) -> void:
 	var black := Color(0.06, 0.06, 0.06)
 	var yellow := Color(0.85, 0.66, 0.08)
 	var soil := Color(0.3, 0.22, 0.15)
-	for r in roads:
+	var gaps := _median_gaps(roads)
+	for ri in roads.size():
+		var r: Dictionary = roads[ri]
 		if not _has_median(r):
 			continue
+		var open_at: Array = gaps.get(ri, [])
 		var p: PackedFloat32Array = r["p"]
 		var cnt := p.size() / 3
 		if cnt < 2:
@@ -1054,6 +1114,15 @@ func _medians(roads: Array, out: Dictionary) -> void:
 			var a0 := along
 			along += Vector3(b - a).length()
 			if a0 < c0 or along > L - c1:                    # leave the junction open
+				continue
+			var shut := false                                # (a side road joining or crossing mid-way: open there too)
+			for g in open_at:
+				var gp: Vector2 = g[0]
+				if Geometry2D.get_closest_point_to_segment(gp, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(gp) < float(g[1]):
+					shut = true
+					break
+			if shut:
+				_gap_n += 1
 				continue
 			var sd := Vector3(seg.z, 0, -seg.x) / sl * hw
 			var up := Vector3(0, hh, 0)

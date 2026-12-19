@@ -86,6 +86,25 @@ func _ready() -> void:
 	_buzz.stream = _tone([[180.0, 0.18], [0.0, 0.08], [180.0, 0.18]], 0.5, true)
 	_buzz.volume_db = -8.0
 	add_child(_buzz)
+	for arg in OS.get_cmdline_user_args():            # (testing: --phoneclick=SECS,APP: up, a real click on the app)
+		if arg.begins_with("--phoneclick="):
+			var pv := arg.get_slice("=", 1).split(",")
+			get_tree().create_timer(float(pv[0])).timeout.connect(func():
+				hold(true)
+				await get_tree().create_timer(1.0).timeout
+				var at: Vector2 = _app_rect(APPS.find(pv[1])).get_center()
+				print("PHONECLICK before: open=%s app='%s' mouse_mode=%d at %s" % [is_open, app, Input.mouse_mode, at])
+				for down in [true, false]:
+					var ev := InputEventMouseButton.new()
+					ev.button_index = MOUSE_BUTTON_LEFT
+					ev.pressed = down
+					ev.position = at
+					ev.global_position = at
+					Input.parse_input_event(ev)
+					await get_tree().process_frame
+				await get_tree().create_timer(0.5).timeout
+				var hov = get_viewport().gui_get_hovered_control() if get_viewport().has_method("gui_get_hovered_control") else null
+				print("PHONECLICK after: open=%s app='%s' hovered=%s" % [is_open, app, hov.get_path() if hov else "none"]))
 	for arg in OS.get_cmdline_user_args():            # (testing: --snapat=SECS,PATH a screenshot, then quit)
 		if arg.begins_with("--snapat="):
 			var v := arg.get_slice("=", 1).split(",")
@@ -125,6 +144,31 @@ func note(text, buzz := true) -> void:
 func message(from, text, time := "") -> void:
 	messages.push_front({"from": from, "text": text, "time": time if time != "" else _now(), "read": false})
 	_arrive()
+
+
+## The numbers he has from the start (the user, 2026-12-19: Contacts opened on an empty page): home, and sir. A
+## call to one of them, when the story isn't waiting on it, is answered in a line ("reply").
+const BASE_CONTACTS := [
+	{"id": "amma", "name": {"en": "Amma", "ta": "அம்மா"}, "number": "94431 •••••", "where": {"en": "Home", "ta": "வீடு"},
+		"reply": ["Amma", "Kanna, I'm at the vegetable shop. Is everything all right? Call me later, da.",
+			"கண்ணா, காய்கறிக் கடையில இருக்கேன். எல்லாம் சரி தானே? அப்புறம் கூப்பிடு டா."]},
+	{"id": "divya", "name": {"en": "Divya", "ta": "திவ்யா"}, "number": "97890 •••••", "where": {"en": "Sister", "ta": "தங்கச்சி"},
+		"reply": ["Divya", "Anna, I'm in class! Message me. Bye!", "அண்ணா, கிளாஸ்ல இருக்கேன்! மெசேஜ் பண்ணு. பை!"]},
+	{"id": "raghavan", "name": {"en": "Raghavan sir", "ta": "ராகவன் சார்"}, "number": "98422 •••••", "where": {"en": "Work", "ta": "வேலை"},
+		"reply": ["", "(It rings and rings. No answer.)", "(அடிக்குது, அடிக்குது. யாரும் எடுக்கல.)"]},
+]
+
+
+func _base_contacts() -> void:
+	var have := {}
+	for k in contacts:
+		have[str(k.get("id", ""))] = true
+	var add: Array = []
+	for c in BASE_CONTACTS:
+		if not have.has(str(c["id"])):
+			add.append(c.duplicate(true))
+	if not add.is_empty():
+		contacts = add + contacts
 
 
 func add_contact(c: Dictionary) -> void:
@@ -378,6 +422,11 @@ func _process_timed(dt: float) -> void:
 			calling = {}
 			hold(false)
 			dialled.emit(c)
+			var st = city.story if city and "story" in city else null
+			var waiting: bool = st != null and str(st.cur.get("do", "")) == "dial" and str(st.cur.get("who", "")) == str(c.get("id", ""))
+			if c.has("reply") and not waiting and city and city.get("hud"):
+				var rp: Array = c["reply"]
+				city.hud.say(str(rp[0]), str(rp[2] if lang == "ta" else rp[1]), 4.0)
 	var p := Input.is_key_pressed(KEY_P)
 	if p and not _p_down and not _blocked() and not taken:
 		if app == "camera" and is_open:
@@ -434,8 +483,13 @@ func _gui_input(e: InputEvent) -> void:
 		return
 	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 		return
-	var q: Vector2 = e.position
 	accept_event()
+	_tap(e.position)
+
+
+## A click on it. (Taken in _input too, before anything else on the screen: a Control over it caught the clicks
+## and no app would open — the user, 2026-12-19.)
+func _tap(q: Vector2) -> void:
 	if not ringing.is_empty():
 		var s := _screen()
 		if Rect2(s.position.x + 20.0, s.end.y - 90.0, s.size.x - 40.0, 60.0).has_point(q):
@@ -526,6 +580,8 @@ func _back() -> void:
 
 func _open_app(a: String) -> void:
 	app = a
+	if a == "contacts":
+		_base_contacts()
 	_view = -1
 	if a == "camera":
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -536,6 +592,11 @@ func _open_app(a: String) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if is_open and app != "camera" and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT \
+			and _rect().has_point(e.position):
+		_tap(e.position)
+		get_viewport().set_input_as_handled()
+		return
 	if is_open and app == "camera" and e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			_take_photo()

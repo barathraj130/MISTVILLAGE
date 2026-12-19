@@ -61,6 +61,7 @@ HSTEP = 8.0
 HN = int(TILE / HSTEP) + 1
 FOOTPATH = 1.8                     # kept clear beside every road for the footpath
 KERB = 0.2
+GROUND_EASE = (8.0, 58.0)           # the ground eases from the roads' smoothed surface to the satellite heights, m
 WALK = 1.8                         # footpath width beside the kerb (fits inside the cleared corridor)
 MEDIAN = 1.0                       # kerbed median strip on the inner side of a divided road's carriageway
 NO_WALK = {"footway", "track"}
@@ -234,11 +235,26 @@ def run(cfg, roads_cfg):
     line_tree = STRtree(np.array(road_geoms, dtype=object))
     rl_tree = STRtree(np.array([q[0] for q in road_lines], dtype=object))
 
+    def ground_h(x, z):
+        """The ground: near a road, the same smoothed surface the roads ride on, easing back to the satellite heights
+        from 8 m to 58 m past the road's footpath (the user, 2026-12-19: the raw heights, metres of noise, stood up
+        beside the smoothed roads in grey banks, houses perched on them)."""
+        x = np.asarray(x, dtype=float).ravel()
+        z = np.asarray(z, dtype=float).ravel()
+        dem = np.asarray(height(x, z), dtype=float).ravel()
+        sm = np.asarray(road_height(x, z), dtype=float).ravel()
+        dist = np.full(x.shape, 1e9)
+        ii, dd = ctree.query_nearest(shapely.points(x, z), max_distance=GROUND_EASE[1], return_distance=True)
+        np.minimum.at(dist, ii[0], dd)
+        u = np.clip((dist - GROUND_EASE[0]) / (GROUND_EASE[1] - GROUND_EASE[0]), 0.0, 1.0)
+        w = u * u * (3.0 - 2.0 * u)
+        return sm + (dem - sm) * w
+
     def floor_at(ext):
         """A building's ground floor: level with the nearest road's surface (within 30 m), as the street meets its
         door, when that is within 1.5 m of the ground under it (the user, 2026-12-07: "building basement and road
         should be equal"); otherwise, as before, the lowest ground under it. The walls' base is 0.3 m under it."""
-        gmin = float(height(ext[:, 0], ext[:, 1]).min())
+        gmin = float(ground_h(ext[:, 0], ext[:, 1]).min())
         P = shapely.Point(float(ext[:, 0].mean()), float(ext[:, 1].mean()))
         best, bd = None, 30.0
         for qi in rl_tree.query(P.buffer(30.0), predicate="intersects"):
@@ -512,7 +528,7 @@ def run(cfg, roads_cfg):
         gx = cx * TILE + np.arange(HN) * HSTEP
         gz = cz * TILE + np.arange(HN) * HSTEP
         X, Z = np.meshgrid(gx, gz)
-        H = height(X.ravel(), Z.ravel()).reshape(HN, HN).astype(np.float32)
+        H = ground_h(X.ravel(), Z.ravel()).reshape(HN, HN).astype(np.float32)
         wet = None
         if btree is not None:
             tb = shapely.box(cx * TILE - 40, cz * TILE - 40, (cx + 1) * TILE + 40, (cz + 1) * TILE + 40)
@@ -540,7 +556,7 @@ def run(cfg, roads_cfg):
         key = (int(math.floor(x / TILE)), int(math.floor(z / TILE)))
         t = tiles.get(key)
         if t is None or "H" not in t:
-            return float(height(np.array([x]), np.array([z]))[0])
+            return float(ground_h(np.array([x]), np.array([z]))[0])
         H = t["H"]
         fx = min(max((x - key[0] * TILE) / HSTEP, 0.0), HN - 1.0)
         fz = min(max((z - key[1] * TILE) / HSTEP, 0.0), HN - 1.0)
@@ -814,7 +830,7 @@ def run(cfg, roads_cfg):
     n_yard = n_wall = n_tree = 0
     ytrees = []
     HOUSES = {"tn_house", "city_house", "bungalow", "hill_cottage"}
-    gy = lambda x, z: float(height(np.array([x]), np.array([z]))[0])   # noqa: E731
+    gy = lambda x, z: float(ground_h(np.array([x]), np.array([z]))[0])   # noqa: E731
     for (R, kind, C, nx, nz, hx, hz) in placed:
         F = C + nz * hz
         hits = wtree.query(Point(F), predicate="dwithin", distance=30.0)

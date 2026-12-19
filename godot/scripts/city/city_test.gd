@@ -2916,6 +2916,8 @@ func _log_and_shots(dt: float) -> void:
 		print("TILES instanced %d, %.1f ms each on average, worst %.1f ms" % [int(streamer.stats["inst_n"]),
 			float(streamer.stats["inst_ms"]) / int(streamer.stats["inst_n"]), float(streamer.stats["inst_max"])])
 	if int(t) != int(t - dt) and int(t) % 5 == 0:
+		if "--mediangaps" in OS.get_cmdline_user_args():
+			print("MEDIANGAPS %d" % Streamer._gap_n)
 		print("CITY t=%3ds fps=%3d tiles=%3d built=%4d unloaded=%4d blds=%d designed=%d mem=%dMB vmem=%dMB draws=%d pos=(%.0f,%.0f)" % [
 			int(t), Engine.get_frames_per_second(), streamer.stats["loaded"], streamer.stats["built"], streamer.stats["unloaded"],
 			streamer.stats["buildings"], streamer.stats["designed"],
