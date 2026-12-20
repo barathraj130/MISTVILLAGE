@@ -257,7 +257,31 @@ func _behind_him(delta: float, input: Vector2) -> void:
 	head.rotation.x = _pitch
 
 
+var _probe_t := 0.0
+
+
+## (testing) --leanprobe: wherever he is (a room too), at 8 s he walks ahead for 3 s and turns: his lean (hips to head)
+## printed every quarter second, with the foot IK's state, and a picture (user://leanprobe_<n>.jpg).
+func _lean_probe(delta: float) -> void:
+	_probe_t += delta
+	if _probe_t < 8.0 or _probe_t > 12.0 or gait == null or gait._sk == null:
+		if _probe_t > 12.0 and auto_input != Vector2.INF:
+			auto_input = Vector2.INF
+		return
+	auto_input = Vector2(0.0 if _probe_t < 10.0 else 0.7, -1.0)
+	var was := [_lean_sum, _lean_n]
+	_measure_lean(gait._sk)
+	if fmod(_probe_t, 0.25) < delta:
+		var lean := (_lean_sum - float(was[0]))
+		print("LEANPROBE t=%.2f speed %.2f lean %.1f deg  feet: %s  accel %.2f  %s" % [_probe_t, Vector2(velocity.x, velocity.z).length(), lean,
+			feet.debug if feet else "-", _accel, str(gait.debug_data())])
+	if fmod(_probe_t, 1.0) < delta:
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://leanprobe_%d.jpg" % int(_probe_t)), 0.8)
+
+
 func _physics_process(delta: float) -> void:
+	if active and "--leanprobe" in OS.get_cmdline_user_args():
+		_lean_probe(delta)
 	var _p0 := Time.get_ticks_usec()
 	_physics_process_timed(delta)
 	Prof.add("walker_phys", _p0)
@@ -468,7 +492,7 @@ func _animate(delta: float) -> void:
 	model.global_rotation = Vector3(0.0, _model_yaw, 0.0)
 	model.rotate_object_local(Vector3.FORWARD, _lean)
 	if gait:                                            # his weight: forward into a start, back into a stop, back from a wall
-		var pitch := clampf(_accel * 0.022, -0.13, 0.09) - _flinch * 0.35
+		var pitch := clampf(_accel * 0.014, -0.10, 0.05) - _flinch * 0.35   # (a start: ~3 deg, not 5: the user saw a stoop)
 		model.rotate_object_local(Vector3.RIGHT, pitch)
 	if _stumble > 0.0:                                  # (pitched the push's way, arms of the walk catching up)
 		var k := clampf(_stumble / 0.7, 0.0, 1.0)
@@ -808,6 +832,27 @@ func learn_rest_feet() -> void:
 		_rest_y[b] = (_pose_now[b] as Vector3).y - global_position.y
 
 
+var _lean_sum := 0.0
+var _lean_max := 0.0
+var _lean_n := 0
+
+
+## (testing) how far forward his trunk leans, degrees: the pelvis to the neck against straight up, along his way.
+func _measure_lean(sk: Skeleton3D) -> void:
+	var pi := sk.find_bone("pelvis")
+	var ni := sk.find_bone("head")
+	if pi < 0 or ni < 0:
+		return
+	var a := sk.global_transform * sk.get_bone_global_pose(pi).origin
+	var b := sk.global_transform * sk.get_bone_global_pose(ni).origin
+	var fwd := Vector3(sin(_model_yaw), 0.0, cos(_model_yaw))
+	var d := b - a
+	var lean := rad_to_deg(atan2(d.dot(fwd), d.y))
+	_lean_sum += lean
+	_lean_max = maxf(_lean_max, lean)
+	_lean_n += 1
+
+
 func _measure_slide(delta: float) -> void:
 	if gait == null or gait._sk == null:
 		return
@@ -852,6 +897,8 @@ func _gait_phase(name: String, input: Vector2, pace: String, secs: float, side: 
 		t += dt
 		if turn_input != 0.0:                            # (a circle: the keys' way turning steadily)
 			auto_input = Vector2(sin(t * turn_input), -cos(t * turn_input))
+		if gait and gait._sk:
+			_measure_lean(gait._sk)                        # (all of it: the start too)
 		if t > secs * 0.4:
 			_measure_slide(dt)
 		top = maxf(top, Vector2(velocity.x, velocity.z).length())
@@ -889,8 +936,11 @@ func _gait_phase(name: String, input: Vector2, pace: String, secs: float, side: 
 			await _fall_snap("gait_" + name)
 			camera.make_current()
 	var d := get_movement_debug_data()
-	print("GAITTEST %-9s speed %.2f (top %.2f)  planted foot slides %.2f m/s (along his way %+.2f) over %d samples  %s" % [name,
-		d["speed"], top, _slide_sum / maxf(_slide_n, 1), _slide_fwd / maxf(_slide_n, 1), _slide_n, str(gait.debug_data()) if gait else "no gait"])
+	print("GAITTEST %-9s speed %.2f (top %.2f)  planted foot slides %.2f m/s (along his way %+.2f) over %d samples  trunk lean %.1f deg (most %.1f)  %s" % [name,
+		d["speed"], top, _slide_sum / maxf(_slide_n, 1), _slide_fwd / maxf(_slide_n, 1), _slide_n, _lean_sum / maxf(_lean_n, 1), _lean_max, str(gait.debug_data()) if gait else "no gait"])
+	_lean_sum = 0.0
+	_lean_max = -90.0
+	_lean_n = 0
 
 
 func _gait_test() -> void:
