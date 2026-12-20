@@ -461,7 +461,8 @@ func _process_timed(dt: float) -> void:
 ## What the story wants of him goes on his phone (a buzz, the Notes app), not on the screen; only the key for the
 ## thing in front of him ("E: talk") shows, small, under the middle of the view (GAME_DESIGN.md §8).
 func _route_goal() -> void:
-	var lines: PackedStringArray = goal.text.split("\n") if goal.visible else PackedStringArray()
+	var moved_on: bool = str(cur.get("do", "")) in ["talk", "choose"] and cur.has("goal")   # (not on screen, but the
+	var lines: PackedStringArray = goal.text.split("\n") if goal.visible or moved_on else PackedStringArray()   #  corner and the phone have it)
 	var keys: Array = []
 	var rest: Array = []
 	for l in lines:
@@ -5616,6 +5617,8 @@ func _refresh() -> void:
 	box.visible = false
 	goal.visible = kind in ["drive", "free", "meet", "home", "eat_out", "gigs", "climb", "covert", "keypad", "ask", "spot", "provoke", "act", "breakdown", "find_map", "dial"]
 	clock.visible = kind in ["drive", "free", "talk", "comfort_verdict", "deliver_verdict", "task", "lapse", "meet", "home", "eat_out", "gigs", "climb", "choose", "breakdown", "find_map"]
+	if kind in ["talk", "choose"] and cur.has("goal"):   # (the corner's objective moves on with the story: not the ride
+		goal.text = tr_(cur["goal"])                     #  he was on while the scooter lies dead, the user's choice)
 	if step < 0:
 		big.visible = false                          # (no title shown: the story's name would give it away)
 		small.visible = true

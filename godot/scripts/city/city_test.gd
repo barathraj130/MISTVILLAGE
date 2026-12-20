@@ -1732,7 +1732,8 @@ func _get_off_bike() -> void:
 	traffic.player = walker
 	if not _taught_foot:
 		_taught_foot = true
-		hud.warn("WASD walk · Shift run · F at the scooter", 4.0)
+		hud.warn("WASD walk · Shift run · F at the %s" % ("scooter" if car and car.two_wheeler else "car"), 4.0)   # (what he
+		# left: the SUV is no scooter, the user saw "F at the scooter" by sir's car)
 	_switching = false
 
 

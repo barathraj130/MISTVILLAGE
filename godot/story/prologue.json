@@ -413,6 +413,7 @@
    }
   },
   {
+   "goal": {"en": "The scooter's died at the kerb: get it seen to", "ta": "ஸ்கூட்டர் ஓரத்துல நின்னுடுச்சு: சரி பண்ணணும்"},
    "do": "talk",
    "lines": [
     {
@@ -432,6 +433,7 @@
    ]
   },
   {
+   "goal": {"en": "The scooter's died at the kerb: get it seen to", "ta": "ஸ்கூட்டர் ஓரத்துல நின்னுடுச்சு: சரி பண்ணணும்"},
    "do": "choose",
    "prompt": {
     "en": "The scooter's dead at the kerb. Press 1 or 2:",
