@@ -492,7 +492,7 @@ func _animate(delta: float) -> void:
 	model.global_rotation = Vector3(0.0, _model_yaw, 0.0)
 	model.rotate_object_local(Vector3.FORWARD, _lean)
 	if gait:                                            # his weight: forward into a start, back into a stop, back from a wall
-		var pitch := clampf(_accel * 0.014, -0.10, 0.05) - _flinch * 0.35   # (a start: ~3 deg, not 5: the user saw a stoop)
+		var pitch := clampf(_accel * 0.01, -0.08, 0.03) - _flinch * 0.35   # (a start: ~3 deg, not 5: the user saw a stoop)
 		model.rotate_object_local(Vector3.RIGHT, pitch)
 	if _stumble > 0.0:                                  # (pitched the push's way, arms of the walk catching up)
 		var k := clampf(_stumble / 0.7, 0.0, 1.0)

@@ -804,7 +804,7 @@ def walk_phase(a, t):
     turn(a, "pelvis", 'Y', 3.5 * math.sin(2.0 * math.pi * (t - 0.25)))   # and dipping on the swinging side
     for side in ("l", "r"):                                # (the legs not tipped with it: each hip takes up the dip,
         turn(a, "thigh_" + side, 'Y', -3.5 * math.sin(2.0 * math.pi * (t - 0.25)))   # the feet on their own tracks)
-    turn(a, "spine_01", 'X', 1.0 + LEAN)                                  # upright, a touch forward (2026-12-20: 4 deg
+    turn(a, "spine_01", 'X', -1.5 + LEAN)                                 # upright, the chest up (2026-12-20: 4 deg
                                                                           #  read as a stoop, the user "leaning more front")
     turn(a, "spine_03", 'Z', -7.5 * AMP_ARM * math.sin(w))               # the chest turning against the hips
     turn(a, "spine_03", 'Y', -1.2 * math.sin(2.0 * math.pi * (t - 0.25)))   # (and balancing the dip)
@@ -1065,7 +1065,7 @@ def run_phase(a, t):
         turn(a, "foot_" + side, 'X', gait(RUN_ANKLE, g))
     if not FOOT_PATH:
         lower(a, "pelvis", -0.03 - 0.03 * math.cos(4.0 * math.pi * (t - 0.42)))   # low at mid-stance, up in the air
-    turn(a, "spine_01", 'X', 7.0 + LEAN)                                  # leaning into the run (a jog, upright-ish)
+    turn(a, "spine_01", 'X', 4.0 + LEAN)                                  # leaning into the run (a jog, upright-ish)
     turn(a, "neck_01", 'X', -6.0)
     turn(a, "pelvis", 'Z', 6.0 * math.sin(w))
     for side in ("l", "r"):                                # (the legs on along his way, not turned out with the hips)
@@ -1629,8 +1629,8 @@ def face_rig(arm, objs):
 # the left heel down at 0.25 and the right at 0.75 in all of them, so any two blend in step. What a cycle covers at
 # speed 1 (m), measured as the Walk's and the Run's: LocoSlow ~0.8, LocoWalk 1.18, LocoFast ~1.5, LocoJog 2.6 (the
 # Run's two strides in a second), LocoSprint ~3.6.
-LOCO = [("LocoSlow", "walk", 0.7, 0.55, -1.0), ("LocoWalk", "walk", 1.0, 1.0, 0.0), ("LocoFast", "walk", 1.22, 1.5, 1.5),
-        ("LocoJog", "run", 1.0, 1.0, 0.0), ("LocoSprint", "run", 1.25, 1.35, 6.0)]
+LOCO = [("LocoSlow", "walk", 0.7, 0.55, -1.0), ("LocoWalk", "walk", 1.0, 1.0, 0.0), ("LocoFast", "walk", 1.22, 1.5, 0.5),
+        ("LocoJog", "run", 1.0, 1.0, 0.0), ("LocoSprint", "run", 1.25, 1.35, 3.0)]
 
 
 def loco(arm):

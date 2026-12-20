@@ -14,8 +14,13 @@ const PLAN := {
 	"amma_kitchen": [["Stir", "ladle", 14.0, 24.0], ["Wipe", "cloth", 8.0, 14.0], ["Arrange", "", 8.0, 12.0], ["Stir", "ladle", 10.0, 18.0]],
 	# (no "Fold": with nothing in her hands it was her arms crossed and twisted — the user, 2026-12-19)
 	"amma": [["Sweep", "broom", 10.0, 16.0], ["PhoneLook", "phone", 6.0, 10.0]],
-	"divya": [["PhoneLook", "phone", 12.0, 22.0], ["Sweep", "broom", 8.0, 14.0], ["PhoneLook", "phone", 10.0, 16.0]],
+	# (after sweeping she sits down in front of the TV and watches it, and stays: the user, 2026-12-20)
+	"divya": [["PhoneLook", "phone", 12.0, 22.0], ["Sweep", "broom", 10.0, 16.0], ["WatchTV", "", 1.0e9, 1.0e9]],
 }
+## Where the TV stands in the home's glb (tools/story_rooms.py: Blender (0, 2.7) at 0.92 m up; glTF/Godot (x, z) =
+## (x, -y)), and the hall's chairs turned to it.
+const TV_LOCAL := Vector3(0.0, 0.92, -2.7)
+const TV_CHAIRS := ["Move_chair_4", "Move_chair_2", "Move_chair_3"]
 
 var actor: Node3D
 var story: Node
@@ -38,6 +43,8 @@ func setup(a: Node3D, st: Node, who: String, mark: String) -> bool:
 		return false
 	_rng.seed = hash(who + mark)
 	_i = _rng.randi() % plan.size() - 1
+	if who == "divya":                                   # (her morning in order: the phone, the sweeping, then the TV)
+		_i = -1
 	_t = 0.0
 	return true
 
@@ -49,11 +56,18 @@ func _process(dt: float) -> void:
 	_broom_dust(dt)
 	if story == null or str(story.cur.get("do", "")) != "home":      # (a talk, a cutscene: theirs to pose)
 		return
+	if _tv_phase != "":
+		_watch(dt)
+		return
 	_t -= dt
 	if _t > 0.0:
 		return
 	_i = (_i + 1) % plan.size()
 	var p: Array = plan[_i]
+	if str(p[0]) == "WatchTV":
+		CrowdClips.hold(actor.model, "")
+		_watch_start()
+		return
 	var clip := "crowd/" + str(p[0])
 	var ap: AnimationPlayer = actor.get("anim")
 	if ap and ap.has_animation(clip):                  # (a chore goes on as long as she's at it: some clips play once)
@@ -67,6 +81,132 @@ func _process(dt: float) -> void:
 	_t = _rng.randf_range(float(p[2]), float(p[3]))
 	_steam(str(p[0]) == "Stir" and _mark == "amma_kitchen")
 	_kitchen_sound(str(p[0]))
+
+
+## Watching TV: to the nearest of the hall's chairs turned to the TV, round in front of it, down onto it facing the
+## screen, and sitting there; the screen on (its light changing as the pictures do) while she watches.
+var _tv_phase := ""
+var _chair := Vector3.ZERO
+var _tv := Vector3.ZERO
+var _screen: MeshInstance3D
+var _screen_mat: StandardMaterial3D
+var _tv_glow: OmniLight3D
+var _tv_t := 0.0
+
+
+func _watch_start() -> void:
+	var scene := actor.get_tree().current_scene
+	var best: Node3D = null
+	for nm in TV_CHAIRS:
+		var c := scene.find_child(nm, true, false) as Node3D
+		if c and (best == null or c.global_position.distance_to(actor.global_position) < best.global_position.distance_to(actor.global_position)):
+			best = c
+	if best == null:
+		_tv_phase = ""
+		actor.play("Idle")
+		return
+	_tv = (best.get_parent() as Node3D).global_transform * TV_LOCAL
+	_chair = Vector3(best.global_position.x, actor.global_position.y, best.global_position.z)
+	var to_tv := Vector3(_tv.x - _chair.x, 0.0, _tv.z - _chair.z).normalized()
+	actor.walk_to(_chair + to_tv * 0.45, 1.0)           # (round to the chair's front)
+	_tv_phase = "going"
+
+
+func _watch(dt: float) -> void:
+	match _tv_phase:
+		"going":
+			if actor.walking():
+				return
+			actor.face(_tv)
+			_tv_phase = "turning"
+			_tv_t = 0.6
+		"turning":
+			_tv_t -= dt
+			if _tv_t > 0.0:
+				return
+			var ap: AnimationPlayer = actor.get("anim")
+			actor.global_position = Vector3(_chair.x, actor.global_position.y, _chair.z)   # (back onto the seat)
+			actor.face(_tv, true)
+			if ap and ap.has_animation("crowd/SitDown"):
+				ap.get_animation("crowd/SitDown").loop_mode = Animation.LOOP_NONE
+				actor.play("crowd/SitDown")
+				_tv_t = ap.get_animation("crowd/SitDown").length / maxf(ap.speed_scale, 0.1)
+			else:
+				_tv_t = 0.0
+			_tv_phase = "sitting"
+			_tv_on(true)
+		"sitting":
+			_tv_t -= dt
+			if _tv_t > 0.0:
+				return
+			actor.play("Sit")
+			_tv_phase = "watching"
+			print("HOMELIFE watching TV, seated at %.2f, %.2f" % [actor.global_position.x, actor.global_position.z])
+			for arg in OS.get_cmdline_user_args():           # (testing) --tvshot=/abs/file.jpg: from the room's wide view
+				if arg.begins_with("--tvshot="):
+					await actor.get_tree().create_timer(2.0).timeout
+					var cam := Camera3D.new()
+					actor.get_tree().current_scene.add_child(cam)
+					var cw := actor.get_tree().current_scene.find_child("Cam_wide", true, false) as Node3D
+					cam.global_position = cw.global_position if cw else actor.global_position + Vector3(1.5, 1.5, 1.5)
+					cam.look_at(actor.global_position + Vector3.UP * 0.8)
+					cam.make_current()
+					await RenderingServer.frame_post_draw
+					await RenderingServer.frame_post_draw
+					actor.get_viewport().get_texture().get_image().save_jpg(arg.get_slice("=", 1), 0.85)
+					print("HOMELIFE tv shot")
+					actor.get_tree().quit()
+		"watching":
+			_tv_flicker(dt)
+
+
+## The TV's screen lit (the room's "tv_black" panel), and its light on the room in front of it.
+func _tv_on(on: bool) -> void:
+	if _screen == null:
+		for mi in actor.get_tree().current_scene.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			if m.mesh == null:
+				continue
+			for i in m.mesh.get_surface_count():
+				var mat := m.mesh.surface_get_material(i)
+				if mat and mat.resource_name == "tv_black":
+					_screen = m
+					_screen_mat = StandardMaterial3D.new()
+					_screen_mat.albedo_color = Color(0.05, 0.05, 0.06)
+					_screen_mat.emission_enabled = true
+					_screen_mat.emission_energy_multiplier = 1.4
+					m.set_surface_override_material(i, _screen_mat)
+					break
+			if _screen:
+				break
+	if _screen_mat:
+		_screen_mat.emission = Color(0.35, 0.45, 0.6) if on else Color.BLACK
+	if on and _tv_glow == null:
+		_tv_glow = OmniLight3D.new()
+		_tv_glow.omni_range = 3.0
+		_tv_glow.light_energy = 0.35
+		_tv_glow.shadow_enabled = false
+		actor.get_tree().current_scene.add_child(_tv_glow)
+		var to_room := Vector3(_chair.x - _tv.x, 0.0, _chair.z - _tv.z).normalized()
+		_tv_glow.global_position = _tv + to_room * 0.4
+	if _tv_glow:
+		_tv_glow.visible = on
+
+
+const TV_COLOURS := [Color(0.35, 0.45, 0.6), Color(0.6, 0.45, 0.3), Color(0.3, 0.55, 0.35), Color(0.55, 0.3, 0.35),
+	Color(0.5, 0.5, 0.55), Color(0.25, 0.3, 0.55)]
+
+
+func _tv_flicker(dt: float) -> void:
+	_tv_t -= dt
+	if _tv_t > 0.0 or _screen_mat == null:
+		return
+	_tv_t = _rng.randf_range(0.6, 2.5)                  # (a cut to the next shot)
+	var c: Color = TV_COLOURS[_rng.randi() % TV_COLOURS.size()] * _rng.randf_range(0.8, 1.2)
+	_screen_mat.emission = c
+	if _tv_glow:
+		_tv_glow.light_color = c.lightened(0.3)
+		_tv_glow.light_energy = _rng.randf_range(0.25, 0.45)
 
 
 ## A little dust off the floor where the broom goes, while she sweeps.
@@ -169,6 +309,10 @@ func _steam(on: bool) -> void:
 func stop() -> void:
 	if _plume and is_instance_valid(_plume):
 		_plume.queue_free()
+	if _tv_phase != "":                                  # (the TV off when the scene takes her)
+		_tv_on(false)
+	if _tv_glow and is_instance_valid(_tv_glow):
+		_tv_glow.queue_free()
 	if actor and is_instance_valid(actor) and actor.get("model"):
 		CrowdClips.hold(actor.model, "")
 	if get_parent():
