@@ -235,6 +235,8 @@ func _process(_dt: float) -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 3.5)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	_indoors = not hit.is_empty()                         # (a roof over him: a room; the camera in closer behind, below)
+	arm.position.x = lerpf(arm.position.x, 0.12 if _indoors else 0.35, 1.0 - exp(-_dt * 3.0))
 	if not hit.is_empty():
 		var top: float = (hit["position"] as Vector3).y - 0.2
 		if camera.global_position.y > top:
@@ -245,6 +247,7 @@ func _process(_dt: float) -> void:
 ## a moment after the mouse lets it be, it swings round behind him and levels to just over his shoulder; walking
 ## sideways it waits (turning it then would walk him in a circle).
 var _look_idle := 0.0
+var _indoors := false                 # a ceiling over him (_process): the camera nearer level, nearly behind his head
 const BEHIND_AFTER := 0.8
 func _behind_him(delta: float, input: Vector2) -> void:
 	_look_idle += delta
@@ -253,8 +256,8 @@ func _behind_him(delta: float, input: Vector2) -> void:
 	var k := 1.0 - exp(-delta * 3.0)
 	if not (absf(input.x) > 0.3 and absf(input.x) > absf(input.y)):
 		rotation.y = lerp_angle(rotation.y, _model_yaw - PI, k)
-	_pitch = lerpf(_pitch, -0.18, k)
-	head.rotation.x = _pitch
+	_pitch = lerpf(_pitch, -0.06 if _indoors else -0.18, k)   # (indoors: about his eye height, not up under the
+	head.rotation.x = _pitch                                  #  ceiling looking down; the user 2026-12-20 "the camera angle")
 
 
 var _probe_t := 0.0
