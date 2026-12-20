@@ -28,7 +28,7 @@ make someone feel the story's pull in the first five seconds, and it must be hon
 
 ## Workflow
 
-Work in `trailer/` at the repo root (git-ignored footage, a committed edit). Check `ffmpeg -version` first; if it's
+Work in `trailer/` at the repo root: a shortcut to `../mist-village-media/trailer`, the media folder with its own Git (the edits committed there, the footage on disk only); the game's repo carries no video. Check `ffmpeg -version` first; if it's
 missing, ask before installing it (`brew install ffmpeg`).
 
 ### Style: the open-world crime-drama trailer (the user's reference: "like the GTA 5 trailer")

@@ -41,3 +41,7 @@ trailer/gameplay/*.log
 trailer/posts/raw/
 trailer/posts/out/
 trailer/posts/*.zip
+
+# the video work lives in ../mist-village-media (its own Git); these are shortcuts to it
+/trailer
+/video_kit
