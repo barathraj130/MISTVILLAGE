@@ -273,6 +273,11 @@ func _lean_probe(delta: float) -> void:
 	_measure_lean(gait._sk)
 	if fmod(_probe_t, 0.25) < delta:
 		var lean := (_lean_sum - float(was[0]))
+		var sk: Skeleton3D = gait._sk
+		var h0: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("pelvis")).origin
+		var h1: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head")).origin
+		var rt := Vector3(cos(_model_yaw), 0.0, -sin(_model_yaw))
+		print("LEANSIDE t=%.2f side %.1f deg (+ his left)" % [_probe_t, rad_to_deg(atan2((h1 - h0).dot(rt), (h1 - h0).y))])
 		print("LEANPROBE t=%.2f speed %.2f lean %.1f deg  feet: %s  accel %.2f  %s" % [_probe_t, Vector2(velocity.x, velocity.z).length(), lean,
 			feet.debug if feet else "-", _accel, str(gait.debug_data())])
 	if fmod(_probe_t, 1.0) < delta:
@@ -483,7 +488,8 @@ func _animate(delta: float) -> void:
 		var rate := lerpf(TURN_RATE, TURN_RATE_RUN, clampf((sp - walk_speed) / maxf(run_speed - walk_speed, 0.1), 0.0, 1.0))
 		_model_yaw = lerp_angle(_model_yaw, atan2(flat.x, flat.z), 1.0 - exp(-delta * rate))
 		turned = angle_difference(was, _model_yaw) / maxf(delta, 0.001)
-	_lean = lerpf(_lean, clampf(-turned * sp * 0.012, -0.12, 0.12), 1.0 - exp(-delta * 6.0))   # into the curve
+	_lean = lerpf(_lean, clampf(-turned * sp * 0.007, -0.07, 0.07), 1.0 - exp(-delta * 6.0))   # into the curve (a walk
+	#  hardly banks; a run some: the user 2026-12-20 saw him tipped at the wall, "leaning more")
 	_turn_rate = lerpf(_turn_rate, turned, 1.0 - exp(-delta * 10.0))
 	var a_long := (sp - _sp_was) / maxf(delta, 0.001)    # speeding up (+) or slowing (−), m/s²
 	_sp_was = sp
@@ -492,7 +498,8 @@ func _animate(delta: float) -> void:
 	model.global_rotation = Vector3(0.0, _model_yaw, 0.0)
 	model.rotate_object_local(Vector3.FORWARD, _lean)
 	if gait:                                            # his weight: forward into a start, back into a stop, back from a wall
-		var pitch := clampf(_accel * 0.01, -0.08, 0.03) - _flinch * 0.35   # (a start: ~3 deg, not 5: the user saw a stoop)
+		var pitch := clampf(_accel * 0.01, -0.025, 0.025) - _flinch * 0.35   # (a start or a stop: ~1.4 deg; 4.6 back at a
+		#  wall read as leaning back, the user: "make him straight")
 		model.rotate_object_local(Vector3.RIGHT, pitch)
 	if _stumble > 0.0:                                  # (pitched the push's way, arms of the walk catching up)
 		var k := clampf(_stumble / 0.7, 0.0, 1.0)
