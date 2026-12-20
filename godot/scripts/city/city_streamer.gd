@@ -519,7 +519,7 @@ func _build(k: Vector2i) -> void:
 	out["walks_raw"] = walks                                  # (the footpaths' lines, for the people walking them)
 	_junctions(juncs, out)
 	_props(props, out)
-	_yards(yards, out, [k, hn, h, float(index["hstep"]), tile])
+	_yards(yards, out, [k, hn, h, float(index["hstep"]), tile], roads)
 	_forest(k, hn, h, out, fill)
 	_life(life, out, roads)
 	_potholes(roads, out)
@@ -1958,6 +1958,8 @@ func _life(life: Array, out: Dictionary, roads: Array = []) -> void:
 				kind = grp[posmod(hsh / 3, grp.size())]
 				if OS.is_debug_build() and "--where=people" in OS.get_cmdline_user_args():
 					print("PERSON %s at %.1f,%.1f,%.1f yaw %.2f" % [life_names[kind], v[0], v[1], v[2], v[3]])
+		if (nm0.begins_with("veg_") or nm0.begins_with("city_palm")) and _on_road(v[0], v[2], segs, 0.6):
+			continue                                    # (a tree out in the lanes: not planted)
 		if nm0.begins_with("fleet_") or nm0.begins_with("bike_") or nm0 == "cart":
 			v = _park_on_road(v, segs, 1.3 if nm0 == "fleet_lorry" else (0.95 if nm0.begins_with("fleet_") else 0.45))
 		var a := v[3]
@@ -2107,6 +2109,24 @@ static func _road_segs(roads: Array) -> Array:
 	return segs
 
 
+## Is (x, z) on a carriageway (within its half width + margin)? (trees: the user, 2026-12-20, "trees are in the middle
+## of the road": the map's trees and the yards' plantings, never on one)
+static func _on_road(x: float, z: float, segs: Array, margin: float) -> bool:
+	var q := Vector2(x, z)
+	for sg in segs:
+		var a: Vector3 = sg[0]
+		var b: Vector3 = sg[1]
+		var r: float = float(sg[2]) + margin
+		if q.x < minf(a.x, b.x) - r or q.x > maxf(a.x, b.x) + r or q.y < minf(a.z, b.z) - r or q.y > maxf(a.z, b.z) + r:
+			continue
+		var a2 := Vector2(a.x, a.z)
+		var e := Vector2(b.x, b.z) - a2
+		var t := clampf((q - a2).dot(e) / maxf(e.length_squared(), 0.0001), 0.0, 1.0)
+		if q.distance_to(a2 + e * t) < r:
+			return true
+	return false
+
+
 ## A parked vehicle (from the map pipeline, its height from the terrain model) on the road the game actually built:
 ## if it stands on a carriageway it's set on that road's surface (it floated above or sank into it), and if it
 ## stands out in the lanes it's moved to the edge, where people really park (keep: half its width from the edge).
@@ -2217,7 +2237,8 @@ static func _gltf_mesh(path: String) -> Mesh:
 
 ## Yards: paver forecourts, concrete yards and footpath corners with skirts into the ground, plastered compound
 ## walls with a coping, and trees (two LODs).
-func _yards(yards: Array, out: Dictionary, g: Array = []) -> void:
+func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> void:
+	var ysegs := _road_segs(roads)
 	var pav := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
 	var con := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
 	var skirt := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
@@ -2312,6 +2333,8 @@ func _yards(yards: Array, out: Dictionary, g: Array = []) -> void:
 			if fmod(absf(p[0] * 3.7 + p[2] * 1.3), 1.0) > 0.6:     # thin the planting a little
 				continue
 			var q := Vector3(p[0], p[1] - 0.1, p[2])
+			if _on_road(q.x, q.z, ysegs, 0.6):
+				continue
 			var hsh := absf(sin(q.x * 12.9898 + q.z * 78.233) * 43758.5453)
 			var ti := int(hsh) % tree_meshes.size()
 			var sc := 0.75 + fmod(hsh, 1.0) * 0.6

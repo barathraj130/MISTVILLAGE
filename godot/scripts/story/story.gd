@@ -677,7 +677,14 @@ func _next() -> void:
 			if city.money and city.money.seized:
 				want = "bike"
 		if car.vehicle != want:
-			car.configure(want, _owned_paint(want))
+			if not cur.has("start_at") and _parked_copy and is_instance_valid(_parked_copy):
+				_parked_copy.queue_free()                # (his own again: the still copy goes)
+				_parked_copy = null
+			if cur.has("start_at"):                      # (another vehicle waiting at a place of its own: sir's SUV in
+				_park_copy()                             #  his porch; the scooter stays where he left it, the user
+			car.configure(want, _owned_paint(want))      #  2026-12-20: "my scooter changed to car")
+			if cur.has("start_at"):
+				_start_at(cur["start_at"])
 			if not cur.get("delivery", false) and str(cur["do"]) != "learn":   # (onto the scooter: a delivery shift, or not?)
 				city.ask_shift()
 	if cur.get("delivery", false):                       # (an order on: the bag on his back)
@@ -2758,6 +2765,45 @@ func _breakdown(dt: float) -> void:
 				_wrecked()
 				_pin_ahead()
 				_next()
+
+
+## The vehicle he's leaving, left standing where it is: a still copy of its model, upright on the ground, until he
+## takes it again (the next change of vehicle frees it).
+var _parked_copy: Node3D = null
+
+
+func _park_copy() -> void:
+	if _parked_copy and is_instance_valid(_parked_copy):
+		_parked_copy.queue_free()
+	_parked_copy = null
+	var spec: Dictionary = car.SPECS.get(car.vehicle, {})
+	var ps := load(str(spec.get("glb", ""))) as PackedScene if spec.has("glb") else null
+	if ps == null:
+		return
+	var at: Vector3 = car.global_position
+	var g: float = city.streamer.height_at(at.x, at.z)
+	var model := car.get_node_or_null("Model") as Node3D   # (jeep.gd: the glb under the body, turned a quarter)
+	_parked_copy = ps.instantiate() as Node3D
+	add_child(_parked_copy)
+	var yaw: float = (model.global_rotation.y if model else car.global_rotation.y)
+	_parked_copy.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, g if not is_nan(g) else at.y - 0.5, at.z))
+	print("STORY parked %s at %.1f, %.1f" % [car.vehicle, at.x, at.z])
+
+
+## Put the car at [x, z, fx, fz]: on the ground there, facing (fx, fz).
+func _start_at(v: Array) -> void:
+	var p := Vector3(float(v[0]), 0.0, float(v[1]))
+	var g: float = city.streamer.ground_near(p.x, car.global_position.y, p.z, 1.5, 3.0)   # (under a porch's roof,
+	if is_nan(g):                                                                         #  not on it)
+		g = city.streamer.height_at(p.x, p.z)
+	p.y = (g if not is_nan(g) else car.global_position.y) + 0.8
+	var f := Vector3(float(v[2]), 0.0, float(v[3])).normalized()
+	var basis := Basis.looking_at(-f, Vector3.UP)       # (the body drives along its +Z: jeep.gd FWD)
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.global_transform = Transform3D(basis, p)
+	car.reset_physics_interpolation()
+	print("STORY %s starts at %.1f, %.1f" % [car.vehicle, p.x, p.z])
 
 
 ## Badly knocked about on the way, 60% or worse: "wrecked", and Senthil can come for it (the user, 2026-12-20: in a
