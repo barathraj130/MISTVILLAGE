@@ -33,6 +33,11 @@ var bridge_segs := PackedVector2Array()
 var water: Array = []                      # PackedVector2Array polygons
 var labels: Array = []                     # [Vector2 pos, angle, class, text]
 var pin = null                             # Vector2 destination, or null
+var traffic: Node                          # city_traffic.gd: its road graph finds the way to the pin (gps_path)
+var route := PackedVector2Array()          # the way to the pin, drawn on both maps (worked out every 2 s)
+var _route_t := 0.0
+var _route_pin = null
+const ROUTE := Color(0.25, 0.65, 1.0)
 var full_open := false
 
 var mini: Control                          # (drawn into _vp)
@@ -133,6 +138,14 @@ func _process(_dt: float) -> void:
 
 
 func _process_timed(_dt: float) -> void:
+	_route_t -= _dt
+	if pin == null:
+		route = PackedVector2Array()
+		_route_pin = null
+	elif traffic and target and (_route_t <= 0.0 or _route_pin != pin):
+		_route_t = 2.0
+		_route_pin = pin
+		route = traffic.gps_path(target.global_position, pin)
 	# a quarter of the screen height, whatever the window and display scale
 	var h := get_viewport().get_visible_rect().size.y
 	var side := clampf(h * 0.27, 200.0, 600.0)
@@ -252,6 +265,8 @@ func _draw_mini_timed() -> void:
 		if (poly[0] - me).length() < 3000.0:
 			mini.draw_colored_polygon(poly, WATER)
 	_draw_roads(mini, near, ppm)
+	if route.size() > 1:
+		mini.draw_polyline(route, Color(ROUTE, 0.9), 6.0 * k / ppm, true)
 	if pin != null:
 		mini.draw_circle(pin, 10.0 / ppm, Color(DEST, 0.35))
 		mini.draw_circle(pin, 5.5 / ppm, DEST)
@@ -356,6 +371,11 @@ func _draw_full() -> void:
 			full.draw_string_outline(_font, Vector2(-w * 0.5, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.05, 0.05, 0.06, 0.9))
 			full.draw_string(_font, Vector2(-w * 0.5, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.9, 0.88))
 			full.draw_set_transform_matrix(Transform2D())
+	if route.size() > 1:
+		var sr := PackedVector2Array()
+		for q in route:
+			sr.append(_w2s(q))
+		full.draw_polyline(sr, Color(ROUTE, 0.9), 5.0, true)
 	if pin != null:
 		var pp := _w2s(pin)
 		full.draw_circle(pp, 10.0, Color(DEST, 0.35))

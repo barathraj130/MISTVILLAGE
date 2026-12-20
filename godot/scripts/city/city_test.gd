@@ -601,6 +601,7 @@ func _ready() -> void:
 		map = CityMap.new()
 		map.name = "Map"
 		map.target = car
+		map.traffic = traffic
 		if not "--nomap" in args:
 			add_child(map)
 		_nohud = "--nohud" in args                  # (trailers: the picture only; the story's own subtitles stay)
@@ -2920,6 +2921,11 @@ func _log_and_shots(dt: float) -> void:
 	if int(t) != int(t - dt) and int(t) % 5 == 0:
 		if "--mediangaps" in OS.get_cmdline_user_args():
 			print("MEDIANGAPS %d" % Streamer._gap_n)
+		if "--gpstest" in OS.get_cmdline_user_args() and map and int(t) == 20:
+			map.pin = Vector2(car.global_position.x + 500.0, car.global_position.z - 400.0)
+		if "--gpstest" in OS.get_cmdline_user_args() and map and int(t) == 25:
+			print("GPSTEST route %d points" % map.route.size())
+			get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/gps.jpg"), 0.85)
 		if "--trafficcount" in OS.get_cmdline_user_args() and traffic and traffic.player:
 			var pp: Vector3 = traffic.player.global_position
 			var near := 0

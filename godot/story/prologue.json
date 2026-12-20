@@ -182,7 +182,7 @@
   },
   "mechanic": {
    "x": -233.0,
-   "z": 111.0,
+   "z": 126.0,
    "en": "Senthil Two Wheeler Works, Gandhipuram",
    "ta": "செந்தில் டூ வீலர் வொர்க்ஸ், காந்திபுரம்"
   }
@@ -486,7 +486,13 @@
    "goal": {
     "en": "The mechanic, under the blue tarpaulin",
     "ta": "நீல தார்ப்பாய் கீழ மெக்கானிக்"
-   }
+   },
+   "anchor": [
+    -233.0,
+    127.5,
+    1.0,
+    0.0
+   ]
   },
   {
    "do": "talk",

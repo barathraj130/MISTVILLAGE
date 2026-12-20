@@ -1121,6 +1121,11 @@ func _next() -> void:
 func _anchor() -> void:
 	_o = car.global_position
 	_f = Vector3(car.forward().x, 0.0, car.forward().z).normalized()
+	if cur.has("anchor"):                                # [x, z, fx, fz]: a fixed spot by the kerb, as if he'd pulled
+		var an: Array = cur["anchor"]                    #  up there (the user, 2026-12-20: stopped mid-road, the
+		var g: float = city.streamer.height_at(float(an[0]), float(an[1]))   #  mechanic's stall stood in the road)
+		_o = Vector3(float(an[0]), g if not is_nan(g) else _o.y, float(an[1]))
+		_f = Vector3(float(an[2]), 0.0, float(an[3])).normalized()
 	_r = _f.cross(Vector3.UP)
 
 

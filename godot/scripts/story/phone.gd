@@ -520,6 +520,16 @@ func _tap(q: Vector2) -> void:
 				if _row(i, 70.0).has_point(q):
 					calling = contacts[i]
 					_call_t = 2.5
+		"map":                                       # a place tapped: the way there on his maps (the user, 2026-12-20)
+			for i in mini(pins.size(), 6):
+				if _row(i, 46.0).has_point(q):
+					var st = city.story if city and "story" in city else null
+					if st and city.get("map"):
+						var pp: Vector3 = st.place_pos(str(pins[i]["place"]))
+						city.map.pin = Vector2(pp.x, pp.z)
+						if city.get("hud"):
+							city.hud.warn(L("Route set: follow the blue line", "வழி போட்டாச்சு: நீலக் கோட்டைப் பின்பற்றுங்க"), 3.0)
+						hold(false)
 		"photos":
 			if _view < 0:
 				for i in mini(photos.size(), 8):
@@ -847,6 +857,10 @@ func _draw_content(s: Rect2, glass: Rect2) -> void:
 				draw_colored_polygon(PackedVector2Array([pc + Vector2(-7, 3), pc + Vector2(7, 3), pc + Vector2(0, 14)]), PK.RED)
 				draw_circle(pc, 3.0, Color.WHITE)
 				Hud.text(self, rr.position + Vector2(38, 28), t_(pins[i]["label"]), 13.0, PK.FG, 500, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 46.0)
+			if not pins.is_empty():
+				Hud.text(self, Vector2(s.position.x, _row(mini(pins.size(), 6), 46.0).position.y + 22.0),
+					L("Tap a place: the way there on your map", "இடத்தைத் தொடுங்க: வழி மேப்ல வரும்"), 12.0, PK.DIM, 400,
+					HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 		"recorder":
 			_title(s, APP_NAME["recorder"], APP_COL["recorder"])
 			var c := s.get_center()

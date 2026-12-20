@@ -1110,6 +1110,44 @@ static func _heap_pop(h: Array) -> Array:
 	return top
 
 
+## The way to drive from `from` to `to` (x, z) over the roads the traffic drives (one-ways kept), as a line of
+## points for the map (city_map.gd: the GPS line); the part of it in the loaded city, then straight on to `to`.
+## Empty when there's no graph yet. (The user, 2026-12-20: "give me the way on the mini map".)
+func gps_path(from: Vector3, to: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if _gpos.is_empty():
+		return out
+	var n0 := _nearest_node(from)
+	var goal := _nearest_node(Vector3(to.x, 0.0, to.y))
+	if n0 < 0 or goal < 0 or n0 == goal:
+		return out
+	var best: Array = []
+	var best_len := INF
+	var best_e := -1
+	for e in _gout[n0]:
+		var path: Array = [] if _e_to[e] == goal else _plan(e, goal)
+		if path.is_empty() and _e_to[e] != goal:
+			continue
+		var L := _e_len[e]
+		for f in path:
+			L += _e_len[f]
+		if L < best_len:
+			best_len = L
+			best = path
+			best_e = e
+	if best_e < 0:
+		return out
+	out.append(Vector2(from.x, from.z))
+	for e in [best_e] + best:
+		var p: PackedFloat32Array = _e_road[e]["p"]
+		var n := p.size() / 3
+		for k in n:
+			var i: int = k if _e_dir[e] > 0 else n - 1 - k
+			out.append(Vector2(p[i * 3], p[i * 3 + 2]))
+	out.append(to)
+	return out
+
+
 func _nearest_node(at: Vector3) -> int:
 	var best := -1
 	var bd := INF
