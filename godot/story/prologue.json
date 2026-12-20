@@ -460,32 +460,19 @@
    "cast": {
     "mechanic": {
      "pos": [
-      -2.8,
-      1.2
+      -2.5,
+      2.4
      ],
      "look": [
-      0,
-      0
+      0.0,
+      0.5
      ],
      "anim": "Idle"
     }
    },
-   "props": [
-    {
-     "scene": "res://assets/city_props/roadside_mechanic.glb",
-     "pos": [
-      -5.4,
-      3.6
-     ],
-     "look": [
-      0,
-      3.6
-     ]
-    }
-   ],
    "goal": {
-    "en": "The mechanic, under the blue tarpaulin",
-    "ta": "நீல தார்ப்பாய் கீழ மெக்கானிக்"
+    "en": "Senthil, in his workshop by the road",
+    "ta": "சாலையோரப் பட்டறையில் செந்தில்"
    },
    "anchor": [
     -233.0,

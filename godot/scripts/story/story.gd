@@ -5605,9 +5605,23 @@ func _refresh() -> void:
 func _shot() -> void:
 	if _shots == "":
 		return
+	var view: Camera3D = null
+	for a in OS.get_cmdline_user_args():                 # (testing: --storyview=x,y,z,lx,ly,lz shoots from there instead, heights above the ground)
+		if a.begins_with("--storyview="):
+			var v := a.get_slice("=", 1).split_floats(",")
+			if v.size() == 6:
+				view = Camera3D.new()
+				add_child(view)
+				var g0: float = city.streamer.height_at(v[0], v[2])     # (heights above the ground there)
+				var g1: float = city.streamer.height_at(v[3], v[5])
+				view.global_position = Vector3(v[0], v[1] + (g0 if not is_nan(g0) else 0.0), v[2])
+				view.look_at(Vector3(v[3], v[4] + (g1 if not is_nan(g1) else 0.0), v[5]))
+				view.current = true
 	for i in 3:                                          # (a room just loaded draws a frame or two later)
 		await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
+	if view:
+		view.queue_free()
 	img.save_jpg("%s/story_%02d.jpg" % [_shots, _shot_n], 0.85)
 	print("STORYSHOT %02d step %d %s line %d" % [_shot_n, step, str(cur.get("do", "")), line_i])
 	_shot_n += 1

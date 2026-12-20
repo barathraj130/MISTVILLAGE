@@ -2263,67 +2263,164 @@ def cash_bag():
     return c
 
 
+def corrugated(c, x0, x1, y0, y1, z0, z1, m, pitch=0.076, depth=0.018, along="y"):
+    """A corrugated steel sheet from (x0, y0) to (x1, y1), its height going from z0 to z1 along y (a roof's slope)
+    or standing (along="z": a wall sheet in the x-z plane at y0); ribs every `pitch`."""
+    if along == "z":
+        nx = max(2, int(abs(x1 - x0) / pitch * 4))
+        bpy.ops.mesh.primitive_grid_add(x_subdivisions=nx, y_subdivisions=2, size=1)
+        ob = bpy.context.object
+        for v in ob.data.vertices:
+            u, t = v.co.x + 0.5, v.co.y + 0.5
+            x = x0 + (x1 - x0) * u
+            v.co = Vector((x, y0 + depth * math.sin(x / pitch * math.tau), z0 + (z1 - z0) * t))
+    else:
+        nx = max(2, int(abs(x1 - x0) / pitch * 4))
+        bpy.ops.mesh.primitive_grid_add(x_subdivisions=nx, y_subdivisions=2, size=1)
+        ob = bpy.context.object
+        for v in ob.data.vertices:
+            u, t = v.co.x + 0.5, v.co.y + 0.5
+            x = x0 + (x1 - x0) * u
+            v.co = Vector((x, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t + depth * math.sin(x / pitch * math.tau)))
+    _put(ob, m, c, smooth=True)
+    mod = ob.modifiers.new("Solid", 'SOLIDIFY')
+    mod.thickness = 0.004
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_apply(modifier="Solid")
+    return ob
+
+
 def roadside_mechanic():
-    """Senthil Two Wheeler Works (a made-up name), the prologue's roadside mechanic near Gandhipuram: a two-wheeler
-    repairer on the pavement, as they are on every main road here. A blue tarpaulin on four steel poles, the board
-    on its own stand (SENTHIL TWO WHEELER WORKS · puncture · service · spares), a steel table of tools and parts, the
-    puncture basin (a tube in water), a stack of old tyres, the compressor, oil cans, a jerry can, his stool, a
-    scooter wheel leaning on the pole. Nothing in it belongs to the investigation."""
+    """Senthil Two Wheeler Works (a made-up name), the prologue's mechanic near Gandhipuram, as such workshops are on
+    the main roads here (the user's photo, 2026-12-20: "it should look like a shop"): a steel shed open to the road
+    (-Y), blue square columns, a corrugated roof sloping to the back, tube lights under it; a sheet wall down the left
+    side with hoses coiled on hooks, a white block wall at the back with two dark windows and the blue board
+    (SENTHIL TWO WHEELER WORKS · puncture · service · spares), a green tarpaulin over the corner store; a tyre rack and
+    the red tyre changer at the back, plastic chairs, the puncture basin, the compressor, a bench of tools; old
+    tyres stacked outside on the right, a bucket. A rough concrete floor, oil-stained. Nothing in it belongs to the
+    investigation."""
     c = new_coll("roadside_mechanic")
-    W, D, H = 3.6, 2.8, 2.4
-    steel = M["steel"]
-    tarp = mat("mk_tarp_blue", (0.08, 0.28, 0.62), 0.8)
-    for x in (-W / 2, W / 2):                                              # the poles and the tarpaulin over them
-        for y in (-D / 2, D / 2):
-            cyl(c, (x, y, H / 2), 0.025, H, M["iron"], verts=8)
-    box(c, (0, 0, H + 0.02), (W + 0.3, D + 0.3, 0.02), tarp, rot=(0.06, 0, 0))
+    W, D = 6.4, 5.2                                       # wide along the road, deep from it
+    HF, HB = 3.3, 2.9                                     # the roof's front and back edges
+    blue = mat("mk_col_blue", (0.06, 0.25, 0.62), 0.45, 0.3)
+    zinc = mat("mk_roof_zinc", (0.72, 0.74, 0.75), 0.35, 0.6)
+    sheetw = mat("mk_wall_sheet", (0.82, 0.84, 0.85), 0.4, 0.4)
+    white = mat("mk_wall_white", (0.9, 0.9, 0.88), 0.85)
+    dark = mat("mk_window_dark", (0.03, 0.04, 0.06), 0.3)
+    floor = mat("mk_floor_conc", (0.55, 0.53, 0.5), 0.9)
     oil = mat("mk_oil_floor", (0.22, 0.21, 0.2), 0.25)
-    for k in range(4):                                                     # the pavement under it, oil-stained
-        cyl(c, (R.uniform(-1.4, 1.4), R.uniform(-1.0, 1.0), 0.005), R.uniform(0.2, 0.5), 0.002, oil, verts=16, smooth=False).scale = (1, R.uniform(0.5, 1), 1)
-    # the board on its stand, facing the road (-Y)
-    board = mat("mk_board_yellow", (0.95, 0.78, 0.15), 0.55)
-    ink = mat("mk_letters_black", (0.04, 0.04, 0.05), 0.5)
-    red = mat("mk_letters_red", (0.75, 0.08, 0.06), 0.5)
-    for x in (-0.75, 0.75):
-        cyl(c, (x - 2.7, -D / 2 - 0.3, 0.7), 0.02, 1.4, M["iron"], verts=6)
-    box(c, (-2.7, -D / 2 - 0.3, 1.25), (1.7, 0.03, 0.6), board)
-    text(c, "SENTHIL", (-2.7, -D / 2 - 0.32, 1.38), 0.16, red)
-    text(c, "TWO WHEELER WORKS", (-2.7, -D / 2 - 0.32, 1.2), 0.11, ink)
-    text(c, "PUNCTURE · SERVICE · SPARES", (-2.7, -D / 2 - 0.32, 1.04), 0.07, ink)
-    # the steel table: spanners, a hammer, a can of grease, parts in a tray
-    box(c, (0.6, D / 2 - 0.5, 0.78), (1.4, 0.6, 0.04), steel)
-    for x in (-0.05, 1.25):
-        for y in (D / 2 - 0.75, D / 2 - 0.25):
-            cyl(c, (x, y, 0.39), 0.02, 0.78, M["iron"], verts=6)
-    for k in range(7):
-        box(c, (0.05 + k * 0.12, D / 2 - 0.55, 0.81), (0.03, 0.18 + k * 0.012, 0.012), steel, rot=(0, 0, 0.2 * (k % 3 - 1)))
-    box(c, (1.0, D / 2 - 0.4, 0.83), (0.3, 0.2, 0.05), mat("mk_tray", (0.55, 0.15, 0.1), 0.6))
-    cyl(c, (1.15, D / 2 - 0.62, 0.86), 0.06, 0.12, mat("mk_grease", (0.85, 0.7, 0.1), 0.4), verts=12)
-    # the puncture basin: a tube in water
-    cyl(c, (-0.6, 0.2, 0.12), 0.38, 0.24, mat("mk_basin", (0.15, 0.4, 0.75), 0.4), verts=24)
-    cyl(c, (-0.6, 0.2, 0.2), 0.34, 0.01, mat("mk_water", (0.25, 0.3, 0.3), 0.08), verts=24)
     rubber = mat("mk_tyre", (0.05, 0.05, 0.05), 0.85)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.22, minor_radius=0.025, location=(-0.6, 0.2, 0.22), major_segments=20, minor_segments=6)
+    tube = mat("mk_tube_light", (1.0, 1.0, 1.0), 0.3)
+    tube.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1, 1, 1, 1)
+    tube.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 4.0
+    y_front, y_back = -D / 2, D / 2
+    h_at = lambda y: HF + (HB - HF) * (y - y_front) / D
+    box(c, (0, 0, 0.04), (W + 0.6, D + 0.4, 0.08), floor)                     # the slab, a step up from the footpath
+    for k in range(6):
+        cyl(c, (R.uniform(-2.4, 2.4), R.uniform(-1.8, 1.6), 0.082), R.uniform(0.25, 0.7), 0.002, oil, verts=16, smooth=False).scale = (1, R.uniform(0.5, 1), 1)
+    for x in (-W / 2, 0.0, W / 2):                                           # the columns, square steel, painted blue
+        for y in (y_front + 0.05, y_back - 0.05):
+            h = h_at(y)
+            box(c, (x, y, h / 2 + 0.08), (0.1, 0.1, h), blue)
+    for y in (y_front + 0.05, y_back - 0.05):                                # the beams along, front and back
+        box(c, (0, y, h_at(y) + 0.08), (W + 0.1, 0.1, 0.12), blue)
+    for x in (-W / 2, -W / 6, W / 6, W / 2):                                 # rafters down the slope
+        line(c, (x, y_front, HF + 0.16), (x, y_back, HB + 0.16), 0.035, blue)
+    corrugated(c, -W / 2 - 0.25, W / 2 + 0.25, y_front - 0.35, y_back + 0.2, HF + 0.24, HB + 0.2, zinc)
+    for k, x in enumerate((-1.9, 0.0, 1.9)):                                 # tube lights under the roof
+        for y in (-1.0, 1.2):
+            box(c, (x, y, h_at(y) + 0.0), (1.2, 0.04, 0.04), tube)
+    # the left side: steel sheets on two blue rails, half height mesh above them; hoses on hooks
+    corrugated(c, y_front + 0.2, y_back - 0.1, 0, 0, 0.08, 2.2, sheetw, along="z")
+    side = c.objects[-1]
+    side.rotation_euler = (0, 0, math.pi / 2)
+    side.location = (-W / 2 - 0.02, 0, 0)
+    bpy.context.view_layer.objects.active = side
+    bpy.ops.object.select_all(action='DESELECT')
+    side.select_set(True)
+    bpy.ops.object.transform_apply(location=True, rotation=True)
+    for z in (0.9, 2.2):
+        box(c, (-W / 2 + 0.03, 0, z), (0.06, D - 0.2, 0.06), blue)
+    hose_cols = (mat("mk_hose_orange", (0.85, 0.55, 0.2), 0.5), mat("mk_hose_black", (0.06, 0.06, 0.06), 0.6),
+                 mat("mk_hose_yellow", (0.9, 0.75, 0.2), 0.5))
+    for k, y in enumerate((-1.2, -0.3, 0.6)):
+        cyl(c, (-W / 2 + 0.12, y, 1.75), 0.012, 0.12, M["iron"], rot=(0, math.pi / 2, 0), verts=6)   # the hook
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.26, minor_radius=0.014, location=(-W / 2 + 0.14, y, 1.48),
+                                         rotation=(0, math.pi / 2, 0), major_segments=24, minor_segments=6)
+        _put(bpy.context.object, hose_cols[k % 3], c)
+        bpy.context.object.scale = (1, 0.8, 1.15)
+    # the back wall: white blocks, two dark windows high up, the board between them
+    box(c, (0, y_back + 0.08, 1.5), (W, 0.16, 2.9), white)
+    for x in (-1.6, 1.6):
+        box(c, (x, y_back - 0.005, 2.15), (1.3, 0.02, 0.6), dark)
+    board = mat("mk_board_blue", (0.08, 0.2, 0.6), 0.5)
+    wht = mat("mk_letters_white", (0.97, 0.97, 0.95), 0.5)
+    red = mat("mk_letters_red", (0.85, 0.12, 0.08), 0.5)
+    box(c, (0, y_back - 0.02, 1.55), (1.9, 0.03, 0.7), board)
+    text(c, "SENTHIL", (0, y_back - 0.045, 1.72), 0.2, red)
+    text(c, "TWO WHEELER WORKS", (0, y_back - 0.045, 1.5), 0.13, wht)
+    text(c, "PUNCTURE · SERVICE · SPARES", (0, y_back - 0.045, 1.32), 0.08, wht)
+    # the same board out front, on the right column, where the road sees it
+    box(c, (W / 2 - 0.9, y_front - 0.02, HF - 0.25), (1.6, 0.03, 0.42), board)
+    text(c, "SENTHIL TWO WHEELER WORKS", (W / 2 - 0.9, y_front - 0.045, HF - 0.2), 0.085, wht)
+    text(c, "PUNCTURE · SERVICE", (W / 2 - 0.9, y_front - 0.045, HF - 0.34), 0.07, red)
+    # a green tarpaulin hung over the back-left corner store
+    sheet(c, -W / 2 + 1.0, y_back - 0.5, 2.6, 1.6, 0.9, mat("mk_tarp_green", (0.12, 0.42, 0.33), 0.8), sag=0.2, tilt=0.6)
+    # the tyre rack at the back right: a steel frame, tyres standing in it
+    rx, ry = 1.6, y_back - 0.45
+    for dx in (-0.6, 0.6):
+        for dy in (-0.2, 0.2):
+            cyl(c, (rx + dx, ry + dy, 0.95), 0.015, 1.8, M["steel"], verts=6)
+    for z in (0.5, 1.3):
+        box(c, (rx, ry, z), (1.25, 0.45, 0.03), M["steel"])
+        for k in range(5):
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.27, minor_radius=0.055, location=(rx - 0.48 + k * 0.24, ry, z + 0.3),
+                                             rotation=(0, math.pi / 2, 0), major_segments=20, minor_segments=8)
+            _put(bpy.context.object, rubber, c)
+    # the red tyre changer by the right wall
+    tc = mat("mk_changer_red", (0.75, 0.1, 0.07), 0.45)
+    box(c, (W / 2 - 0.6, y_back - 1.4, 0.45), (0.55, 0.7, 0.75), tc)
+    cyl(c, (W / 2 - 0.6, y_back - 1.4, 0.86), 0.28, 0.05, M["steel"], verts=20)
+    box(c, (W / 2 - 0.35, y_back - 1.2, 1.25), (0.09, 0.09, 0.9), tc)
+    box(c, (W / 2 - 0.5, y_back - 1.2, 1.68), (0.4, 0.07, 0.07), tc)
+    # the bench of tools against the back wall, left of the board
+    box(c, (-1.7, y_back - 0.45, 0.82), (1.5, 0.55, 0.05), M["wood"])
+    for x in (-2.35, -1.05):
+        for y in (y_back - 0.65, y_back - 0.25):
+            cyl(c, (x, y, 0.41), 0.022, 0.8, M["iron"], verts=6)
+    for k in range(8):
+        box(c, (-2.25 + k * 0.13, y_back - 0.5, 0.86), (0.035, 0.2 + k * 0.01, 0.014), M["steel"], rot=(0, 0, 0.2 * (k % 3 - 1)))
+    cyl(c, (-1.15, y_back - 0.55, 0.9), 0.07, 0.13, mat("mk_grease", (0.85, 0.7, 0.1), 0.4), verts=12)
+    for k in range(3):                                                       # oil cans under it
+        box(c, (-2.2 + k * 0.2, y_back - 0.4, 0.17), (0.14, 0.09, 0.22), mat("mk_can_%d" % (k % 2), ((0.75, 0.65, 0.1), (0.15, 0.35, 0.15))[k % 2], 0.4))
+    # the compressor, its hose across the floor to the front
+    cmp = mat("mk_compressor", (0.15, 0.35, 0.75), 0.5)
+    cyl(c, (-W / 2 + 0.6, 0.2, 0.3), 0.2, 0.8, cmp, rot=(math.pi / 2, 0, 0), verts=16)
+    box(c, (-W / 2 + 0.6, 0.2, 0.62), (0.3, 0.3, 0.2), M["iron"])
+    line(c, (-W / 2 + 0.6, -0.2, 0.12), (-0.6, -1.3, 0.1), 0.012, hose_cols[1])
+    line(c, (-0.6, -1.3, 0.1), (0.6, -1.1, 0.1), 0.012, hose_cols[1])
+    # the puncture basin, a tube in water
+    cyl(c, (-0.9, -0.6, 0.2), 0.36, 0.22, mat("mk_basin", (0.85, 0.85, 0.85), 0.4), verts=24)
+    cyl(c, (-0.9, -0.6, 0.29), 0.32, 0.01, mat("mk_water", (0.25, 0.3, 0.3), 0.08), verts=24)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.22, minor_radius=0.025, location=(-0.9, -0.6, 0.3), major_segments=20, minor_segments=6)
     _put(bpy.context.object, rubber, c)
-    for k in range(4):                                                     # old tyres, stacked by the pole
-        bpy.ops.mesh.primitive_torus_add(major_radius=0.24, minor_radius=0.07, location=(W / 2 - 0.3, D / 2 - 0.3, 0.07 + k * 0.14),
+    # plastic chairs, white and grey, for whoever is waiting
+    chair(c, 0.6, y_back - 1.2, 0.3, M["plastic_white"])
+    chair(c, -0.4, y_back - 0.9, -0.2, mat("mk_chair_grey", (0.35, 0.36, 0.37), 0.5))
+    # old truck tyres stacked outside on the right, one leaning; a bucket
+    for k in range(3):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.42, minor_radius=0.14, location=(W / 2 + 0.7, y_front + 0.9, 0.14 + k * 0.27),
+                                         major_segments=24, minor_segments=10)
+        _put(bpy.context.object, rubber, c)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.42, minor_radius=0.14, location=(W / 2 + 0.75, y_front + 2.0, 0.5),
+                                     rotation=(math.pi / 2 - 0.25, 0, 0.3), major_segments=24, minor_segments=10)
+    _put(bpy.context.object, rubber, c)
+    bucket(c, W / 2 + 0.5, y_front - 0.1)
+    for k in range(2):                                                       # scooter tyres by the left column
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.24, minor_radius=0.06, location=(-W / 2 + 0.35, y_front + 0.35, 0.14 + k * 0.12),
                                          major_segments=20, minor_segments=8)
         _put(bpy.context.object, rubber, c)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.24, minor_radius=0.06, location=(-W / 2 + 0.12, -D / 2 + 0.2, 0.3), rotation=(math.pi / 2, 0.25, 0),
-                                     major_segments=20, minor_segments=8)                 # a scooter wheel against the pole
-    _put(bpy.context.object, rubber, c)
-    cyl(c, (-W / 2 + 0.12, -D / 2 + 0.2, 0.3), 0.15, 0.08, steel, rot=(math.pi / 2, 0, 0.25), verts=16)
-    cyl(c, (-1.3, D / 2 - 0.4, 0.3), 0.18, 0.55, mat("mk_compressor", (0.7, 0.12, 0.08), 0.5), rot=(0, math.pi / 2, 0), verts=16)
-    box(c, (-1.3, D / 2 - 0.4, 0.6), (0.25, 0.2, 0.16), M["iron"])
-    for k in range(3):
-        box(c, (0.2 + k * 0.15, -0.6, 0.11), (0.11, 0.07, 0.2), mat("mk_can_%d" % (k % 2), ((0.75, 0.65, 0.1), (0.15, 0.35, 0.15))[k % 2], 0.4))
-    box(c, (1.4, -0.5, 0.2), (0.25, 0.15, 0.38), mat("mk_jerrycan", (0.7, 0.1, 0.06), 0.5))
-    box(c, (0.2, 0.4, 0.28), (0.3, 0.3, 0.04), M["wood"])                  # his stool
-    for dx in (-0.12, 0.12):
-        for dy in (-0.12, 0.12):
-            cyl(c, (0.2 + dx, 0.4 + dy, 0.14), 0.015, 0.28, M["iron"], verts=6)
     return c
-
 
 BUILD = {"market_vegcart": vegcart, "market_groundstall": groundstall, "market_banana": banana, "market_crates": crates,
          "market_teakadai": teakadai, "bala_workshop": workshop, "bala_workshop_closed": workshop_closed,
@@ -2381,7 +2478,7 @@ def preview(out_dir, obs):
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
     sc.collection.objects.link(cam)
     sc.camera = cam
-    for name, loc, look in (("roadside_mechanic", (177.5, -5.5, 2.2), (180.0, 0, 1.0)), ("market_props", (0, -12.5, 4.6), (0, 0, 0.8)), ("market_cart_close", (-4.6, -2.3, 2.0), (-4.6, 0, 0.9)),
+    for name, loc, look in (("roadside_mechanic", (176.0, -10.0, 2.0), (180.0, 0, 1.4)), ("market_props", (0, -12.5, 4.6), (0, 0, 0.8)), ("market_cart_close", (-4.6, -2.3, 2.0), (-4.6, 0, 0.9)),
                             ("market_ground_close", (-1.2, -2.6, 1.6), (-1.2, 0.1, 0.2)),
                             ("market_teakadai", (10.2, -5.6, 2.1), (9.0, 0.0, 1.35)),
                             ("bala_workshop", (17.2, -8.5, 2.2), (16.0, 0.5, 1.6)),
