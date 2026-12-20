@@ -2920,6 +2920,13 @@ func _log_and_shots(dt: float) -> void:
 	if int(t) != int(t - dt) and int(t) % 5 == 0:
 		if "--mediangaps" in OS.get_cmdline_user_args():
 			print("MEDIANGAPS %d" % Streamer._gap_n)
+		if "--trafficcount" in OS.get_cmdline_user_args() and traffic and traffic.player:
+			var pp: Vector3 = traffic.player.global_position
+			var near := 0
+			for v in traffic.vehicles:
+				if (v["pos"] as Vector3).distance_to(pp) < 150.0:
+					near += 1
+			print("TRAFFICCOUNT %d vehicles, %d within 150 m" % [traffic.vehicles.size(), near])
 		print("CITY t=%3ds fps=%3d tiles=%3d built=%4d unloaded=%4d blds=%d designed=%d mem=%dMB vmem=%dMB draws=%d pos=(%.0f,%.0f)" % [
 			int(t), Engine.get_frames_per_second(), streamer.stats["loaded"], streamer.stats["built"], streamer.stats["unloaded"],
 			streamer.stats["buildings"], streamer.stats["designed"],

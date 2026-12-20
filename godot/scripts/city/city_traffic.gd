@@ -226,10 +226,15 @@ func _physics_process_timed(delta: float) -> void:
 	if cd < CENTRE_R:
 		want = int(lerpf(float(busy), float(count), smoothstep(CENTRE_R * 0.5, CENTRE_R, cd)))
 	want = maxi(4, int(round(want * _hour_k())))
+	# (two built a step at most, each a model, ~2-3 ms; but many tries: a road end picked from the whole loaded
+	#  city is mostly out of the ring round him, and with two tries the main road beside him stayed empty —
+	#  the user, 2026-12-20)
 	var tries := 0
-	while vehicles.size() < want and tries < 2:            # (two a step at most: each is a model built, ~2-3 ms)
+	var made := 0
+	while vehicles.size() < want and made < 2 and tries < 24:
 		tries += 1
-		_spawn(me)
+		if _spawn(me):
+			made += 1
 	Prof.add("tr_spawn", _q)
 	_q = Time.get_ticks_usec()
 	_tick += 1
@@ -613,11 +618,13 @@ static func _pt(p: PackedFloat32Array, i: int) -> Vector3:
 	return Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
 
 
-func _spawn(me: Vector3) -> void:
+var _end_keys: Array = []
+func _spawn(me: Vector3) -> bool:
 	if ends.is_empty():
-		return
-	var keys := ends.keys()
-	var e: Array = ends[keys[_rng.randi() % keys.size()]]
+		return false
+	if _end_keys.is_empty():                     # (the keys listed once, not each try: the city's ends are many)
+		_end_keys = ends.keys()
+	var e: Array = ends[_end_keys[_rng.randi() % _end_keys.size()]]
 	var pick: Array = e[_rng.randi() % e.size()]
 	var r: Dictionary = pick[0]
 	var p: PackedFloat32Array = r["p"]
@@ -629,14 +636,14 @@ func _spawn(me: Vector3) -> void:
 	var at := _pt(p, i0)
 	for o in _near(_veh_grid, at):                          # (never on top of one already there: one waiting at the end)
 		if (o["pos"] as Vector3).distance_to(at) < 10.0:
-			return
+			return false
 	var d := at.distance_to(me)
 	var behind := (at - me).dot(player.call("forward") if player.has_method("forward") else Vector3.ZERO) < 0.0
 	if d > 400.0 or d < (50.0 if behind else 140.0):
-		return
+		return false
 	var central := Vector2(me.x, me.z).length() < CENTRE_R
-	if not r["c"] in ["trunk", "primary", "secondary", "tertiary"] and _rng.randf() < (0.35 if central else 0.55):
-		return                                                  # most traffic is on the bigger roads
+	if not r["c"] in ["trunk", "primary", "secondary", "tertiary"] and _rng.randf() < (0.6 if central else 0.75):
+		return false                                                  # most traffic is on the bigger roads
 	var big: bool = r["c"] in ["trunk", "primary", "secondary"]
 	var roll := _rng.randf()
 	var kind := "hatchback" if roll < 0.32 else ("sedan" if roll < 0.55 else ("auto" if roll < 0.75 else ("taxi" if roll < 0.85 else "car")))
@@ -646,7 +653,7 @@ func _spawn(me: Vector3) -> void:
 	if kind == "car":
 		kind = "sedan" if mname != "" else "hatchback"
 	if not Fleet.has(kind):
-		return
+		return false
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
 	var dims: Vector3 = MODEL_DIMS.get(mname, DIMS[kind])
@@ -693,6 +700,7 @@ func _spawn(me: Vector3) -> void:
 	vehicles.append(v)
 	_place(v)
 	_assign_destination(v)
+	return true
 
 
 ## A vehicle's lamps, by its parts' names: indicators left and right ("turn_l", "indicator_l"...), brake lamps.
@@ -978,6 +986,7 @@ func _apply_graph(g: Dictionary) -> void:
 			r.erase("_split")
 			r.erase("_split_key")
 	ends = g["ends"]
+	_end_keys = []
 	for r in g["pieces"]:
 		if not r.has("_rid"):                              # (a small id: road pieces compared and kept by it, not by
 			r["_rid"] = _rid_next                          #  their whole contents, which Godot compares point by point)
