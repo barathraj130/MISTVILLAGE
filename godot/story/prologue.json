@@ -444,6 +444,82 @@
    }
   },
   {
+   "do": "choose",
+   "when": "wrecked",
+   "prompt": {
+    "en": "It's barely holding together.",
+    "ta": "ரொம்ப மோசமா இருக்கு."
+   },
+   "options": [
+    {
+     "text": {
+      "en": "Call Senthil: he'll come and pick it up",
+      "ta": "செந்திலுக்கு ஃபோன்: அவரே வந்து எடுத்துட்டு போவார்"
+     },
+     "set": "tow"
+    },
+    {
+     "text": {
+      "en": "Ride it there myself, slowly",
+      "ta": "நானே மெதுவா ஓட்டிட்டு போறேன்"
+     },
+     "set": "nurse"
+    }
+   ]
+  },
+  {
+   "do": "contact",
+   "when": "tow",
+   "contact": {
+    "id": "mechanic",
+    "name": {
+     "en": "Senthil Two Wheeler Works",
+     "ta": "செந்தில் டூ வீலர் வொர்க்ஸ்"
+    },
+    "number": "98940 2•••7",
+    "where": {
+     "en": "Two-wheeler mechanic, Gandhipuram main road",
+     "ta": "டூ வீலர் மெக்கானிக், காந்திபுரம் மெயின் ரோடு"
+    }
+   }
+  },
+  {
+   "do": "dial",
+   "when": "tow",
+   "who": "mechanic",
+   "goal": {
+    "en": "Call Senthil: your phone (P), Contacts",
+    "ta": "செந்திலுக்கு ஃபோன்: உங்க ஃபோன் (P), தொடர்புகள்"
+   }
+  },
+  {
+   "do": "talk",
+   "when": "tow",
+   "lines": [
+    {
+     "who": "mechanic",
+     "en": "(on the phone) Senthil Works. ...Scooter? Where are you, sir?",
+     "ta": "(ஃபோன்ல) செந்தில் வொர்க்ஸ். ...ஸ்கூட்டரா? எங்க இருக்கீங்க சார்?"
+    },
+    {
+     "who": "karthik",
+     "en": "Near Gandhipuram, by the kerb, hazards on. It won't even kick.",
+     "ta": "காந்திபுரம் பக்கம், ஓரமா, ஹசார்ட் போட்டிருக்கேன். கிக் கூட ஆகல."
+    },
+    {
+     "who": "mechanic",
+     "en": "Stay with it. I'll come on my bike and tow it with a rope. Ten minutes.",
+     "ta": "அங்கயே இருங்க. என் பைக்ல வந்து கயிறு கட்டி இழுத்துட்டு போறேன். பத்து நிமிஷம்."
+    }
+   ]
+  },
+  {
+   "do": "jump",
+   "when": "tow",
+   "to": "mechanic",
+   "mins": 20
+  },
+  {
    "do": "drive",
    "to": "mechanic",
    "radius": 30,
@@ -452,7 +528,8 @@
    "goal": {
     "en": "It starts, just. Nurse it to Senthil Two Wheeler Works",
     "ta": "கஷ்டப்பட்டு ஸ்டார்ட் ஆகுது. மெதுவா செந்தில் வொர்க்ஸுக்கு கொண்டு போங்க"
-   }
+   },
+   "unless": "tow"
   },
   {
    "do": "meet",

@@ -347,8 +347,16 @@ func _process_timed(dt: float) -> void:
 			if _skip and t_step > 1.2:
 				_advance_line()
 		"jump":
+			if city.walker and not _jumped:              # (on foot when it cuts: back on it, carried there with it)
+				_walk_out()
+				if "_switch_gen" in city:
+					city._switch_gen += 1
+				if car.get("two_wheeler") == true and car.has_method("mount"):
+					car.mount()
 			if _place_at(place_pos(cur["to"])) and t_step > (1.5 if _skip else 3.0):
 				car.visible = true
+				if cur.has("mins") and fines:                # (the time it took: the tow, the wait for him)
+					fines.sim.minute = fmod(fines.sim.minute + float(cur["mins"]), 1440.0)
 				_next()
 		"scene", "room":
 			_scene(dt)
@@ -2718,6 +2726,7 @@ func _breakdown(dt: float) -> void:
 		_engine(0.0)
 		car.indicator = 2
 		car.linear_velocity = Vector3.ZERO
+		_wrecked()
 		_next()
 		return
 	match int(_bd.get("phase", 0)):
@@ -2741,8 +2750,21 @@ func _breakdown(dt: float) -> void:
 			goal.text = tr_(cur.get("goal_dead", {}))
 			if absf(float(car.speed)) < 0.8 and int(car.indicator) == 2:
 				print("STORY breakdown: stopped with the hazards on after %.0f m" % float(_bd["m"]))
+				_wrecked()
 				_pin_ahead()
 				_next()
+
+
+## Badly knocked about on the way, 60% or worse: "wrecked", and Senthil can come for it (the user, 2026-12-20: in a
+## very bad condition, ask the mechanic to pick it up). (testing: --storywreck as if it were)
+func _wrecked() -> void:
+	var worst := 0.0
+	for z in car.damage:
+		worst = maxf(worst, float(car.damage[z]))
+	if "--storywreck" in OS.get_cmdline_user_args():
+		worst = 1.0
+	flags["wrecked"] = worst >= 0.6
+	print("STORY breakdown: damage %d%%%s" % [roundi(worst * 100.0), ", wrecked" if worst >= 0.6 else ""])
 
 
 ## The place a "find_map" a step or two on will ask for, on his Map already (the user, 2026-12-19: he opened the
