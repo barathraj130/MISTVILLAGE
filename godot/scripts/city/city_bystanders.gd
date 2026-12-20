@@ -152,8 +152,8 @@ func _scan(reach := REACH) -> void:
 				continue
 			for i in mm.instance_count:
 				var xf := first.global_transform * mm.get_instance_transform(i)
-				if xf.origin.distance_to(cp) < reach:
-					_near.append({"mms": groups[g], "i": i, "xf": xf})
+				if xf.origin.distance_to(cp) < reach and xf.basis.get_scale().length() > 0.01:   # (one hidden while a
+					_near.append({"mms": groups[g], "i": i, "xf": xf})   #  living person stands in for it: city_living.gd)
 
 
 func _set_xf(p: Dictionary, xf: Transform3D) -> void:

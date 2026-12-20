@@ -151,6 +151,15 @@ var _frame_seen := -1
 
 
 func _physics_process(delta: float) -> void:
+	if "--turnstat" in OS.get_cmdline_user_args():
+		_ts_t += delta
+		if _ts_t > 10.0:
+			_ts_t = 0.0
+			print("TURNSTAT %d car-steps, worst turn in a step %.2f deg, steps turning over 3 deg %d (%.2f%%)" % [_ts_n,
+				rad_to_deg(_ts_worst), _ts_snaps, 100.0 * _ts_snaps / maxf(_ts_n, 1)])
+			_ts_worst = 0.0
+			_ts_n = 0
+			_ts_snaps = 0
 	_owed += delta
 	var fr := Engine.get_process_frames()
 	if fr == _frame_seen and not _every_tick:
@@ -1944,13 +1953,73 @@ func _place(v: Dictionary) -> void:
 		v["ease"] = (v["ease"] as Vector3) * 0.93
 		if (v["ease"] as Vector3).length() < 0.01:
 			v.erase("ease")
-	var basis := Basis.looking_at(-flat, Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)))
+	# Its heading: not the road piece's own way (that turned it about its middle at every bend of the line, a snap a
+	# point), but turned as a car turns, over the ground it covers: about a wheelbase to swing round to the new way
+	# (the user, 2026-12-20: "vehicle turning and moving physics is not good").
+	var hd: Vector3 = v.get("hd", flat)
+	var moved := c.distance_to(v.get("last", c))
+	v["last"] = c
+	if moved > 4.0 or hd.dot(flat) < -0.9 or v.has("ease") or _old_turn:   # (set down somewhere new, or just turned
+		                                                  #  round: as the road is)
+		hd = flat
+	else:
+		var wb: float = maxf(float(v["half"]) * 1.1, 1.2)
+		hd = hd.slerp(flat, clampf(1.0 - exp(-moved / wb), 0.0, 1.0)).normalized()
+	var turn_rate := 0.0
+	if v.has("hd") and moved > 0.0005:
+		turn_rate = signf((v["hd"] as Vector3).cross(hd).y) * (v["hd"] as Vector3).angle_to(hd) / maxf(get_physics_process_delta_time(), 0.001)
+	v["hd"] = hd
+	var basis := Basis.looking_at(-hd, Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)))
 	var pitch := atan2(b.y - a.y, Vector2(b.x - a.x, b.z - a.z).length())
 	basis = basis.rotated(left, -pitch) if absf(pitch) < 0.3 else basis
+	_sway(v, turn_rate)
 	if optimise and bool(v.get("far", false)) and (_tick + int(v.get("slot", 0))) % FAR_EVERY != 0:
 		return                                                # (far off: where it is, kept every tick; its body moved
 	var body: AnimatableBody3D = v["body"]                    #  a tick in FAR_EVERY, too far to see the difference)
 	body.global_transform = Transform3D(basis, c)
+
+
+## The body on its springs (drawn only: the collision box stays level): it leans out of a turn (the faster and the
+## tighter, the more), dips its nose braking and squats pulling away, and settles back; a bus or a lorry more slowly
+## and further, an auto rocking quicker.
+func _sway(v: Dictionary, turn_rate: float) -> void:
+	var vis: Node3D = v.get("vis")
+	if vis == null:
+		var bd: Node3D = v["body"]
+		if bd.get_child_count() < 2:
+			return
+		vis = bd.get_child(1) as Node3D
+		v["vis"] = vis
+		v["vis0"] = vis.transform
+	if bool(v.get("far", false)):
+		return
+	var dt := get_physics_process_delta_time()
+	var spd: float = v["speed"]
+	var acc := (spd - float(v.get("spd0", spd))) / maxf(dt, 0.001)
+	v["spd0"] = spd
+	var heavy: bool = v["kind"] in ["bus", "lorry"]
+	var soft := 1.8 if heavy else (1.4 if v["kind"] == "auto" else 1.0)
+	var want_roll := clampf(spd * turn_rate * 0.011 * soft, -0.07, 0.07)       # (lateral g · roll per g; out of the turn)
+	var want_pitch := clampf(-acc * 0.006 * soft, -0.035, 0.035)               # (braking: the nose down)
+	var k := 1.0 - exp(-dt * (4.0 if heavy else 7.0))
+	v["roll"] = lerpf(float(v.get("roll", 0.0)), want_roll, k)
+	v["pit"] = lerpf(float(v.get("pit", 0.0)), want_pitch, k)
+	var t0: Transform3D = v["vis0"]
+	var pivot := Vector3(0, 0.3, 0)                                            # (about its wheels' height, not its roof)
+	var rot := Basis(Vector3.FORWARD, float(v["roll"])) * Basis(Vector3.RIGHT, float(v["pit"]))
+	vis.transform = Transform3D(rot * t0.basis, pivot + rot * (t0.origin - pivot))
+	if "--turnstat" in OS.get_cmdline_user_args() and (v["body"] as Node3D).global_position.distance_to(get_viewport().get_camera_3d().global_position) < 120.0:
+		_ts_worst = maxf(_ts_worst, absf(turn_rate) * dt)
+		_ts_n += 1
+		if absf(turn_rate) * dt > deg_to_rad(3.0):
+			_ts_snaps += 1
+
+
+var _ts_worst := 0.0
+var _old_turn := "--oldturn" in OS.get_cmdline_user_args()   # (testing: turned as before, to compare)
+var _ts_n := 0
+var _ts_snaps := 0
+var _ts_t := 0.0
 
 
 ## Where to go at the end of this piece: another road meeting here (not straight back), mostly the straightest,

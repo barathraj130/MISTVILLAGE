@@ -869,14 +869,20 @@ LOCO_NOW = "LocoWalk"                                  # (which clip is being ma
 #            S m a cycle, β stance, y_off (+ behind), φ heel strike °, φ toe-off °, g1 flat from, g2 heel off,
 #            clearance m, hips' extra drop m, run: knee give, flight apex m
 PATHS = {
-    "LocoSlow": dict(S=1.12, beta=0.65, yoff=0.03, phs=7.0, pto=-30.0, g1=0.10, g2=0.40, clr=0.05, base=0.015),
-    "LocoWalk": dict(S=1.45, beta=0.62, yoff=0.03, phs=10.0, pto=-38.0, g1=0.09, g2=0.36, clr=0.065, base=0.012),
-    "LocoFast": dict(S=1.80, beta=0.59, yoff=0.04, phs=12.0, pto=-42.0, g1=0.08, g2=0.33, clr=0.075, base=0.012),
+    "LocoSlow": dict(S=1.12, beta=0.65, yoff=0.11, phs=7.0, pto=-36.0, g1=0.10, g2=0.32, clr=0.05, base=0.0, bob=0.04, reach=0.993),
+    "LocoWalk": dict(S=1.45, beta=0.62, yoff=0.15, phs=10.0, pto=-45.0, g1=0.09, g2=0.28, clr=0.065, base=0.0, bob=0.05, reach=0.993),
+    "LocoFast": dict(S=1.80, beta=0.59, yoff=0.17, phs=12.0, pto=-55.0, g1=0.08, g2=0.22, clr=0.075, base=0.0, bob=0.055, reach=0.993),
     "LocoJog": dict(S=2.62, beta=0.34, yoff=0.14, phs=4.0, pto=-40.0, g1=0.06, g2=0.12, clr=0.30, base=0.02,
                     comp=0.12, apex=0.035, run=True),
     "LocoSprint": dict(S=3.63, beta=0.28, yoff=0.17, phs=-6.0, pto=-45.0, g1=0.05, g2=0.08, clr=0.42, base=0.03,
                        comp=0.13, apex=0.045, run=True),
 }
+# (2026-12-20, the user: "knee bending is not good", "not satisfied with his walk": the walks re-set. The feet sat too
+#  far ahead of the hips (the front ankle 0.42 m ahead at heel strike, a real one ~0.30), so the hips had to come 12 cm
+#  down to reach it and stayed 8 cm down all through (bob 0.04 + base): the standing knee bent 38-52 deg, a crouched,
+#  sneaking walk. Now: the feet further back under him (yoff), the heel up sooner and further at push-off (g2, pto),
+#  no fixed drop (base 0), the hips rising and falling ~4.6 cm, the leg allowed nearly straight (reach): the standing
+#  knee 12-25 deg, the swinging one up to ~50 deg, as a real walk.)
 PATHS["Walk"], PATHS["Run"] = PATHS["LocoWalk"], PATHS["LocoJog"]
 TRACK = 0.085                                          # each foot's line out from the middle (ankles ~17 cm apart)
 TOE_OUT = 6.0                                          # degrees the toes point out
@@ -976,7 +982,7 @@ def _hip_drop(a, P, feet, t, strikes):
         hip = head_of(a, "thigh_" + sd)
         A = feet[sd][0]
         g = (t - strikes[sd]) % 1.0
-        k = 0.985
+        k = P.get("reach", 0.985)
         if P.get("run") and g < P["beta"]:             # the knee gives as he lands and straightens to push off
             k -= P["comp"] * math.sin(math.pi * g / P["beta"])
         flat = (Vector((hip.x, hip.y, 0.0)) - Vector((A.x, A.y, 0.0))).length

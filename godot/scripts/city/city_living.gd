@@ -9,8 +9,13 @@ extends Node
 ##   talk    two standing within a couple of metres of each other turn to each other and talk by turns
 ## Figures caught mid-stride (the walking ones) are only hidden near him (city_walkers.gd walks people there); the
 ## traffic police and the riders on parked bikes stay as they are. Past ~55 m the figure is put back. Swaps are made
-## out of his view where possible (or far enough not to notice). Only on foot in the street: in the car (when
-## city_bystanders.gd moves the figures out of a vehicle's way) or indoors, everyone is put back.
+## out of his view where possible (or far enough not to notice). On foot or in a vehicle alike (the user, 2026-12-20:
+## "every one should have their own work and they should move without karthik"): round him, or round what he drives,
+## everyone near is alive, each at a job of their own, the same at that spot each visit: waiting, hands behind, a hand
+## on the hip, arms folded, on the phone, talking in twos and threes; a few sweeping the front (a step on now and
+## then); about a third strolling a few metres along the footpath and back. Those in a moving vehicle's way stay
+## figures (city_bystanders.gd jumps them clear, and skips the ones a living person stands in for). Indoors, everyone
+## is put back.
 ## How many at once follows the graphics preset (graphics.gd "living": Low 12, Medium 20, High 28).
 
 const Prof := preload("res://scripts/drive/prof.gd")
@@ -22,6 +27,12 @@ const Living := preload("res://scripts/city/sf_living.gd")
 const MOODS := {"friendly": [["crowd/Laugh", "Talk"], ["crowd/Wobble", "crowd/Laugh", "Idle"]],
 	"serious": [["Talk", "crowd/Point"], ["crowd/Nod", "Idle"]],
 	"arguing": [["crowd/Argue", "Talk"], ["crowd/Shake", "crowd/Argue", "Idle"]]}
+## What the standing people do of their own (crowd.gd's standing ways and what's held for them)
+const STAND_DO := ["Idle", "crowd/StandWait", "crowd/StandWait", "crowd/HandsBehind", "crowd/HipHand", "crowd/PhoneLook",
+	"crowd/Fold", "crowd/HandsFront", "crowd/Phone"]
+const HOLDS := {"crowd/Sweep": "broom", "crowd/Phone": "phone", "crowd/PhoneLook": "phone"}
+const STROLL := 3.0                                    # m either way of their spot a stroller goes (the figure's swap
+                                                       #  back, further off, isn't seen to jump)
 const NEAR := 40.0
 const FAR := 55.0
 const SEEN_OK := 30.0                                  # beyond this a swap in view isn't noticed
@@ -55,8 +66,9 @@ func _tick(dt: float) -> void:
 	if city == null or city.streamer == null:
 		return
 	var view_test := "--livingview" in OS.get_cmdline_user_args()   # (testing: round the free camera, a fixed view)
-	var off: bool = (city.walker == null and not view_test) or city.get("indoors") or "--livingbench" in OS.get_cmdline_user_args() or (city.story != null and city.story.room != null) \
-		or "--noliving" in OS.get_cmdline_user_args()      # (on foot is a walker; in the car there's none)
+	var off: bool = (city.walker == null and city.car == null and not view_test) or city.get("indoors") or "--livingbench" in OS.get_cmdline_user_args() or (city.story != null and city.story.room != null) \
+		or "--noliving" in OS.get_cmdline_user_args()      # (in the car too, round the car: the user 2026-12-20, "most npc
+			# standing still"; those in its path stay figures, city_bystanders.gd jumps them clear)
 	if ("--livingtest" in OS.get_cmdline_user_args() or "--livingbench" in OS.get_cmdline_user_args()) and city.walker == null and Time.get_ticks_msec() > 8000 and not has_meta("out") \
 			and city.car and city.car.global_position.y < 550.0 and absf(city.car.speed) < 0.5 \
 			and absf(city.car.linear_velocity.y) < 0.2 and Time.get_ticks_msec() > 12000:   # (the car set down first: not
@@ -78,7 +90,7 @@ func _tick(dt: float) -> void:
 		_scan()
 	for key in live:
 		_behave(live[key], dt)
-	if "--livingtest" in OS.get_cmdline_user_args():
+	if "--livingtest" in OS.get_cmdline_user_args() or "--livingcar" in OS.get_cmdline_user_args():   # (--livingcar: in the car)
 		_test(dt)
 	elif "--livingbench" in OS.get_cmdline_user_args():   # (testing: the same report with the people off)
 		_test(dt)
@@ -106,8 +118,13 @@ func _test(dt: float) -> void:
 		for k in live:
 			if is_instance_valid(live[k]["node"]) and live[k]["node"].has_meta("living"):
 				sf.append(live[k]["node"].get_meta("living"))
-		print("LIVING t=%.0f live %d (talking %d, Sketchfab %s) hidden %d, budget %d, nearest figure left %.0f m, %.0f fps" % [_tt,
-			live.size(), talking, sf, hidden.size(), _budget(), _nearest, Engine.get_frames_per_second()])
+		var jobs := {}
+		for k in live:
+			var jb: String = live[k].get("job", "")
+			var lbl: String = jb if jb != "" else str((live[k]["node"] as Node).get_meta("stand", "Idle")).get_file()
+			jobs[lbl] = int(jobs.get(lbl, 0)) + 1
+		print("LIVING t=%.0f live %d (talking %d, Sketchfab %s) hidden %d, budget %d, nearest figure left %.0f m, %.0f fps, in the car %s, doing %s" % [_tt,
+			live.size(), talking, sf, hidden.size(), _budget(), _nearest, Engine.get_frames_per_second(), city.walker == null, jobs])
 	if _tt > 22.0 and not has_meta("shot"):
 		set_meta("shot", true)
 		for a in OS.get_cmdline_user_args():
@@ -122,7 +139,7 @@ func _budget() -> int:
 
 ## Who's near: swap the near ones in (nearest first, within the budget), put the far ones back.
 func _scan() -> void:
-	var me: Vector3 = city.walker.global_position if city.walker else get_viewport().get_camera_3d().global_position
+	var me: Vector3 = _me()
 	var cam := get_viewport().get_camera_3d()
 	var names: Array = city.streamer.life_names
 	var seen := {}
@@ -160,6 +177,8 @@ func _scan() -> void:
 				_nearest = minf(_nearest, d)
 				if in_view and d < SEEN_OK and d > 8.0 and _foot_t > 2.0:   # (just out of the car: the view is new anyway)
 					continue                                  # (he'd see it change: wait till he looks away)
+				if _in_path(xf.origin):
+					continue                                  # (in the car's way: a figure, for the bystanders to move)
 				cands.append([d, key, groups[g], i, xf, nm])
 	cands.sort_custom(func(a, b): return a[0] < b[0])
 	for c in cands:
@@ -171,7 +190,7 @@ func _scan() -> void:
 			_bring(c[1], c[2], c[3], c[4], nm)
 	for key in live.keys():                               # far now, or its tile gone: back to a figure
 		var p: Dictionary = live[key]
-		if not seen.has(key) or p["xf"].origin.distance_to(me) > FAR:
+		if not seen.has(key) or p["xf"].origin.distance_to(me) > FAR or _in_path(p["xf"].origin):
 			_put_back(key)
 	for key in hidden.keys():
 		var h: Dictionary = hidden[key]
@@ -179,6 +198,30 @@ func _scan() -> void:
 			_set_xf(h["mms"], h["i"], h["xf"])
 			hidden.erase(key)
 	_pair_up()
+
+
+## Where he is: on foot, him; in a vehicle, the vehicle (testing --livingview: the camera).
+func _me() -> Vector3:
+	if city.walker:
+		return city.walker.global_position
+	if city.car and not "--livingview" in OS.get_cmdline_user_args():
+		return city.car.global_position
+	return get_viewport().get_camera_3d().global_position
+
+
+## In a moving vehicle's way: up to ~15 m ahead (more the faster), within 3 m of its line.
+func _in_path(p: Vector3) -> bool:
+	if city.walker or city.car == null:
+		return false
+	var c: Node3D = city.car
+	var f: Vector3 = c.forward() if c.has_method("forward") else -c.global_basis.z
+	f.y = 0.0
+	f = f.normalized()
+	var rel := p - c.global_position
+	rel.y = 0.0
+	var along := rel.dot(f)
+	var reach := 15.0 + absf(float(c.get("speed"))) * 1.5
+	return along > -3.0 and along < reach and (rel - f * along).length() < 3.0
 
 
 func _set_xf(mms: Array, i: int, xf: Transform3D) -> void:
@@ -237,17 +280,29 @@ func _bring(key: String, mms: Array, i: int, xf: Transform3D, nm: String) -> voi
 	var yaw := atan2(b.z.x, b.z.z)
 	n.global_transform = Transform3D(Basis(Vector3.UP, yaw), xf.origin)
 	var a := n.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
-	var stand := "Idle"                                  # a quarter of them on the phone, or looking at it
-	if CrowdClips.add(n, sex) and randf() < 0.25:
-		stand = "crowd/Phone" if randf() < 0.5 else "crowd/PhoneLook"
-	CrowdClips.hold(n, "phone" if stand != "Idle" else "")
+	var stand := "Idle"
+	var job := ""                                        # each their own, the same each visit (from where they stand)
+	var hsh := posmod(floori(xf.origin.x * 7.31 + xf.origin.z * 13.17), 100)
+	var along := _walk_dir(xf.origin)                    # (the footpath's way here: ZERO if not on one)
+	var clips_ok := CrowdClips.add(n, sex)
+	if clips_ok and hsh < 8 and along != Vector3.ZERO and a.has_animation("crowd/Sweep"):
+		job = "sweep"                                    # sweeping the front, a step along now and then
+		stand = "crowd/Sweep"
+	elif hsh < 38 and along != Vector3.ZERO and a.has_animation("Walk"):
+		job = "stroll"                                   # a few steps along the footpath and back: waiting for
+		stand = STAND_DO[posmod(hsh, STAND_DO.size())] if clips_ok else "Idle"   # someone, looking at the shops
+	elif clips_ok:
+		stand = STAND_DO[posmod(hsh, STAND_DO.size())]  # waiting, hands behind, a hand on the hip, arms folded,
+	if not a.has_animation(stand):                       #  on the phone...
+		stand = "Idle"
+	CrowdClips.hold(n, HOLDS.get(stand, ""))
 	n.set_meta("stand", stand)
 	a.play(stand)
 	a.seek(randf() * a.current_animation_length, true)
 	a.speed_scale = randf_range(0.85, 1.15)
 	_set_xf(mms, i, Transform3D(Basis().scaled(Vector3.ZERO), xf.origin))
 	live[key] = {"node": n, "anim": a, "mms": mms, "i": i, "xf": xf, "yaw0": yaw, "mode": "idle", "t": randf_range(3.0, 9.0),
-		"look": 0.0, "look_to": 0.0, "mate": ""}
+		"look": 0.0, "look_to": 0.0, "mate": "", "job": job, "along": along, "off": 0.0, "go": 0.0}
 
 
 func _put_back(key: String) -> void:
@@ -335,16 +390,85 @@ func _notice(p: Dictionary, dt: float) -> void:
 			p["t"] = 0.0
 
 
+## The way along the footpath where p stands (a unit vector, flat), ZERO if no footpath within 2.5 m.
+func _walk_dir(p: Vector3) -> Vector3:
+	var t: float = city.streamer.tile
+	var node: Node3D = city.streamer.loaded.get(Vector2i(floori(p.x / t), floori(p.z / t)))
+	if node == null or not is_instance_valid(node):
+		return Vector3.ZERO
+	var q := Vector2(p.x, p.z)
+	var best := 2.5
+	var dir := Vector3.ZERO
+	for wk in node.get_meta("walks", []):
+		var pts: PackedFloat32Array = wk[2]
+		for j in pts.size() / 3 - 1:
+			var a := Vector2(pts[j * 3], pts[j * 3 + 2])
+			var e := Vector2(pts[j * 3 + 3], pts[j * 3 + 5]) - a
+			if e.length_squared() < 0.01:
+				continue
+			var k := clampf((q - a).dot(e) / e.length_squared(), 0.0, 1.0)
+			var d := q.distance_to(a + e * k)
+			if d < best:
+				best = d
+				dir = Vector3(e.x, 0.0, e.y).normalized()
+	return dir
+
+
+## A job that moves them (their own, Karthik near or not): a stroller stands a while in their own way, then walks a
+## few metres along the footpath (not past STROLL of their spot) and stands again; a sweeper sweeps, and every so
+## often takes a slow step or two on along the front.
+func _work(p: Dictionary, dt: float) -> void:
+	var n: Node3D = p["node"]
+	var a: AnimationPlayer = p["anim"]
+	var along: Vector3 = p["along"]
+	var home: Vector3 = (p["xf"] as Transform3D).origin
+	var off: float = p["off"]
+	var go: float = p["go"]
+	var sweep: bool = p["job"] == "sweep"
+	if absf(go - off) > 0.05:                            # on the way
+		var spd := 0.35 if sweep else 1.1
+		var step := signf(go - off) * minf(absf(go - off), spd * dt)
+		off += step
+		p["off"] = off
+		var at := home + along * off
+		var g: float = city.streamer.height_at(at.x, at.z)
+		if not is_nan(g) and absf(g - home.y) < 0.6:     # (a step off a kerb or into a drain: no)
+			at.y = g
+		else:
+			p["go"] = off                                # (stop here)
+			at.y = n.global_position.y
+		n.global_position = at
+		var want_yaw := atan2(along.x * signf(step), along.z * signf(step))
+		n.global_rotation.y = lerp_angle(n.global_rotation.y, want_yaw, 1.0 - exp(-dt * 6.0))
+		var clip := "crowd/Sweep" if sweep else "Walk"
+		if a.current_animation != clip:
+			a.play(clip, 0.3)
+		a.speed_scale = 1.0 if sweep else spd / 1.25     # (crowd.gd's stride: 1.25 m a cycle)
+		return
+	p["t"] -= dt
+	var stand: String = str(n.get_meta("stand", "Idle"))
+	if a.current_animation != stand:
+		a.play(stand, 0.4)
+		a.speed_scale = randf_range(0.85, 1.15)
+	if p["t"] <= 0.0:                                     # time to move on
+		var reach := 0.8 if sweep else STROLL
+		var nxt := clampf(off + (randf_range(0.5, 0.9) if sweep else randf_range(1.5, 3.5)) * (1.0 if randf() < 0.5 else -1.0), -reach, reach)
+		p["go"] = nxt
+		p["t"] = randf_range(5.0, 12.0) if sweep else randf_range(4.0, 14.0)
+	else:
+		n.global_rotation.y = lerp_angle(n.global_rotation.y, p["yaw0"], 1.0 - exp(-dt * 1.5))
+
+
 ## Two standing close together and both free: they turn to each other and talk.
 func _pair_up() -> void:
 	var keys := live.keys()
 	for a in keys.size():
 		var pa: Dictionary = live[keys[a]]
-		if pa["mate"] != "":
+		if pa["mate"] != "" or pa.get("job", "") != "":
 			continue
 		for b in range(a + 1, keys.size()):
 			var pb: Dictionary = live[keys[b]]
-			if pb["mate"] != "":
+			if pb["mate"] != "" or pb.get("job", "") != "":
 				continue
 			if pa["xf"].origin.distance_to(pb["xf"].origin) < 2.4:
 				pa["mate"] = keys[b]
@@ -364,7 +488,7 @@ func _pair_up() -> void:
 				break
 	for k in keys:                                       # a third standing close to a pair joins them
 		var pc: Dictionary = live[k]
-		if pc["mate"] != "":
+		if pc["mate"] != "" or pc.get("job", "") != "":
 			continue
 		for k2 in keys:
 			var pg: Dictionary = live[k2]
@@ -390,6 +514,10 @@ func _pair_up() -> void:
 
 func _behave(p: Dictionary, dt: float) -> void:
 	var n: Node3D = p["node"]
+	if p.get("job", "") != "" and p.get("react_t", 0.0) <= 0.0:
+		_work(p, dt)
+		_notice(p, dt)
+		return
 	p["t"] -= dt
 	if p["t"] <= 0.0:
 		match p["mode"]:
