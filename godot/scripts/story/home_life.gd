@@ -92,6 +92,10 @@ var _screen: MeshInstance3D
 var _screen_mat: StandardMaterial3D
 var _tv_glow: OmniLight3D
 var _tv_t := 0.0
+var _tv_vp: SubViewport                                  # the programmes (tv_show.gd) and the picture they make
+var _tv_pic: MeshInstance3D
+var _tv_root: Node3D                                     # the room's glb: the TV's own frame
+var _screen_box := AABB()                                # the screen panel, in its mesh's own space
 
 
 func _watch_start() -> void:
@@ -105,7 +109,8 @@ func _watch_start() -> void:
 		_tv_phase = ""
 		actor.play("Idle")
 		return
-	_tv = (best.get_parent() as Node3D).global_transform * TV_LOCAL
+	_tv_root = best.get_parent() as Node3D
+	_tv = _tv_root.global_transform * TV_LOCAL
 	_chair = Vector3(best.global_position.x, actor.global_position.y, best.global_position.z)
 	var to_tv := Vector3(_tv.x - _chair.x, 0.0, _tv.z - _chair.z).normalized()
 	actor.walk_to(_chair + to_tv * 0.45, 1.0)           # (round to the chair's front)
@@ -147,9 +152,9 @@ func _watch(dt: float) -> void:
 					await actor.get_tree().create_timer(2.0).timeout
 					var cam := Camera3D.new()
 					actor.get_tree().current_scene.add_child(cam)
-					var cw := actor.get_tree().current_scene.find_child("Cam_wide", true, false) as Node3D
-					cam.global_position = cw.global_position if cw else actor.global_position + Vector3(1.5, 1.5, 1.5)
-					cam.look_at(actor.global_position + Vector3.UP * 0.8)
+					var back := Vector3(actor.global_position.x - _tv.x, 0.0, actor.global_position.z - _tv.z).normalized()
+					cam.global_position = actor.global_position + back * 1.1 + Vector3.UP * 1.45   # (behind her, the TV beyond)
+					cam.look_at(_tv)
 					cam.make_current()
 					await RenderingServer.frame_post_draw
 					await RenderingServer.frame_post_draw
@@ -171,6 +176,13 @@ func _tv_on(on: bool) -> void:
 				var mat := m.mesh.surface_get_material(i)
 				if mat and mat.resource_name == "tv_black":
 					_screen = m
+					var vs: PackedVector3Array = m.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+					var lo := Vector3.INF
+					var hi := -Vector3.INF
+					for v in vs:
+						lo = lo.min(v)
+						hi = hi.max(v)
+					_screen_box = AABB(lo, hi - lo)
 					_screen_mat = StandardMaterial3D.new()
 					_screen_mat.albedo_color = Color(0.05, 0.05, 0.06)
 					_screen_mat.emission_enabled = true
@@ -181,6 +193,25 @@ func _tv_on(on: bool) -> void:
 				break
 	if _screen_mat:
 		_screen_mat.emission = Color(0.35, 0.45, 0.6) if on else Color.BLACK
+	if on and _tv_pic == null and _screen and _screen_box.size != Vector3.ZERO:   # the picture on the screen's face
+		#  (the panel's own shape: the face towards the room, +Z in the room's model)
+		_tv_vp = preload("res://scripts/story/tv_show.gd").make(actor.get_tree().current_scene)
+		_tv_pic = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(_screen_box.size.x * 0.93, _screen_box.size.y * 0.9)
+		_tv_pic.mesh = q
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # (it gives light, it isn't lit)
+		m.albedo_texture = _tv_vp.get_texture()
+		_tv_pic.material_override = m
+		_tv_pic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_screen.add_child(_tv_pic)
+		var c := _screen_box.get_center()
+		_tv_pic.position = Vector3(c.x, c.y, _screen_box.end.z + 0.004)
+	if _tv_pic:
+		_tv_pic.visible = on
+		if _tv_vp:
+			_tv_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on and _tv_glow == null:
 		_tv_glow = OmniLight3D.new()
 		_tv_glow.omni_range = 3.0
@@ -203,6 +234,8 @@ func _tv_flicker(dt: float) -> void:
 		return
 	_tv_t = _rng.randf_range(0.6, 2.5)                  # (a cut to the next shot)
 	var c: Color = TV_COLOURS[_rng.randi() % TV_COLOURS.size()] * _rng.randf_range(0.8, 1.2)
+	if _tv_vp and _tv_vp.get_child_count() > 0:          # (the light the programme on now gives)
+		c = (_tv_vp.get_child(0) as Node).call("glow") * _rng.randf_range(0.85, 1.15)
 	_screen_mat.emission = c
 	if _tv_glow:
 		_tv_glow.light_color = c.lightened(0.3)
@@ -313,6 +346,10 @@ func stop() -> void:
 		_tv_on(false)
 	if _tv_glow and is_instance_valid(_tv_glow):
 		_tv_glow.queue_free()
+	if _tv_pic and is_instance_valid(_tv_pic):
+		_tv_pic.queue_free()
+	if _tv_vp and is_instance_valid(_tv_vp):
+		_tv_vp.queue_free()
 	if actor and is_instance_valid(actor) and actor.get("model"):
 		CrowdClips.hold(actor.model, "")
 	if get_parent():
