@@ -180,6 +180,9 @@ func add_contact(c: Dictionary) -> void:
 
 
 func pin(place: String, label) -> void:
+	for p in pins:                               # (pinned once: a step may pin what's already on it)
+		if str(p.get("place", "")) == place:
+			return
 	pins.push_front({"place": place, "label": label})
 
 

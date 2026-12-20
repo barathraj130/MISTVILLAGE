@@ -978,7 +978,8 @@ func toggle_on_foot() -> bool:
 	if walker == null:
 		if absf(car.speed) > 1.0:                               # (moving: nothing happens until he stops)
 			return false
-		if bike:                                                # (off a two-wheeler: he gets off it, then walks)
+		car.set("engine_off", true)                             # (the key off: walking, he heard the engine still — the
+		if bike:                                                #  user, 2026-12-19) (off a two-wheeler: he gets off it, then walks)
 			_get_off_bike()
 			return true
 		Walker.avatar = "res://assets/people/story_karthik.glb"     # you on foot are Karthik, the story's own man
@@ -1009,6 +1010,7 @@ func toggle_on_foot() -> bool:
 		if not _take_parked():
 			return false
 		bike = false
+	car.set("engine_off", false)
 	if bike:                                                    # (onto a two-wheeler: to its side, then on)
 		_get_on_bike()
 		Sfx.play(self, "engine_start_kick" if car.get("vehicle") == "bike" else "engine_start_scooter", car.global_position, -6.0, 0.03)

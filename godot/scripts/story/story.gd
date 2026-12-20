@@ -514,6 +514,8 @@ func _score() -> void:
 
 func _keys() -> void:
 	var enter := Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
+	if str(cur.get("do", "")) == "talk" and Input.is_key_pressed(KEY_E):   # (E reads on too: it's the key he presses
+		enter = true                                                       #  for everything else — the user, 2026-12-19)
 	if enter and not _enter_down:
 		match str(cur.get("do", "")):
 			"card":
@@ -2734,7 +2736,19 @@ func _breakdown(dt: float) -> void:
 			goal.text = tr_(cur.get("goal_dead", {}))
 			if absf(float(car.speed)) < 0.8 and int(car.indicator) == 2:
 				print("STORY breakdown: stopped with the hazards on after %.0f m" % float(_bd["m"]))
+				_pin_ahead()
 				_next()
+
+
+## The place a "find_map" a step or two on will ask for, on his Map already (the user, 2026-12-19: he opened the
+## Map while Karthik was still talking, and it was empty).
+func _pin_ahead() -> void:
+	for k in [1, 2]:
+		var i: int = step + int(k)
+		if i < data["steps"].size() and str(data["steps"][i].get("do", "")) == "find_map":
+			var sp: Dictionary = data["steps"][i]
+			city.phone.pin(str(sp["place"]), sp.get("label", data["places"].get(sp["place"], {})))
+			return
 
 
 ## Find it on the phone: done once his phone's Map has been open a moment (the place is pinned there).
@@ -5439,7 +5453,8 @@ func _say(line: Dictionary, arrow := true) -> void:
 		city.phone.heard(tr_(p), tr_(line))
 	who.add_theme_color_override("font_color", Color.html(str(p.get("colour", "#ffffff"))))
 	said.text = tr_(line)
-	hint.text = "▸" if arrow else ""
+	# (what to press, said: the user, 2026-12-19 — a bare arrow didn't tell him Enter moved it on)
+	hint.text = ("E / Enter: next  ▸" if lang == "en" else "E / Enter: அடுத்து  ▸") if arrow else ""
 	box.visible = true
 	_voice_line(str(line.get("who", "")), str(tr_(line)).strip_edges())
 

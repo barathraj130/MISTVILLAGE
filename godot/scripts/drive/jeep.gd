@@ -129,6 +129,7 @@ var drive_kind := "diesel_suv"     # this vehicle's DRIVE profile, and what it r
 var ratios: Array = RATIOS
 var final_drive := FINAL
 var reverse_ratio := REVERSE
+var engine_off := false            # the key turned off: he's off it, walking (city_test.gd toggle_on_foot) — no engine heard
 var _paddle_t := 0.0                # a two-wheeler walked back by his feet: how long the brake's been held at a stop
 var idle_rpm := IDLE
 var redline := REDLINE
@@ -2575,6 +2576,9 @@ func _fill_engine() -> void:
 		return
 	var nf := pb.get_frames_available()
 	if nf <= 0:
+		return
+	if engine_off or torque_mul <= 0.001:               # (switched off, he's walked away; or died: the story's breakdown)
+		_push_silence(pb, nf)
 		return
 	var load := clampf(_thr if gear != 0 else _brk, 0.0, 1.0)
 	var es: Dictionary = ENGINE_SOUND.get(drive_kind, ENGINE_SOUND["diesel_suv"])
