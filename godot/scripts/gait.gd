@@ -141,7 +141,7 @@ static func use_path_clips(anim: AnimationPlayer) -> bool:
 		return false
 	var sap := aps[0] as AnimationPlayer
 	var n := 0
-	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"], ["Crouch"], ["CrouchWalk"], ["PickUp"], ["Surprise"],
+	for pt in POINTS_PATH + [["Jump"], ["Fall"], ["Land"], ["Crouch"], ["CrouchWalk"], ["PickUp"], ["Surprise"], ["Idle"], ["IdlePocket"],
 			["HandOpen"], ["HandPoint"], ["HandPhone"], ["HandPapers"], ["HandFist"], ["HandGrip"], ["HandRelaxed"]]:   # (the hands: re-made, not claws)
 		var nm := StringName(pt[0])
 		if sap.has_animation(nm) and not lib.has_animation(nm):       # (the air: new)

@@ -681,6 +681,8 @@ def idle(a, k, b=0.0):
         else:
             ball = ankle + Vector((0.0, -0.1, -0.06))
         _leg_to(a, side, ankle, ball, Vector((sg * 0.15, -1.0, 0.0)))   # (the knee forward, a little out)
+    turn(a, "spine_01", 'X', -3.5)                         # standing tall: the head over the hips (the made body's
+                                                           #  rest pose has him 4 deg forward; the user: "make him straight")
     turn(a, "spine_01", 'Y', 2.6 * k)                      # the chest balancing back over
     turn(a, "spine_02", 'Y', 1.4 * k)
     turn(a, "spine_02", 'X', -1.4 * b)                     # breathing: the chest lifts
@@ -804,8 +806,9 @@ def walk_phase(a, t):
     turn(a, "pelvis", 'Y', 3.5 * math.sin(2.0 * math.pi * (t - 0.25)))   # and dipping on the swinging side
     for side in ("l", "r"):                                # (the legs not tipped with it: each hip takes up the dip,
         turn(a, "thigh_" + side, 'Y', -3.5 * math.sin(2.0 * math.pi * (t - 0.25)))   # the feet on their own tracks)
-    turn(a, "spine_01", 'X', -1.5 + LEAN)                                 # upright, the chest up (2026-12-20: 4 deg
-                                                                          #  read as a stoop, the user "leaning more front")
+    turn(a, "spine_01", 'X', -3.0 + LEAN)                                 # upright, the chest up (2026-12-20: 4 deg
+                                                                          #  read as a stoop, the user "leaning more front";
+                                                                          #  then "make him straight": head over the hips)
     turn(a, "spine_03", 'Z', -7.5 * AMP_ARM * math.sin(w))               # the chest turning against the hips
     turn(a, "spine_03", 'Y', -1.2 * math.sin(2.0 * math.pi * (t - 0.25)))   # (and balancing the dip)
     for side, sg in (("l", 1.0), ("r", -1.0)):
@@ -1065,7 +1068,7 @@ def run_phase(a, t):
         turn(a, "foot_" + side, 'X', gait(RUN_ANKLE, g))
     if not FOOT_PATH:
         lower(a, "pelvis", -0.03 - 0.03 * math.cos(4.0 * math.pi * (t - 0.42)))   # low at mid-stance, up in the air
-    turn(a, "spine_01", 'X', 4.0 + LEAN)                                  # leaning into the run (a jog, upright-ish)
+    turn(a, "spine_01", 'X', 2.5 + LEAN)                                  # into the run, but upright (the user: straight)
     turn(a, "neck_01", 'X', -6.0)
     turn(a, "pelvis", 'Z', 6.0 * math.sin(w))
     for side in ("l", "r"):                                # (the legs on along his way, not turned out with the hips)
@@ -1629,7 +1632,7 @@ def face_rig(arm, objs):
 # the left heel down at 0.25 and the right at 0.75 in all of them, so any two blend in step. What a cycle covers at
 # speed 1 (m), measured as the Walk's and the Run's: LocoSlow ~0.8, LocoWalk 1.18, LocoFast ~1.5, LocoJog 2.6 (the
 # Run's two strides in a second), LocoSprint ~3.6.
-LOCO = [("LocoSlow", "walk", 0.7, 0.55, -1.0), ("LocoWalk", "walk", 1.0, 1.0, 0.0), ("LocoFast", "walk", 1.22, 1.5, 0.5),
+LOCO = [("LocoSlow", "walk", 0.7, 0.55, -1.0), ("LocoWalk", "walk", 1.0, 1.0, 0.0), ("LocoFast", "walk", 1.22, 1.5, 0.0),
         ("LocoJog", "run", 1.0, 1.0, 0.0), ("LocoSprint", "run", 1.25, 1.35, 3.0)]
 
 

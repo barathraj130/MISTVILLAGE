@@ -396,6 +396,14 @@ def export(arm):
     for name, (fn, frames, loop) in list(AIR.items()) + list(CROUCH.items()) + list(ACTIONS.items()):
         clip(arm, name, [(1 + k, (lambda kk, f, nf, lp: (lambda a: f(a, (kk % nf) / float(nf) if lp else kk / float(nf))))(k, fn, frames, loop))
                             for k in range(frames + 1)])
+    def shift(i):                                     # standing (as story_cast.animate: 8 s, the weight leg to leg, a
+        c = math.cos(math.pi * 2.0 * i / 16.0)        #  breath every 4 s), re-made here so his standing is upright too
+        return -math.copysign(abs(c) ** 0.5, c)       #  (the user 2026-12-20: "make him straight")
+    clip(arm, "Idle", [(1 + 12 * i, (lambda ii: (lambda a: SC.idle(a, shift(ii), math.sin(math.pi * 2.0 * ii / 8.0))))(i))
+                       for i in range(17)])
+    clip(arm, "IdlePocket", [(1 + 12 * i, (lambda ii: (lambda a: SC.idle_pocket(a, shift(ii) * 0.8,
+                                                                                  math.sin(math.pi * 2.0 * ii / 8.0))))(i))
+                             for i in range(17)])
     for pose in ("relaxed", "open", "point", "phone", "papers", "fist", "grip"):   # (his hands alone, laid over any clip by
         SC.HAND_NOW = pose                                                        #  gait.gd; made with the corrected
         clip(arm, "Hand" + pose.capitalize(), [(1, lambda a: None), (2, lambda a: None)])   #  curl: they were claws)
