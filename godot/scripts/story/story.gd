@@ -328,6 +328,11 @@ func _process_timed(dt: float) -> void:
 	if (not _outfit.is_empty() or day_top != "") and city.walker and city.walker.model and not city.walker.model.get_meta("dressed", false):
 		city.walker.model.set_meta("dressed", true)                # (a new body each time he gets off: dress it)
 		_tint(city.walker.model, "top", Color.html(str(_outfit.get("top", day_top))))
+	var rider = car.get("_rider") if car else null                 # (on the scooter too: he chose white at home and
+	if (not _outfit.is_empty() or day_top != "") and rider is Node3D and is_instance_valid(rider) \
+			and rider.get_meta("dressed_as", "") != str(_outfit.get("top", day_top)):   #  rode out in blue, the user 2026-12-20)
+		rider.set_meta("dressed_as", str(_outfit.get("top", day_top)))
+		_tint(rider, "top", Color.html(str(_outfit.get("top", day_top))))
 	if _park != "" and str(cur.get("do", "")) != "ride" and _place_at(place_pos(_park)):
 		_park = ""
 	match str(cur["do"]):
@@ -2770,7 +2775,7 @@ func _wrecked() -> void:
 ## The place a "find_map" a step or two on will ask for, on his Map already (the user, 2026-12-19: he opened the
 ## Map while Karthik was still talking, and it was empty).
 func _pin_ahead() -> void:
-	for k in [1, 2]:
+	for k in range(1, 10):                               # (the Map's step can sit behind the call to Senthil)
 		var i: int = step + int(k)
 		if i < data["steps"].size() and str(data["steps"][i].get("do", "")) == "find_map":
 			var sp: Dictionary = data["steps"][i]
@@ -5563,7 +5568,7 @@ func _refresh() -> void:
 	big.visible = kind in ["card", "jump"]
 	small.visible = kind in ["card", "jump"]
 	box.visible = false
-	goal.visible = kind in ["drive", "free", "meet", "home", "eat_out", "gigs", "climb", "covert", "keypad", "ask", "spot", "provoke", "act", "breakdown", "find_map"]
+	goal.visible = kind in ["drive", "free", "meet", "home", "eat_out", "gigs", "climb", "covert", "keypad", "ask", "spot", "provoke", "act", "breakdown", "find_map", "dial"]
 	clock.visible = kind in ["drive", "free", "talk", "comfort_verdict", "deliver_verdict", "task", "lapse", "meet", "home", "eat_out", "gigs", "climb", "choose", "breakdown", "find_map"]
 	if step < 0:
 		big.visible = false                          # (no title shown: the story's name would give it away)
@@ -5608,6 +5613,8 @@ func _refresh() -> void:
 				_say(cur["ride_talk"]["lines"][_ride_i], false)
 		"free":
 			goal.text = tr_(cur["goal"])
+		"dial":                                          # (whom to ring and how: it never showed, the user 2026-12-20)
+			goal.text = tr_(cur.get("goal", {}))
 		"choose":
 			who.text = ""
 			var lines: Array = [tr_(cur["prompt"]), ""]

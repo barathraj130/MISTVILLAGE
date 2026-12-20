@@ -432,36 +432,23 @@
    ]
   },
   {
-   "do": "find_map",
-   "place": "mechanic",
-   "label": {
-    "en": "Senthil Two Wheeler Works, Gandhipuram (open from 7)",
-    "ta": "செந்தில் டூ வீலர் வொர்க்ஸ், காந்திபுரம் (காலை 7 முதல்)"
-   },
-   "goal": {
-    "en": "Find a mechanic: your phone (P), then its Map",
-    "ta": "மெக்கானிக் தேடுங்க: ஃபோன் (P), அப்புறம் மேப்"
-   }
-  },
-  {
    "do": "choose",
-   "when": "wrecked",
    "prompt": {
-    "en": "It's barely holding together.",
-    "ta": "ரொம்ப மோசமா இருக்கு."
+    "en": "The scooter's dead at the kerb. Press 1 or 2:",
+    "ta": "ஸ்கூட்டர் ஓரத்துல நின்னுடுச்சு. 1 அல்லது 2 அழுத்துங்க:"
    },
    "options": [
     {
      "text": {
-      "en": "Call Senthil: he'll come and pick it up",
-      "ta": "செந்திலுக்கு ஃபோன்: அவரே வந்து எடுத்துட்டு போவார்"
+      "en": "Call Senthil the mechanic: he'll come and pick it up",
+      "ta": "மெக்கானிக் செந்திலுக்கு ஃபோன்: அவரே வந்து எடுத்துட்டு போவார்"
      },
      "set": "tow"
     },
     {
      "text": {
-      "en": "Ride it there myself, slowly",
-      "ta": "நானே மெதுவா ஓட்டிட்டு போறேன்"
+      "en": "Find him on the Map and ride it there myself",
+      "ta": "மேப்ல கண்டுபிடிச்சு நானே ஓட்டிட்டு போறேன்"
      },
      "set": "nurse"
     }
@@ -488,8 +475,8 @@
    "when": "tow",
    "who": "mechanic",
    "goal": {
-    "en": "Call Senthil: your phone (P), Contacts",
-    "ta": "செந்திலுக்கு ஃபோன்: உங்க ஃபோன் (P), தொடர்புகள்"
+    "en": "Call Senthil: press P for the phone, tap Contacts, tap Senthil Two Wheeler Works",
+    "ta": "செந்திலுக்கு ஃபோன்: P அழுத்துங்க, தொடர்புகள், செந்தில் டூ வீலர் வொர்க்ஸ்"
    }
   },
   {
@@ -518,6 +505,19 @@
    "when": "tow",
    "to": "mechanic",
    "mins": 20
+  },
+  {
+   "do": "find_map",
+   "place": "mechanic",
+   "label": {
+    "en": "Senthil Two Wheeler Works, Gandhipuram (open from 7)",
+    "ta": "செந்தில் டூ வீலர் வொர்க்ஸ், காந்திபுரம் (காலை 7 முதல்)"
+   },
+   "goal": {
+    "en": "Find a mechanic: your phone (P), then its Map",
+    "ta": "மெக்கானிக் தேடுங்க: ஃபோன் (P), அப்புறம் மேப்"
+   },
+   "unless": "tow"
   },
   {
    "do": "drive",

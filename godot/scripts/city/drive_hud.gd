@@ -177,7 +177,7 @@ func _draw_cluster(k: float, vs: Vector2) -> void:
 	UI.text(self, Vector2(gb.position.x, gb.position.y + 26.0 * k), g, (24.0 + 4.0 * _gear_pulse) * k, gcol, 700, HORIZONTAL_ALIGNMENT_CENTER, gb.size.x)
 	var mode := "REV" if g == "R" else ("MANUAL" if car.manual else "AUTO")
 	UI.text(self, Vector2(c.x - rad, gb.end.y + 13.0 * k), mode, 9.0 * k, UI.DIM, 700, HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0)
-	_draw_status(k, Vector2(c.x + rad, c.y - rad - 12.0 * k))
+	_draw_status(k, Vector2(c.x + rad - 58.0 * k, c.y - rad - 12.0 * k))   # (clear of the phone's icon: DAMAGE was under it)
 
 
 ## The status chips over the cluster, right-aligned: only what is so right now.

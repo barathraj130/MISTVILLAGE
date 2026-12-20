@@ -369,11 +369,15 @@ func _process(dt: float) -> void:
 		_auto_t += dt
 		if _auto_t > 0.75 and _auto_t - dt <= 0.75:
 			_test_shot("dress_rail_still")
+		var pick := "blue"                               # (testing: --storyshirt=white / check, another one)
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--storyshirt=") and SHIRTS.has(a.get_slice("=", 1)):
+				pick = a.get_slice("=", 1)
 		if _auto_t > 0.9 and _hover == "" and _taken == "":
-			_hover = "blue"
+			_hover = pick
 		if _auto_t > 1.6 and _taken == "":
 			_test_shot("dress_rail")
-			_choose("blue")
+			_choose(pick)
 	if _ui:
 		_ui.queue_redraw()
 

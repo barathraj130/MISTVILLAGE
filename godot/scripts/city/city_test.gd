@@ -2357,7 +2357,9 @@ func ask_shift() -> void:
 	if story and story.cur.get("delivery", false):
 		car.set_delivery_bag(true)
 		return
-	_shift_t = 8.0
+	if story and not story.cur.is_empty() and str(story.cur.get("do", "")) != "free":
+		return                                       # (mid-story, the shift question means nothing, and its 1 / 2 took
+	_shift_t = 8.0                                   #  the story's own choice's keys: the user, 2026-12-20)
 	hud.warn(_t({"en": "1: delivery shift   2: other", "ta": "1: டெலிவரி   2: வேற வேலை"}), 8.0)
 
 
