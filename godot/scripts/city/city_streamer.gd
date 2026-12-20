@@ -578,6 +578,31 @@ func _ground(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 	out["hmin"] = hm
 
 
+## A road's end (0 or its last point) that goes nowhere: no junction there, no other road within its width of it,
+## and not cut at the tile's edge (it carries on in the next tile).
+func _dead_end(roads: Array, ri: int, e: int, k: Vector2i) -> bool:
+	var r: Dictionary = roads[ri]
+	if r.get("fly", false) or r.get("under", false) or float(r["c0"] if e == 0 else r["c1"]) > 0.0:
+		return false
+	var p: PackedFloat32Array = r["p"]
+	var at := Vector2(p[e * 3], p[e * 3 + 2])
+	var x0 := k.x * tile
+	var z0 := k.y * tile
+	if at.x - x0 < 1.0 or x0 + tile - at.x < 1.0 or at.y - z0 < 1.0 or z0 + tile - at.y < 1.0:
+		return false
+	var reach := float(r["w"]) * 0.5 + 2.0
+	for oi in roads.size():
+		if oi == ri:
+			continue
+		var op: PackedFloat32Array = roads[oi]["p"]
+		var near := reach + float(roads[oi]["w"]) * 0.5
+		for q in op.size() / 3:
+			if absf(op[q * 3] - at.x) < near and absf(op[q * 3 + 2] - at.y) < near \
+					and Vector2(op[q * 3], op[q * 3 + 2]).distance_to(at) < near:
+				return false
+	return true
+
+
 func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 	_mark_overlaps(roads)
 	_flyovers(roads, out)
@@ -589,6 +614,8 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 		var p0: PackedFloat32Array = r["p"]
 		rs.append(str(tsurf.get("%d,%d" % [roundi(p0[0] * 2.0), roundi(p0[2] * 2.0)], "")) if p0.size() >= 3 else "")
 	var trans := _transition(roads, rs)                      # {road index: [metres from start, from end] to a change of surface}
+	var ends: Array = []                                      # dead ends: [left edge, right edge, outward] (_walks banks them)
+	out["road_ends"] = ends
 	for surf in ["", "earth", "gravel", "concrete"]:
 		if surf != "" and not surf in rs:
 			continue
@@ -658,6 +685,15 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 				var a := base + q * 2
 				idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
 				faces.append_array([v[a], v[a + 2], v[a + 1], v[a + 1], v[a + 2], v[a + 3]])
+			for e in [0, cnt - 1]:                               # a dead end: a bank of earth from its edge down to
+				if _dead_end(roads, ri, e, k):                   #  the ground (the user, 2026-12-20: a gap between
+					var nb := 1 if e == 0 else cnt - 2           #  the road and the land where it stops)
+					var o := pts[e] - pts[nb]
+					o.y = 0.0
+					if o.length() > 0.01:
+						o = o.normalized()
+						var ln := Vector3(o.z, 0, -o.x)
+						ends.append([pts[e] + ln * half, pts[e] - ln * half, o])
 		for pt in patches:                                        # a sharp or uneven meeting: a patch over it (convex: a fan)
 			var psurf: String = rs[pt[2]] if rs[pt[2]] == rs[pt[3]] else ""   # (earth only between two earth roads)
 			if psurf != surf:
@@ -1504,6 +1540,9 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 		for i in seps.size():
 			smm.set_instance_transform(i, seps[i])
 		out["sep_plants"] = smm
+	for e in out.get("road_ends", []):                    # (the roads' dead ends: banked down to the ground)
+		_apron(kb, faces, g, e[0], e[1], e[2], e[2], EARTH)
+		_apron(kb, faces, g, e[1], e[0], e[2], e[2], EARTH)   # (both windings: seen from either side)
 	for pair in [["walk_mesh", top], ["kerb_mesh", kb]]:
 		var t2: Array = pair[1]
 		if (t2[0] as PackedVector3Array).is_empty():

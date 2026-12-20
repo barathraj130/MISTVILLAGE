@@ -2519,7 +2519,57 @@ func _drive_camera(dt: float) -> void:
 		cam.global_position += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * _shake * 0.12 * float(_cam_cfg.get("shake", 1.0))
 
 
+## Testing: --viewat=x,y,z,lx,ly,lz[,file]: the car taken to (lx, lz), then a picture from (x, y, z) at (lx, ly, lz),
+## heights above the ground, into build/test_logs/<file or view>.jpg; then it quits.
+var _viewat := PackedFloat64Array()
+var _viewat_t := 0.0
+var _viewat_name := "view"
+
+
+func _viewat_step(dt: float) -> void:
+	if _viewat.is_empty():
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--viewat="):
+				var parts := a.get_slice("=", 1).split(",")
+				for i in 6:
+					_viewat.append(float(parts[i]))
+				if parts.size() > 6:
+					_viewat_name = parts[6]
+		if _viewat.is_empty():
+			_viewat = PackedFloat64Array([NAN])
+		return
+	if is_nan(_viewat[0]) or car == null:
+		return
+	_viewat_t += dt
+	var k := Vector2i(floori(_viewat[3] / streamer.tile), floori(_viewat[5] / streamer.tile))
+	if not streamer.loaded.has(k):
+		car.freeze = true
+		car.global_position = Vector3(_viewat[3], 600.0, _viewat[5])
+		return
+	if _viewat_t < 1000.0:
+		if _place_car(Vector3(_viewat[3], 0, _viewat[5])):
+			_viewat_t = 1000.0
+		return
+	if _viewat_t < 1012.0:
+		return
+	var g0: float = streamer.height_at(_viewat[0], _viewat[2])
+	var g1: float = streamer.height_at(_viewat[3], _viewat[5])
+	var v := Camera3D.new()
+	add_child(v)
+	v.global_position = Vector3(_viewat[0], _viewat[1] + (g0 if not is_nan(g0) else 0.0), _viewat[2])
+	v.look_at(Vector3(_viewat[3], _viewat[4] + (g1 if not is_nan(g1) else 0.0), _viewat[5]))
+	v.current = true
+	_viewat = PackedFloat64Array([NAN])
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	var path := ProjectSettings.globalize_path("res://").path_join("../build/test_logs/%s.jpg" % _viewat_name)
+	get_viewport().get_texture().get_image().save_jpg(path, 0.85)
+	print("VIEWAT saved %s ground %.2f / %.2f" % [path, g0, g1])
+	get_tree().quit()
+
+
 func _process(dt: float) -> void:
+	_viewat_step(dt)
 	if car and car.get("_rider") != null and is_instance_valid(car._rider) and not car.mounting:
 		var own: bool = car.SPECS.get(car.vehicle, {}).get("own_cabin", false)
 		car._rider.visible = walker == null and (own or not car.cockpit)   # (on foot, he isn't also sitting in it)
