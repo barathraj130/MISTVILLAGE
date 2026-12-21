@@ -863,6 +863,10 @@ func _measure_lean(sk: Skeleton3D) -> void:
 	_lean_n += 1
 
 
+var _slide_list: Array = []           # (--spinturn: every frame's planted-foot speed)
+var _slide_list_on := false
+
+
 func _measure_slide(delta: float) -> void:
 	if gait == null or gait._sk == null:
 		return
@@ -883,6 +887,8 @@ func _measure_slide(delta: float) -> void:
 			if v < best:
 				best = v
 				best_f = d.dot(fwd) / delta
+	if best != INF and _slide_list_on:
+		_slide_list.append(best)
 	if best != INF:
 		_slide_sum += best
 		_slide_fwd += best_f
@@ -963,6 +969,38 @@ func _gait_test() -> void:
 	var side := Camera3D.new()
 	side.fov = 45.0
 	get_parent().add_child(side)
+	if "--spinturn" in OS.get_cmdline_user_args():       # (testing: turning round on the spot 8 times, the planted foot
+		await _gait_phase("settle", Vector2.ZERO, "", 2.0, side)   #  measured all through: foot_ik.gd holds it)
+		_slide_sum = 0.0
+		_slide_n = 0
+		_slide_prev = {}
+		var moved := 0.0
+		var p0 := global_position
+		_slide_list_on = true
+		for k in 8:
+			rotation.y += PI * (0.5 if k % 2 == 0 else -1.0)   # (a quarter, then a half back: the keys' way)
+			auto_input = Vector2(0, -1)
+			auto_pace = "slow"
+			var t := 0.0
+			while t < 1.2:
+				await tree.process_frame
+				var dt := get_process_delta_time()
+				t += dt
+				if Vector2(velocity.x, velocity.z).length() > 0.35:
+					auto_input = Vector2.ZERO          # (turned: not walking off)
+				_measure_slide(dt)
+			auto_input = Vector2.ZERO
+			for j in 20:
+				await tree.process_frame
+				_measure_slide(get_process_delta_time())
+		moved = global_position.distance_to(p0)
+		_slide_list.sort()
+		var med: float = _slide_list[_slide_list.size() / 2] if not _slide_list.is_empty() else 0.0
+		var over := _slide_list.filter(func(x): return x > 0.1).size()
+		print("SPINTURN planted foot slides %.3f m/s on average, median %.3f, frames sliding over 0.1 m/s %d%% (%d samples); he moved %.2f m" % [
+			_slide_sum / maxf(_slide_n, 1), med, 100 * over / maxi(_slide_list.size(), 1), _slide_n, moved])
+		tree.quit()
+		return
 	await _gait_phase("idle", Vector2.ZERO, "", 4.0, side)
 	await _gait_phase("slow", Vector2(0, -1), "slow", 4.0, side)
 	await _gait_phase("walk", Vector2(0, -1), "walk", 4.0, side)

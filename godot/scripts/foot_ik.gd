@@ -12,6 +12,9 @@ extends SkeletonModifier3D
 const SIDES := ["l", "r"]
 const MAX_DROP := 0.32               # the hips come down at most this much (a tall step, half a stair more)
 const REACH := 0.55                  # rays look this far above and below his feet
+const STEP_FAR := 0.14               # turning or standing: a held foot this far from where the body wants it steps there
+const STEP_LIFT := 0.07              # how high it lifts for that step (m)
+const STEP_TWIST := 0.6              # …or when the body has turned this far (rad, ~35°) past the way it lies
 
 var player: CharacterBody3D
 var ik: TwoBoneIK3D
@@ -26,6 +29,7 @@ var debug := ""
 var lock_on := true                  # (testing: --nofootlock, to compare)
 var _lock := {"l": Vector3.INF, "r": Vector3.INF}   # where each foot landed (world), or INF: not held
 var _lock_w := {"l": 0.0, "r": 0.0}
+var _lock_b := {"l": Basis(), "r": Basis()}          # (turning or standing: the way a held foot lay when it landed, world)
 var _let_go := {"l": Vector3.INF, "r": Vector3.INF}   # where a foot was held as it was let go
 var _stretched := {"l": false, "r": false}           # let go for stretching: not held again till it has lifted
 var _ik_w := 0.0                     # the leg IK's influence, eased
@@ -119,6 +123,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		sk.set_bone_pose_position(_pelvis, pose + pb * Vector3(0, -_drop, 0))
 	var fwd := (player.get("model") as Node3D).global_basis.z.normalized()
 	var locking := false
+	# Turning on the spot (the user 2026-12-21: "fix the feet slipping when turning"): his speed is ~0 there, so the
+	# feet weren't held and swung round with him, ~0.6 m/s along the floor. Now held turning and standing too; a foot
+	# left too far from where the turned body wants it lifts and steps there (STEP_FAR, the ease below).
+	var turning: bool = absf(float(player.get("_turn_rate") if player.get("_turn_rate") != null else 0.0)) > 0.4 and sp < 0.35
 	for s in SIDES:                                      # (the clip's lie of each foot, before the IK moves the leg)
 		align.want[_bones[s][2]] = sk.get_bone_global_pose(_bones[s][2]).basis
 	for s in SIDES:
@@ -131,25 +139,45 @@ func _process_modification_with_delta(delta: float) -> void:
 				var by := (xf * sk.get_bone_global_pose(_bones[s][3]).origin).y - base
 				_ball_rest = clampf(by if _ball_rest > 0.5 else lerpf(_ball_rest, by, 0.05), 0.0, 0.03)   # (smoothed, not the
 				# lowest: just stopped, the blend still has a foot low, and the lowest learned 2 cm under the floor)
-		var down := lock_on and _w > 0.5 and sp > 0.1 and lift < _ankle_low + 0.025
+		var standing_hold: bool = sp <= 0.1 and _lock[s] != Vector3.INF   # (held where he stopped or turned: no glide)
+		var down := lock_on and _w > 0.5 and (sp > 0.1 or turning or standing_hold) and lift < _ankle_low + 0.025
 		if not down:
 			_stretched[s] = false
+		var clip_b: Basis = (xf.basis * sk.get_bone_global_pose(_bones[s][2]).basis).orthonormalized()
 		if down and _lock[s] == Vector3.INF and not _stretched[s]:
 			_lock[s] = t                                 # (it lands: here)
+			_lock_b[s] = clip_b
 		if not down:
 			_lock[s] = Vector3.INF
 		var held: Vector3 = _lock[s]
-		if held != Vector3.INF and Vector2(held.x - t.x, held.z - t.z).length() > 0.3:
+		var far := 0.3 if sp > 0.35 else STEP_FAR             # (walking: let go only if it would stretch the leg)
+		var twist := 0.0                                     # (turning: how far the body has turned past the held foot)
+		if held != Vector3.INF and sp <= 0.35:
+			twist = Quaternion(clip_b).angle_to(Quaternion(_lock_b[s]))
+		var o: String = "r" if s == "l" else "l"            # (one foot at a time: it steps only while the other is down
+		var other_down: bool = _lock[o] != Vector3.INF and float(_lock_w[o]) >= 0.99   #  and held, a step, not a hop)
+		var gap := Vector2(held.x - t.x, held.z - t.z).length() if held != Vector3.INF else 0.0
+		if held != Vector3.INF and (gap > 0.3 or (sp <= 0.35 and other_down and (gap > far or twist > STEP_TWIST)) \
+				or (sp > 0.35 and gap > far)):
 			_lock[s] = Vector3.INF                        # (holding it would stretch the leg: let go, and not held again
 			held = Vector3.INF                            #  till it has lifted: re-held at once a frame later, it jumped)
 			_stretched[s] = true
-		_lock_w[s] = move_toward(float(_lock_w[s]), 1.0 if held != Vector3.INF else 0.0, delta * (30.0 if held != Vector3.INF else 8.0))
+		var slow_step: bool = sp <= 0.35 and _stretched[s]    # (turning or standing: let go means a step, not a glide)
+		_lock_w[s] = move_toward(float(_lock_w[s]), 1.0 if held != Vector3.INF else 0.0, delta * (30.0 if held != Vector3.INF else (4.5 if slow_step else 8.0)))
+		if sp <= 0.35 and float(_lock_w[s]) > 0.0:          # (the foot kept the way it lay, not swivelling with him;
+			var q_clip := Quaternion(sk.get_bone_global_pose(_bones[s][2]).basis.orthonormalized())   #  turned back
+			var q_held := Quaternion((xf.basis.inverse() * _lock_b[s]).orthonormalized())          #  as it steps)
+			align.want[_bones[s][2]] = Basis(q_clip.slerp(q_held, float(_lock_w[s])))
+		if slow_step and held == Vector3.INF and float(_lock_w[s]) <= 0.0:
+			_stretched[s] = false                         # (the step's done: it's held again where it came down)
 		if held != Vector3.INF:
 			_let_go[s] = held
 		var from: Vector3 = held if held != Vector3.INF else _let_go[s]
 		if from != Vector3.INF and float(_lock_w[s]) > 0.0:  # (let go, it eases back to the clip's foot from where it
 			t = Vector3(from.x, t.y, from.z).lerp(t, 1.0 - float(_lock_w[s]))   #  was held: it snapped there before,
 			locking = true                               #  up to 30 cm in a frame, at every start and stop)
+			if slow_step and held == Vector3.INF:       # (stepping round: the foot up off the floor on the way)
+				t.y += STEP_LIFT * sin(PI * float(_lock_w[s]))
 		elif held == Vector3.INF:
 			_let_go[s] = Vector3.INF
 		# never into the ground, at any pace (2026-11-27): the heel (ankle) and the ball no lower over this foot's
