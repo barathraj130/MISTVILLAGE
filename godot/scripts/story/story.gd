@@ -689,6 +689,9 @@ func _next() -> void:
 				_start_at(cur["start_at"])
 			if not cur.get("delivery", false) and str(cur["do"]) != "learn":   # (onto the scooter: a delivery shift, or not?)
 				city.ask_shift()
+	for pk in ["park_in", "park_out"]:                  # (his two-wheeler wheeled into the workshop, off the road, while
+		if cur.has(pk):                                  #  they talk; out to the kerb for him after: the user 2026-12-21)
+			_park_vehicle(cur[pk])
 	if cur.get("delivery", false):                       # (an order on: the bag on his back)
 		car.set_delivery_bag(true)
 	if str(cur["do"]) == "home" and not _outfit.is_empty():   # (home: the rider jacket back on)
@@ -3550,6 +3553,36 @@ func _walk_out() -> void:
 	map.visible = true
 	hud.visible = true
 	city.cam.make_current()
+
+
+## [x, z, fx, fz]: his vehicle stood there, facing (fx, fz), on whatever floor is there (a workshop's slab), nobody on
+## it; he's on his feet (off it first if he wasn't). city_test.gd holds it once it's down on its wheels.
+func _park_vehicle(v: Array) -> void:
+	if city.walker == null and city.has_method("leave_on_foot"):
+		_walk_out()
+		var off: Vector3 = car.global_position + Vector3(car.forward().z, 0.0, -car.forward().x) * 1.2
+		city.leave_on_foot(off, car.global_position)
+	var d := Vector3(float(v[2]), 0.0, float(v[3])).normalized()
+	var at := Vector3(float(v[0]), car.global_position.y, float(v[1]))
+	var space: PhysicsDirectSpaceState3D = car.get_world_3d().direct_space_state
+	if city.walker:                                      # (from just above where he stands: under a roof, not onto it)
+		at.y = city.walker.global_position.y
+	var q := PhysicsRayQueryParameters3D.create(Vector3(at.x, at.y + 1.2, at.z), Vector3(at.x, at.y - 3.0, at.z))
+	q.exclude = [car.get_rid()] + ([city.walker.get_rid()] if city.walker else [])
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		at.y = float(hit["position"].y)
+	car.speed = 0.0
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.freeze = false
+	car.global_transform = Transform3D(Basis.looking_at(-d, Vector3.UP), at + Vector3.UP * 0.45)   # (forward is +Z: jeep.gd FWD)
+	car.reset_physics_interpolation()
+	if car.get("_rider") != null:
+		car._rider.visible = false
+	if "_park_t" in city:
+		city._park_t = 3.0                               # (held once it's down on its wheels: city_test.gd _settle_parked)
+	print("STORY vehicle parked at %s facing %s" % [str(at.snapped(Vector3.ONE * 0.1)), str(d)])
 
 
 ## Out of his house with a drive next: not put straight on the road on his vehicle, he comes out of the gate onto

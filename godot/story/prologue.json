@@ -562,6 +562,7 @@
   },
   {
    "do": "talk",
+   "park_in": [-228.2, 122.1, 0.0, 1.0],
    "lines": [
     {
      "who": "mechanic",
@@ -646,6 +647,7 @@
   },
   {
    "do": "drive",
+   "park_out": [-233.0, 127.6, 1.0, 0.0],
    "to": "raghavan_house",
    "radius": 45,
    "vehicle": "karthik_scooter",
