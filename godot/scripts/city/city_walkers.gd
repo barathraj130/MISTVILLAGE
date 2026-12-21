@@ -484,6 +484,7 @@ func _think(q: Dictionary, i: int, dt: float, me: Node3D, on_foot: bool, vel: Ve
 					return
 				crossed += 1
 				q.erase("hurry")
+				q.erase("hurry_k")
 				q["strip"] = j
 				q["pts"] = cr2["pts"]
 				q["s"] = cr2["s"]
@@ -525,17 +526,20 @@ func _hurry_check(dt: float, vel: Vector3) -> void:
 		return
 	var f: Vector3 = car.call("forward") if car.has_method("forward") else -car.global_basis.z
 	for q in people:
-		if q["state"] != "cross" or q.get("hurry", false):
+		if q["state"] != "cross" or q.get("hurry", false) or q.has("hurry_in"):
 			continue
 		var rel: Vector3 = (q["node"] as Node3D).global_position - car.global_position
 		if rel.dot(f) > -2.0 and rel.length() < 30.0:
-			q["hurry"] = true
-			_anim(q, "Run", 1.2)
+			# not all at once and not all the same (the user 2026-12-21: make the people's moving real): a moment to
+			# hear it, then a jog, or for some just a brisk walk (_move picks it up)
+			q["hurry_in"] = _rng.randf_range(0.3, 0.9)
+			q["hurry_k"] = _rng.randf_range(1.7, 2.6)
 
 
 func _pace(q: Dictionary, dt: float, want: float) -> float:
 	var v := float(q.get("v", 0.0))
-	var rate := 1.3 if want > v else 2.0                 # (m/s²: away gently, a stop over ~0.6 s)
+	var rate := (2.4 if q.get("hurry", false) else 1.3) if want > v else 2.0   # (m/s²: away gently, a stop over ~0.6
+	                                                     #  s; hurried by a horn, a quicker push off)
 	if q["state"] == "clear":
 		rate = 5.0
 	v = move_toward(v, want, rate * dt)
@@ -563,6 +567,13 @@ func _move(q: Dictionary, dt: float) -> void:
 	var node: Node3D = q["node"]
 	if q["strip"] < 0 or q["strip"] >= _strips.size():
 		return
+	if q["state"] == "cross" and q.has("hurry_in"):      # (heard the horn: on as they were a moment, then quicker)
+		q["hurry_in"] = float(q["hurry_in"]) - dt
+		if float(q["hurry_in"]) <= 0.0:
+			q.erase("hurry_in")
+			q["hurry"] = true
+			var jog := float(q.get("hurry_k", 2.6)) >= 2.1
+			_anim(q, "Run" if jog else "Walk", 1.2 if jog else float(q["speed"]) / STRIDE)
 	if q["state"] == "cross":                            # straight over the road
 		var cr: Dictionary = q["cross"]
 		var to: Vector3 = cr["to"]
@@ -575,7 +586,7 @@ func _move(q: Dictionary, dt: float) -> void:
 			if go == Vector3.ZERO:
 				_pace(q, dt, 0.0)
 				return                                   # (in the way, for now: wait)
-			var v := _pace(q, dt, float(q["speed"]) * (2.6 if q.get("hurry", false) else 1.15))
+			var v := _pace(q, dt, float(q["speed"]) * (float(q.get("hurry_k", 2.6)) if q.get("hurry", false) else 1.15))
 			node.global_position += go * minf(v * dt, way.length())
 			q["want"] = atan2(go.x, go.z)
 		else:
