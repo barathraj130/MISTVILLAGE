@@ -1707,6 +1707,38 @@ func _mount_test() -> void:
 	get_tree().quit()
 
 
+## Out of the house on his feet (the user 2026-12-21: "don't make me come out of home directly, make me pick the
+## vehicle"): he stands at `at` (the footpath by his gate), the vehicle parked at the kerb with nobody on it; he walks
+## to it and F takes it, as anywhere else.
+func leave_on_foot(at: Vector3, look: Vector3) -> void:
+	if walker != null:
+		return
+	_switch_gen += 1
+	car.set("engine_off", true)
+	car.speed = 0.0
+	car.linear_velocity = Vector3.ZERO
+	if car.get("_rider") != null:
+		car._rider.visible = false                         # (parked: nobody on it yet)
+	Walker.avatar = "res://assets/people/story_karthik.glb"
+	walker = Walker.new()
+	walker.name = "OnFoot"
+	walker.collision_mask |= 4
+	walker.walk_speed = 1.4
+	walker.run_speed = 4.2
+	add_child(walker)
+	Walker.avatar = ""
+	walker.spawn_at(at + Vector3(0, 0.4, 0), look)
+	walker.activate()
+	_park_t = 3.0
+	_settle_parked()
+	streamer.target = walker
+	map.target = walker
+	traffic.player = walker
+	get_tree().create_timer(0.5).timeout.connect(func():   # (after the next step has chosen what he rides)
+		if walker != null:
+			hud.warn("Walk to your %s · F to get on" % ("scooter" if car.get("two_wheeler") == true else ("bike" if car.get("vehicle") == "bike" else "car")), 5.0))
+
+
 ## Off the scooter: the getting-off (jeep.gd dismount), then he's on his feet where he stood up.
 func _get_off_bike() -> void:
 	_switching = true

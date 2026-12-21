@@ -56,6 +56,7 @@ const Prof := preload("res://scripts/drive/prof.gd")
 
 const Sim := preload("res://scripts/drive/sim.gd")
 const Tasks := preload("res://scripts/story/tasks.gd")
+const Surfaces := preload("res://scripts/surfaces.gd")
 const Table := preload("res://scripts/story/table.gd")
 const Wall := preload("res://scripts/story/wall.gd")
 const Interact := preload("res://scripts/story/interactable.gd")
@@ -3461,7 +3462,8 @@ func _task_done(result: Dictionary) -> void:
 				var hm: PackedStringArray = str(cur["late_after"]).split(":")
 				flags["late_morning"] = fines.sim.minute > float(hm[0]) * 60.0 + float(hm[1])
 			if not cur.get("keep", false):               # ("keep": he stays on his feet in the room for what follows)
-				_walk_out()
+				if not _out_the_door():                  # (from home to the road: on his feet, to his vehicle)
+					_walk_out()
 			elif _ring:
 				_ring.visible = false
 			_next()
@@ -3548,6 +3550,49 @@ func _walk_out() -> void:
 	map.visible = true
 	hud.visible = true
 	city.cam.make_current()
+
+
+## Out of his house with a drive next: not put straight on the road on his vehicle, he comes out of the gate onto
+## the footpath a few steps behind it, parked at the kerb, and walks to it (F to get on: city_test.gd leave_on_foot).
+## False when it doesn't apply (no drive next, the vehicle isn't at the house): then _walk_out as before.
+func _out_the_door() -> bool:
+	if room == null or str(room.get_meta("room", "")) != "home" or not city.has_method("leave_on_foot"):
+		return false
+	var drive_next := false
+	for i in range(step + 1, mini(step + 6, data["steps"].size())):
+		var nd := str(data["steps"][i].get("do", ""))
+		if nd in ["drive", "gigs", "breakdown"]:
+			drive_next = true
+			break
+		if not nd in ["message", "call", "news", "card", "note", "contact", "pin"]:
+			break
+	var home: Vector3 = place_pos(str(cur.get("at", data["spawn"]))) if data["places"].has(str(cur.get("at", data["spawn"]))) else car.global_position
+	if not drive_next or Vector2(car.global_position.x - home.x, car.global_position.z - home.z).length() > 90.0:
+		return false
+	_walk_out()
+	var f: Vector3 = car.forward()
+	f.y = 0.0
+	f = f.normalized()
+	var left := Vector3(f.z, 0.0, -f.x)                  # (the kerb: India keeps left, the vehicle at the left edge)
+	var space: PhysicsDirectSpaceState3D = car.get_world_3d().direct_space_state
+	var base: Vector3 = car.global_position - f * 4.5    # (a few steps behind it: he walks up to it)
+	var at := base + left * 2.5
+	for k in 40:                                          # out to where the road ends: the footpath, a metre on
+		var w := base + left * (1.0 + k * 0.25)
+		var q := PhysicsRayQueryParameters3D.create(w + Vector3.UP * 4.0, w + Vector3.DOWN * 4.0)
+		q.exclude = [car.get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		var sn = Surfaces.shape_node(hit)
+		var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
+		if not surf in ["asphalt", "earth", "gravel"]:
+			at = (hit["position"] as Vector3) + left * 0.9
+			break
+		at = hit["position"]
+	city.leave_on_foot(at, car.global_position)
+	print("STORY out of the house on foot: %.1f m from the %s" % [at.distance_to(car.global_position), str(car.vehicle)])
+	return true
 
 
 ## Walking the house: go to the next place (the ring), E there does what you came for.
