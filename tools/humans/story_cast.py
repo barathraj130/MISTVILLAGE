@@ -795,7 +795,8 @@ def walk_phase(a, t):
     pb = a.pose.bones.get("pelvis")
     if pb is not None:                                     # over the standing foot: left (+X) at t = 0.5
         m = a.matrix_world @ pb.matrix
-        m.translation.x += 0.014 * math.sin(2.0 * math.pi * (t - 0.25))
+        m.translation.x += 0.024 * math.sin(2.0 * math.pi * (t - 0.25))   # (2026-12-21: 1.4 cm read as stiff from
+                                                                           #  behind, the user "robotic": a real ~2-2.5)
         pb.matrix = a.matrix_world.inverted() @ m
         bpy.context.view_layer.update()
     if not FOOT_PATH:
@@ -809,18 +810,20 @@ def walk_phase(a, t):
     turn(a, "spine_01", 'X', -3.0 + LEAN)                                 # upright, the chest up (2026-12-20: 4 deg
                                                                           #  read as a stoop, the user "leaning more front";
                                                                           #  then "make him straight": head over the hips)
-    turn(a, "spine_03", 'Z', -7.5 * AMP_ARM * math.sin(w))               # the chest turning against the hips
+    turn(a, "spine_03", 'Z', -10.0 * AMP_ARM * math.sin(w))              # the chest turning against the hips
     turn(a, "spine_03", 'Y', -1.2 * math.sin(2.0 * math.pi * (t - 0.25)))   # (and balancing the dip)
     for side, sg in (("l", 1.0), ("r", -1.0)):
         s = sg * math.sin(2.0 * math.pi * (t - 0.05))     # +1: this arm furthest back
         sl = sg * math.sin(2.0 * math.pi * (t - 0.13))    # (the forearm a moment behind: it follows the upper arm)
         # from the shoulder, loose: ~20° forward, ~16° back; the elbow only soft, a little more as it comes forward;
         # the hand passing the hip, not crossing in front of him
-        turn(a, "upperarm_" + side, 'X', (19.0 * max(0.0, s) - 23.0 * max(0.0, -s)) * AMP_ARM)
-        turn(a, "upperarm_" + side, 'Y', sg * 3.0)                            # (held a little off the body)
-        turn(a, "lowerarm_" + side, 'X', -(9.0 + 17.0 * AMP_ARM * max(0.0, -sl)))
-        turn(a, "hand_" + side, 'X', 6.0 * sl)                                # the wrist loose, trailing the swing
-        turn(a, "clavicle_" + side, 'X', 3.0 * s)                             # the shoulder rolling with the arm
+        # (2026-12-21, the user: "stiff, robotic": the arms hung by his sides, hardly moving from behind; now a fuller,
+        #  looser swing, a hand's width off the body, the elbow softer)
+        turn(a, "upperarm_" + side, 'X', (27.0 * max(0.0, s) - 27.0 * max(0.0, -s)) * AMP_ARM)
+        turn(a, "upperarm_" + side, 'Y', sg * 6.0)                            # (held a little off the body)
+        turn(a, "lowerarm_" + side, 'X', -(13.0 + 24.0 * AMP_ARM * max(0.0, -sl)))
+        turn(a, "hand_" + side, 'X', 9.0 * sl)                                # the wrist loose, trailing the swing
+        turn(a, "clavicle_" + side, 'X', 5.0 * s)                             # the shoulder rolling with the arm
     turn(a, "neck_01", 'Z', 3.0 * math.sin(w))                               # the head keeps looking where he goes
     turn(a, "neck_01", 'X', -3.5 - 0.5 * LEAN)
     if FOOT_PATH:
