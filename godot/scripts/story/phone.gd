@@ -465,6 +465,12 @@ func _app_rect(i: int) -> Rect2:
 	return Rect2(s.position.x + 15.0 + (i % 3) * cw + 8.0, s.position.y + 60.0 + floori(i / 3.0) * 110.0, cw - 16.0, cw - 16.0)
 
 
+## The Map app's button for the whole city's map and its search (city_map.gd open_search).
+func _map_btn() -> Rect2:
+	var s := _screen()
+	return Rect2(s.position.x + 8.0, s.end.y - 62.0, s.size.x - 16.0, 50.0)
+
+
 func _row(i: int, h := 64.0) -> Rect2:
 	var s := _screen()
 	return Rect2(s.position.x + 8.0, s.position.y + 56.0 + i * (h + 6.0), s.size.x - 16.0, h)
@@ -521,6 +527,10 @@ func _tap(q: Vector2) -> void:
 					calling = contacts[i]
 					_call_t = 2.5
 		"map":                                       # a place tapped: the way there on his maps (the user, 2026-12-20)
+			if _map_btn().has_point(q) and city and city.get("map"):   # the whole map, to search and go (the user, 2026-12-21)
+				hold(false)
+				city.map.open_search()
+				return
 			for i in mini(pins.size(), 6):
 				if _row(i, 46.0).has_point(q):
 					var st = city.story if city and "story" in city else null
@@ -857,6 +867,12 @@ func _draw_content(s: Rect2, glass: Rect2) -> void:
 				draw_colored_polygon(PackedVector2Array([pc + Vector2(-7, 3), pc + Vector2(7, 3), pc + Vector2(0, 14)]), PK.RED)
 				draw_circle(pc, 3.0, Color.WHITE)
 				Hud.text(self, rr.position + Vector2(38, 28), t_(pins[i]["label"]), 13.0, PK.FG, 500, HORIZONTAL_ALIGNMENT_LEFT, rr.size.x - 46.0)
+			var mb := _map_btn()
+			PK.rr(self, mb, APP_COL["map"], 14.0)
+			draw_arc(mb.position + Vector2(28, 23), 8.0, 0.0, TAU, 20, Color.WHITE, 2.5, true)
+			draw_line(mb.position + Vector2(34, 29), mb.position + Vector2(40, 35), Color.WHITE, 3.0, true)
+			Hud.text(self, mb.position + Vector2(52, 31), L("Search places · full map", "இடம் தேட · முழு மேப்"), 15.0, Color.WHITE, 600,
+				HORIZONTAL_ALIGNMENT_LEFT, mb.size.x - 60.0)
 			if not pins.is_empty():
 				Hud.text(self, Vector2(s.position.x, _row(mini(pins.size(), 6), 46.0).position.y + 22.0),
 					L("Tap a place: the way there on your map", "இடத்தைத் தொடுங்க: வழி மேப்ல வரும்"), 12.0, PK.DIM, 400,

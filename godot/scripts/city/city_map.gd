@@ -1,12 +1,16 @@
 extends CanvasLayer
 const Prof := preload("res://scripts/drive/prof.gd")
 const UI := preload("res://scripts/ui/hud_style.gd")
+const Settings := preload("res://scripts/settings.gd")
 ## The city map (data: tools/citygen/mapdata.py → assets/city/map.bin).
 ##   minimap   bottom-left, heading-up (N: north-up), ~600 m across, roads by class on a dark ground, water, your
 ##             arrow, a north mark, the destination (green) and its distance, and the road you're on (the map's
 ##             own road names: the nearest within 60 m)
 ##   full map  Tab opens / closes (Esc closes), as in the main game: the whole city, north-up; mouse wheel zooms at the pointer, drag pans,
 ##             right-click sets a destination pin (right-click it again to clear), road names when zoomed in
+##             The whole city with its landmarks and neighbourhoods named on it; a search box (type a place, a
+##             neighbourhood, a road: the matches under it, Enter or a click sets the route there, the blue line on both
+##             maps). The game waits while it's open. Opened from the phone's Map app too (open_search).
 ## Drawn as vectors, in buckets of 1 km so the minimap only draws what is near you.
 
 const PATH := "res://assets/city/map.bin"
@@ -50,6 +54,12 @@ var _centre := Vector2.ZERO                # full map: world point at the centre
 var _dragging := false
 var _font: Font
 var _ui := 1.0                             # text and marker scale (follows the minimap size)
+var places: Array = []                     # what the search finds: {en, ta, kind, at} (landmarks, areas, roads)
+var _search: LineEdit
+var _hits: Array = []                      # the places matching what's typed (at most 8)
+var _hit_rects: Array = []                 # their rows on the screen (for the click)
+var _was_mouse := Input.MOUSE_MODE_CAPTURED
+var _was_paused := false
 var north_up := false                      # N: the minimap north-up instead of turning with you
 var road_here := ""                        # the road you're on (its name on the map), for the HUD too
 var _road_t := 0.0
@@ -86,6 +96,26 @@ func _ready() -> void:
 	full.draw.connect(_draw_full)
 	full.gui_input.connect(_full_input)
 	add_child(full)
+	process_mode = Node.PROCESS_MODE_ALWAYS            # (the full map open: the game waits, the map still works)
+	_search = LineEdit.new()
+	_search.placeholder_text = "Search a place, an area, a road"
+	_search.add_theme_font_override("font", _font)
+	_search.add_theme_font_size_override("font_size", 17)
+	for st in ["normal", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.13, 0.14, 0.16, 0.96)
+		sb.border_color = Color(0.42, 0.82, 0.55, 0.9) if st == "focus" else Color(1, 1, 1, 0.18)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 14.0
+		sb.content_margin_right = 14.0
+		_search.add_theme_stylebox_override(st, sb)
+	_search.text_changed.connect(func(_t): _find())
+	_search.text_submitted.connect(func(_t): _go(0))
+	_search.gui_input.connect(_search_keys)
+	full.add_child(_search)
+	_build_places()
+	WorkerThreadPool.add_task(_build_graph)
 
 
 func _load() -> void:
@@ -131,7 +161,15 @@ func _load() -> void:
 	_centre = bounds.get_center()
 
 
+var _test_t := 0.0
 func _process(_dt: float) -> void:
+	if OS.is_debug_build() and target and _test_t >= 0.0:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--mapsearch="):
+				_test_t += _dt
+				if _test_t > 10.0:
+					_test_t = -1.0
+					_search_test(a.substr(12))
 	var _p0 := Time.get_ticks_usec()
 	_process_timed(_dt)
 	Prof.add("map", _p0)
@@ -142,10 +180,17 @@ func _process_timed(_dt: float) -> void:
 	if pin == null:
 		route = PackedVector2Array()
 		_route_pin = null
-	elif traffic and target and (_route_t <= 0.0 or _route_pin != pin):
-		_route_t = 2.0
+	elif target and _g_ready and not _g_busy and (_route_t <= 0.0 or _route_pin != pin):
+		_route_t = 3.0                               # (again every few seconds: from where he is now)
 		_route_pin = pin
-		route = traffic.gps_path(target.global_position, pin)
+		_g_busy = true
+		if OS.is_debug_build() and "--maproute" in OS.get_cmdline_user_args():
+			print("MAPROUTE started")
+		var from := Vector2(target.global_position.x, target.global_position.z)
+		var to: Vector2 = pin
+		WorkerThreadPool.add_task(func(): _route_job(from, to))
+		if full_open:
+			full.queue_redraw()                      # (the way there drawn as soon as it's found)
 	# a quarter of the screen height, whatever the window and display scale
 	var h := get_viewport().get_visible_rect().size.y
 	var side := clampf(h * 0.27, 200.0, 600.0)
@@ -165,6 +210,202 @@ func _process_timed(_dt: float) -> void:
 	if target and not full_open:
 		mini.queue_redraw()
 		mini_show.queue_redraw()
+
+
+## The way to the destination along the map's own roads, every one (the traffic's graph has only the streets
+## near him: anywhere further came out as a straight line across the city). The roads become a graph once, on a
+## worker thread (~128k points); each route is an A* over it there too, the bigger roads a little cheaper (as a
+## map app picks them), no footpaths; the route drawn when it's found.
+const ROAD_COST := {"trunk": 1.0, "primary": 1.0, "secondary": 1.05, "tertiary": 1.1, "unclassified": 1.25,
+	"residential": 1.25, "living_street": 1.5, "service": 1.5, "track": 2.0}
+var _g_pos := PackedVector2Array()
+var _g_adj: Array = []                     # node → PackedInt32Array of neighbours
+var _g_w: Array = []                       # node → PackedFloat32Array of their costs
+var _g_ready := false
+var _g_busy := false
+
+
+func _build_graph() -> void:
+	var ids := {}
+	var pos := PackedVector2Array()
+	var adj: Array = []
+	var w: Array = []
+	for cls in all_segs:
+		if not ROAD_COST.has(cls):
+			continue
+		var k: float = ROAD_COST[cls]
+		var segs: PackedVector2Array = all_segs[cls]
+		for i in range(0, segs.size() - 1, 2):
+			var e := [-1, -1]
+			for j in 2:
+				var p: Vector2 = segs[i + j]
+				var key := Vector2i(roundi(p.x * 2.0), roundi(p.y * 2.0))
+				var id: int = ids.get(key, -1)
+				if id < 0:
+					id = pos.size()
+					ids[key] = id
+					pos.append(p)
+					adj.append(PackedInt32Array())
+					w.append(PackedFloat32Array())
+				e[j] = id
+			if e[0] == e[1]:
+				continue
+			var c: float = segs[i].distance_to(segs[i + 1]) * k
+			adj[e[0]].append(e[1])
+			w[e[0]].append(c)
+			adj[e[1]].append(e[0])
+			w[e[1]].append(c)
+	# (the map's roads are simplified: a side road often ends beside the main road, not on one of its points; each
+	#  dead end is joined to the nearest road within 6 m, to both ends of that piece of it)
+	var grid := {}                                   # 40 m cell → [segment index pairs into segs_all]
+	var segs_all: Array = []                         # [id_a, id_b]
+	for i in pos.size():
+		for j in (adj[i] as PackedInt32Array):
+			if j > i:
+				segs_all.append([i, j])
+				var c := Vector2i(floori(pos[i].x / 40.0), floori(pos[i].y / 40.0))
+				if not grid.has(c):
+					grid[c] = []
+				grid[c].append(segs_all.size() - 1)
+	var joined := 0
+	for i in pos.size():
+		if (adj[i] as PackedInt32Array).size() != 1:
+			continue
+		var p: Vector2 = pos[i]
+		var c := Vector2i(floori(p.x / 40.0), floori(p.y / 40.0))
+		var best := -1
+		var bd := 6.0
+		for dx in range(-2, 3):
+			for dy in range(-2, 3):
+				for si in grid.get(c + Vector2i(dx, dy), []):
+					var sg: Array = segs_all[si]
+					if sg[0] == i or sg[1] == i or (adj[i] as PackedInt32Array)[0] in sg:
+						continue
+					var q := Geometry2D.get_closest_point_to_segment(p, pos[sg[0]], pos[sg[1]])
+					var d := q.distance_to(p)
+					if d < bd:
+						bd = d
+						best = si
+		if best >= 0:
+			for e in segs_all[best]:
+				var cst: float = pos[i].distance_to(pos[e]) * 1.25
+				adj[i].append(e)
+				w[i].append(cst)
+				adj[e].append(i)
+				w[e].append(cst)
+			joined += 1
+	_g_pos = pos
+	_g_adj = adj
+	_g_w = w
+	if OS.is_debug_build() and "--maproute" in OS.get_cmdline_user_args():
+		print("MAPROUTE graph %d points, %d dead ends joined" % [pos.size(), joined])
+	set_deferred("_g_ready", true)
+
+
+func _g_nearest(p: Vector2) -> int:
+	var best := -1
+	var bd := INF
+	for i in _g_pos.size():
+		var d := _g_pos[i].distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = i
+	return best
+
+
+func _route_job(from: Vector2, to: Vector2) -> void:
+	var t0 := Time.get_ticks_msec()
+	var a := _g_nearest(from)
+	var b := _g_nearest(to)
+	var out := PackedVector2Array()
+	if a >= 0 and b >= 0:
+		var n := _g_pos.size()
+		var g := PackedFloat32Array()
+		g.resize(n)
+		g.fill(INF)
+		var came := PackedInt32Array()
+		came.resize(n)
+		came.fill(-1)
+		var done := PackedByteArray()
+		done.resize(n)
+		g[a] = 0.0
+		var heap: Array = [[_g_pos[a].distance_to(_g_pos[b]), a]]
+		var found := a == b
+		while not heap.is_empty() and not found:
+			var k: int = _heap_pop(heap)[1]
+			if done[k]:
+				continue
+			done[k] = 1
+			if k == b:
+				found = true
+				break
+			var nb: PackedInt32Array = _g_adj[k]
+			var cw: PackedFloat32Array = _g_w[k]
+			for j in nb.size():
+				var m := nb[j]
+				if done[m]:
+					continue
+				var ng := g[k] + cw[j]
+				if ng < g[m]:
+					g[m] = ng
+					came[m] = k
+					_heap_push(heap, [ng + _g_pos[m].distance_to(_g_pos[b]), m])
+		if found:
+			var k := b
+			while k >= 0:
+				out.append(_g_pos[k])
+				k = came[k]
+			out.append(from)
+			out.reverse()
+			out.append(to)
+	if OS.is_debug_build() and "--maproute" in OS.get_cmdline_user_args():
+		print("MAPROUTE %d points in %d ms" % [out.size(), Time.get_ticks_msec() - t0])
+	_route_done.call_deferred(out, to)
+
+
+func _route_done(r: PackedVector2Array, to: Vector2) -> void:
+	_g_busy = false
+	if pin == null or (pin as Vector2) != to:
+		return
+	route = r
+	if full_open:
+		full.queue_redraw()
+
+
+static func _heap_push(h: Array, item: Array) -> void:
+	h.append(item)
+	var i := h.size() - 1
+	while i > 0:
+		var p := (i - 1) / 2
+		if h[p][0] <= h[i][0]:
+			break
+		var t = h[p]
+		h[p] = h[i]
+		h[i] = t
+		i = p
+
+
+static func _heap_pop(h: Array) -> Array:
+	var top: Array = h[0]
+	var last: Array = h.pop_back()
+	if not h.is_empty():
+		h[0] = last
+		var i := 0
+		while true:
+			var l := i * 2 + 1
+			var r := l + 1
+			var m := i
+			if l < h.size() and h[l][0] < h[m][0]:
+				m = l
+			if r < h.size() and h[r][0] < h[m][0]:
+				m = r
+			if m == i:
+				break
+			var t = h[m]
+			h[m] = h[i]
+			h[i] = t
+			i = m
+	return top
 
 
 ## The name of the nearest named road within 60 m (the map's own labels, from OpenStreetMap), or "".
@@ -196,8 +437,179 @@ func toggle() -> void:
 		if target:
 			_centre = Vector2(target.global_position.x, target.global_position.z)
 		_zoom = 0.12
+		_was_mouse = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_was_paused = get_tree().paused
+		layer = 60                                   # (over the phone, which can't slide away while the game waits;
+		get_tree().paused = true                     # (as a map screen does: the world waits while you look)
+		_search.text = ""
+		_search.placeholder_text = "தேட: இடம், பகுதி, சாலை" if Settings.lang() == "ta" else "Search a place, an area, a road"
+		_find()
+		_search.grab_focus()
 		full.queue_redraw()
+	else:
+		_search.release_focus()
+		layer = 5                                    #  under the pause menu all the same)
+		get_tree().paused = _was_paused
+		Input.mouse_mode = _was_mouse
+
+
+## From the phone's Map app: the full map, ready to type in.
+func open_search() -> void:
+	if not full_open:
+		toggle()
+	var box := Rect2()                               # (the whole city first, its places all in view: the map's own
+	for p in places:                                 #  edges run far out along the highways)
+		if p["kind"] != "road":
+			box = Rect2(p["at"], Vector2.ZERO) if box.size == Vector2.ZERO and box.position == Vector2.ZERO else box.expand(p["at"])
+	if box.size.x > 0.0:
+		box = box.grow(600.0)
+		_centre = box.get_center()
+		_zoom = minf(full.size.x / box.size.x, full.size.y / box.size.y)
+		full.queue_redraw()
+
+
+## Tab and Esc close the map even while typing (the box would keep them).
+func _search_keys(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_ESCAPE or e.keycode == KEY_TAB:
+			toggle()
+			_search.accept_event()
+		elif e.keycode == KEY_DOWN or e.keycode == KEY_UP:
+			_search.accept_event()
+
+
+const AREA_TA := {"peelamedu": "பீளமேடு", "ganapathy": "கணபதி", "gandhipuram": "காந்திபுரம்", "race_course": "ரேஸ் கோர்ஸ்",
+	"ramanathapuram": "ராமநாதபுரம்", "saibaba_colony": "சாய்பாபா காலனி", "thudiyalur": "துடியலூர்", "hope_college": "ஹோப் காலேஜ்",
+	"singanallur": "சிங்காநல்லூர்", "saravanampatti": "சரவணம்பட்டி", "ukkadam": "உக்கடம்", "kuniyamuthur": "குனியமுத்தூர்",
+	"sundarapuram": "சுந்தராபுரம்", "vadavalli": "வடவள்ளி", "rs_puram": "ஆர்.எஸ். புரம்", "town_hall": "டவுன் ஹால்",
+	"kavundampalayam": "கவுண்டம்பாளையம்", "sitra": "சித்ரா"}
+const AREA_EN := {"rs_puram": "R.S. Puram"}
+## The landmarks by their names on the street (private ones: the game's own names, docs: naming policy).
+const LANDMARK := {
+	"hotel_grand": ["Siruvani Grand hotel", "சிறுவாணி கிராண்ட் ஹோட்டல்"],
+	"station": ["Coimbatore Junction railway station", "கோயம்புத்தூர் சந்திப்பு ரயில் நிலையம்"],
+	"bus_central": ["Gandhipuram Central Bus Stand", "காந்திபுரம் மத்திய பேருந்து நிலையம்"],
+	"bus_town": ["Gandhipuram Town Bus Stand", "காந்திபுரம் நகரப் பேருந்து நிலையம்"],
+	"mall_avinashi": ["The Noyyal Galleria mall", "நொய்யல் கேலரியா மால்"],
+	"mall_sathy": ["Kongu Mall", "கொங்கு மால்"],
+	"collectorate": ["Collectorate", "மாவட்ட ஆட்சியர் அலுவலகம்"],
+	"clock_tower": ["Town Hall clock tower", "டவுன் ஹால் மணிக்கூண்டு"],
+	"church": ["Christ the King Church", "கிறிஸ்து அரசர் ஆலயம்"],
+	"hospital": ["Coimbatore Medical College Hospital", "கோவை அரசு மருத்துவக் கல்லூரி மருத்துவமனை"],
+	"stadium": ["Nehru Stadium", "நேரு விளையாட்டரங்கம்"],
+	"temple": ["Perur Pateeswarar Temple", "பேரூர் பட்டீஸ்வரர் கோயில்"],
+	"codissia": ["Kovai Trade Fair Complex", "கோவை வர்த்தகக் கண்காட்சி வளாகம்"],
+	"psg_tech": ["Velliangiri College of Technology", "வெள்ளியங்கிரி தொழில்நுட்பக் கல்லூரி"],
+	"hospital_private": ["Kongu Multispeciality Hospital", "கொங்கு மல்டிஸ்பெஷாலிட்டி மருத்துவமனை"],
+	"airport": ["Coimbatore International Airport", "கோயம்புத்தூர் சர்வதேச விமான நிலையம்"],
+	"senthil_works": ["Senthil Two Wheeler Works", "செந்தில் டூ வீலர் வொர்க்ஸ்"],
+	"raghavan_bungalow": ["Raghavan sir's house, Race Course", "ராகவன் சார் வீடு, ரேஸ் கோர்ஸ்"],
+	"dev_office": ["Raghavan Developers, Gandhipuram", "ராகவன் டெவலப்பர்ஸ், காந்திபுரம்"]}
+
+
+func _area_name(key: String) -> String:
+	return str(AREA_EN.get(key, key.replace("_", " ").capitalize()))
+
+
+## Everything the search can find: the landmarks (and the petrol bunks, by their area), the neighbourhoods (the
+## bunks' and the story's drop-off areas: where they are), and every named road (at its middle label).
+func _build_places() -> void:
+	var areas := {}
+	var lm = JSON.parse_string(FileAccess.get_file_as_string("res://assets/landmarks/landmarks.json"))
+	for x in (lm if lm is Array else []):
+		var nm := str(x["name"])
+		var at := Vector2(float(x["x"]), float(x["z"]))
+		if LANDMARK.has(nm):
+			places.append({"en": LANDMARK[nm][0], "ta": LANDMARK[nm][1], "kind": "place", "at": at})
+		elif nm.begins_with("bunk_"):
+			var a := nm.substr(5)
+			places.append({"en": "Petrol bunk, " + _area_name(a), "ta": "பெட்ரோல் பங்க், " + str(AREA_TA.get(a, _area_name(a))),
+				"kind": "fuel", "at": at})
+			areas[a] = at
+	var story = JSON.parse_string(FileAccess.get_file_as_string("res://story/prologue.json"))
+	if story is Dictionary and story.has("places"):
+		for k in story["places"]:
+			if str(k).begins_with("drop_") and not areas.has(str(k).substr(5)):
+				var p: Dictionary = story["places"][k]
+				areas[str(k).substr(5)] = Vector2(float(p["x"]), float(p["z"]))
+	for a in areas:
+		places.append({"en": _area_name(a), "ta": str(AREA_TA.get(a, _area_name(a))), "kind": "area", "at": areas[a]})
+	var roads := {}                                     # name → its labels' points
+	for l in labels:
+		var t: String = str(l[3]).strip_edges()
+		if t == "":
+			continue
+		if not roads.has(t):
+			roads[t] = []
+		roads[t].append(l[0])
+	for t in roads:
+		var pts: Array = roads[t]
+		var mid := Vector2.ZERO
+		for q in pts:
+			mid += q
+		mid /= pts.size()
+		var best: Vector2 = pts[0]
+		for q in pts:                                    # (the label nearest the middle: on the road, not off it)
+			if (q - mid).length() < (best - mid).length():
+				best = q
+		places.append({"en": t, "ta": t, "kind": "road", "at": best})
+
+
+func _label(p: Dictionary) -> String:
+	return str(p["ta"]) if Settings.lang() == "ta" else str(p["en"])
+
+
+## The matches for what's typed: every word found in the name (English or Tamil); the name starting with it
+## first, then places before areas before roads, then the nearest.
+func _find() -> void:
+	_hits.clear()
+	var q := _search.text.strip_edges().to_lower()
+	if q == "":
+		full.queue_redraw()
+		return
+	var words := q.split(" ", false)
+	var me := Vector2(target.global_position.x, target.global_position.z) if target else _centre
+	var scored: Array = []
+	for p in places:
+		var hay := (str(p["en"]) + " " + str(p["ta"])).to_lower()
+		var ok := true
+		for w in words:
+			if not hay.contains(w):
+				ok = false
+				break
+		if not ok:
+			continue
+		var en := str(p["en"]).to_lower()
+		var score := 1.0                             # (a word of the name starting with it: as good as the name)
+		if en == q or str(p["ta"]) == q:
+			score = -1.0
+		elif en.begins_with(q) or (" " + en).contains(" " + q) or str(p["ta"]).begins_with(q):
+			score = 0.0
+		score += {"place": 0.0, "area": 0.2, "fuel": 0.4, "road": 0.6}.get(p["kind"], 0.6)
+		score += minf((p["at"] - me).length() / 20000.0, 0.15)
+		scored.append([score, p])
+	scored.sort_custom(func(a, b): return a[0] < b[0])
+	for i in mini(scored.size(), 8):
+		_hits.append(scored[i][1])
+	full.queue_redraw()
+
+
+## A match picked: the route there, the map over it.
+func _go(i: int) -> void:
+	if i < 0 or i >= _hits.size():
+		return
+	var p: Dictionary = _hits[i]
+	pin = p["at"]
+	_route_t = 0.0
+	route = PackedVector2Array()
+	_centre = p["at"]
+	_zoom = maxf(_zoom, 0.35)
+	_search.text = _label(p)
+	_hits.clear()
+	_search.release_focus()
+	print("MAP route set to %s at %.0f, %.0f" % [p["en"], p["at"].x, p["at"].y])
+	full.queue_redraw()
 
 
 func _heading() -> float:
@@ -371,6 +783,7 @@ func _draw_full() -> void:
 			full.draw_string_outline(_font, Vector2(-w * 0.5, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.05, 0.05, 0.06, 0.9))
 			full.draw_string(_font, Vector2(-w * 0.5, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.9, 0.88))
 			full.draw_set_transform_matrix(Transform2D())
+	_draw_places(sz)
 	if route.size() > 1:
 		var sr := PackedVector2Array()
 		for q in route:
@@ -383,11 +796,14 @@ func _draw_full() -> void:
 	if target:
 		var me := Vector2(target.global_position.x, target.global_position.z)
 		_arrow(full, _w2s(me), _heading(), 13.0)
-	var help := "Coimbatore   ·   wheel: zoom   drag: move   right-click: set / clear destination   Tab / Esc: close"
+	var help := "type to search   ·   wheel: zoom   drag: move   right-click: set / clear destination   Tab / Esc: close"
+	if Settings.lang() == "ta":
+		help = "தேட தட்டச்சு செய்யுங்க   ·   வீல்: பெரிதாக்க   இழுத்து நகர்த்த   வலது க்ளிக்: இலக்கு   Tab / Esc: மூட"
 	var fs := int(15 * _ui)
 	var tw := _font.get_string_size(help, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	UI.panel(full, Rect2(14, 14, tw + 28, fs + 22), _ui)
-	full.draw_string(_font, Vector2(28, 14 + fs + 5), help, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.INK)
+	UI.panel(full, Rect2(sz.x - tw - 42, 14, tw + 28, fs + 22), _ui)
+	full.draw_string(_font, Vector2(sz.x - tw - 28, 14 + fs + 5), help, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.INK)
+	_draw_search()
 	# scale bar
 	var metres := 1000.0 if _zoom < 0.3 else (200.0 if _zoom < 1.5 else 50.0)
 	var px := metres * _zoom
@@ -396,7 +812,69 @@ func _draw_full() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.DIM)
 
 
+## Neighbourhood names (large, faint: the city at a glance) and the landmarks (a dot and the name), on the full map.
+func _draw_places(sz: Vector2) -> void:
+	var ta := Settings.lang() == "ta"
+	for p in places:
+		if p["kind"] == "road" or (p["kind"] == "fuel" and _zoom < 0.3):
+			continue
+		var s := _w2s(p["at"])
+		if s.x < -200 or s.y < -40 or s.x > sz.x + 200 or s.y > sz.y + 40:
+			continue
+		var txt := str(p["ta"]) if ta else str(p["en"])
+		if p["kind"] == "area":
+			if _zoom > 0.9:
+				continue
+			var fs := 22
+			var w := _font.get_string_size(txt.to_upper() if not ta else txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			full.draw_string_outline(_font, s + Vector2(-w * 0.5, 0), txt.to_upper() if not ta else txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5,
+				Color(0.05, 0.05, 0.06, 0.8))
+			full.draw_string(_font, s + Vector2(-w * 0.5, 0), txt.to_upper() if not ta else txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+				Color(0.85, 0.82, 0.7, 0.75))
+		else:
+			full.draw_circle(s, 5.0, Color(0.05, 0.05, 0.06, 0.9))
+			full.draw_circle(s, 3.5, Color(0.98, 0.75, 0.3) if p["kind"] == "place" else Color(0.7, 0.7, 0.75))
+			if _zoom >= 0.09 or (p["kind"] == "place" and _zoom >= 0.045):
+				full.draw_string_outline(_font, s + Vector2(9, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.05, 0.05, 0.06, 0.9))
+				full.draw_string(_font, s + Vector2(9, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.9, 0.7))
+
+
+## The search box (top left) and its matches under it.
+func _draw_search() -> void:
+	var w := clampf(full.size.x * 0.3, 320.0, 520.0)
+	_search.position = Vector2(14, 14)
+	_search.size = Vector2(w, 44)
+	_hit_rects.clear()
+	var y := 64.0
+	var ta := Settings.lang() == "ta"
+	if _hits.is_empty() and _search.text.strip_edges() != "" and _search.has_focus():
+		UI.panel(full, Rect2(14, y, w, 40), 1.0)
+		full.draw_string(_font, Vector2(30, y + 26), "இடம் கிடைக்கல" if ta else "Nothing found by that name",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.DIM)
+		return
+	var me := Vector2(target.global_position.x, target.global_position.z) if target else _centre
+	for i in _hits.size():
+		var p: Dictionary = _hits[i]
+		var r := Rect2(14, y, w, 48)
+		_hit_rects.append(r)
+		UI.panel(full, r, 1.0)
+		var col: Color = {"place": Color(0.98, 0.75, 0.3), "area": Color(0.85, 0.82, 0.7), "fuel": Color(0.7, 0.7, 0.75),
+			"road": Color(0.55, 0.7, 0.95)}.get(p["kind"], UI.INK)
+		full.draw_circle(r.position + Vector2(20, 24), 6.0, col)
+		full.draw_string(_font, r.position + Vector2(36, 22), _label(p), HORIZONTAL_ALIGNMENT_LEFT, w - 50, 16, UI.INK)
+		var kind: String = {"place": ["Place", "இடம்"], "area": ["Area", "பகுதி"], "fuel": ["Petrol bunk", "பெட்ரோல் பங்க்"],
+			"road": ["Road", "சாலை"]}[p["kind"]][1 if ta else 0]
+		var km: float = ((p["at"] as Vector2) - me).length() / 1000.0
+		full.draw_string(_font, r.position + Vector2(36, 40), "%s · %.1f km" % [kind, km], HORIZONTAL_ALIGNMENT_LEFT, w - 50, 12, UI.DIM)
+		y += 52.0
+
+
 func _full_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		for i in _hit_rects.size():
+			if (_hit_rects[i] as Rect2).has_point(e.position):
+				_go(i)
+				return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var before := _s2w(e.position)
@@ -414,3 +892,53 @@ func _full_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and _dragging:
 		_centre -= e.relative / _zoom
 		full.queue_redraw()
+
+
+## (testing) --mapsearch=WORDS [--mapshots=DIR]: the phone's Map button, the words typed, the matches pictured, the
+## first picked (the route), pictured, the map closed: is the game going again, is there a route.
+func _search_test(q: String) -> void:
+	var dir := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--mapshots="):
+			dir = a.substr(11)
+	var ph = get_parent().get("phone")
+	if ph:
+		ph.hold(true)
+		ph.app = "map"
+		await get_tree().create_timer(0.6, true).timeout
+		if dir != "":
+			get_viewport().get_texture().get_image().save_jpg(dir + "/map_0_phone.jpg", 0.85)
+		ph.hold(false)
+	open_search()
+	print("MAPTEST open %s paused %s places %d" % [full_open, get_tree().paused, places.size()])
+	_search.text = q
+	_find()
+	await get_tree().create_timer(0.4, true).timeout
+	print("MAPTEST hits for '%s': %s" % [q, ", ".join(_hits.map(func(p): return str(p["en"])))])
+	if dir != "":
+		get_viewport().get_texture().get_image().save_jpg(dir + "/map_1_results.jpg", 0.85)
+	var t0 := Time.get_ticks_msec()
+	_go(0)
+	while route.size() < 2 and Time.get_ticks_msec() - t0 < 15000:
+		await get_tree().create_timer(0.1, true).timeout
+	print("MAPTEST route found in %d ms" % (Time.get_ticks_msec() - t0))
+	await get_tree().create_timer(0.5, true).timeout
+	var gap := 0.0                                   # (the longest straight step of the route: a field crossed?)
+	for i in range(1, route.size()):
+		gap = maxf(gap, route[i].distance_to(route[i - 1]))
+	print("MAPTEST pin %s route points %d, longest straight step %.0f m" % [str(pin), route.size(), gap])
+	for i in range(1, route.size()):
+		if route[i].distance_to(route[i - 1]) > 150.0:
+			print("MAPTEST step %d/%d: %s -> %s (%.0f m)" % [i, route.size(), str(route[i - 1]), str(route[i]), route[i].distance_to(route[i - 1])])
+	print("MAPTEST graph %d points" % _g_pos.size())
+	if dir != "":
+		get_viewport().get_texture().get_image().save_jpg(dir + "/map_2_route.jpg", 0.85)
+	_zoom = 0.05
+	full.queue_redraw()
+	await get_tree().create_timer(0.4, true).timeout
+	if dir != "":
+		get_viewport().get_texture().get_image().save_jpg(dir + "/map_3_city.jpg", 0.85)
+	toggle()
+	await get_tree().create_timer(1.0, true).timeout
+	print("MAPTEST closed: open %s paused %s" % [full_open, get_tree().paused])
+	get_tree().quit()

@@ -3058,6 +3058,8 @@ func _pause_wanted(e: InputEvent) -> bool:
 				return false
 	if phone and phone.get("is_open"):
 		return false
+	if map and map.full_open:                        # (Esc closes the map itself)
+		return false
 	return true
 
 
