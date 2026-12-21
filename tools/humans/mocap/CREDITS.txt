@@ -2,3 +2,9 @@ accad_male2.json: joint positions sampled from the ACCAD Open Motion Project "Ma
 (martial arts punches and kicks), The Ohio State University, https://accad.osu.edu/research/motion-lab/system-data
 License: Creative Commons Attribution 3.0 Unported. Modified: sampled to joint positions, re-timed, mirrored,
 re-aimed and fitted to the game's rig by tools/humans/mocap_clips.py. Sampler: tools/humans/mocap_sample.py.
+
+accad_male2_walk.json: joint positions sampled from the ACCAD Open Motion Project "Male2" B3_Walk BVH recording,
+The Ohio State University, https://accad.osu.edu/research/motion-lab/system-data
+License: Creative Commons Attribution 3.0 Unported. Modified: one step cycle cut, looped, taken in place, re-timed,
+its stride scaled, its forward lean reduced and fitted to the game's rig by tools/humans/mocap_walk.py (Karthik's
+slow, normal and fast walks).

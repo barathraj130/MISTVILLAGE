@@ -22,6 +22,8 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import story_cast as SC  # noqa: E402
+import mocap_walk as MW  # noqa: E402  (the walks from real motion capture: --handwalk for the hand-made ones)
+MOCAP = "--handwalk" not in sys.argv
 
 OUT = os.path.join(HERE, "..", "..", "godot", "assets", "people", "story_karthik_loco.glb")
 CLIPS = [c[0] for c in SC.LOCO]
@@ -68,7 +70,10 @@ def pose(arm, name, t):
     SC.HAND_NOW = "walk" if entry[1] == "walk" else "relaxed"
     SC.rest(arm)
     SC.arms_down(arm)
-    (SC.walk_phase if entry[1] == "walk" else SC.run_phase)(arm, t)
+    if MOCAP and name in MW.PACES:
+        MW.pose(arm, name, t)
+    else:
+        (SC.walk_phase if entry[1] == "walk" else SC.run_phase)(arm, t)
     bpy.context.view_layer.update()
 
 
@@ -155,7 +160,7 @@ def strip(arm, objs, out_dir):
             fn(arm, k / 4.0 if loop else k / 3.0)
             sc.render.filepath = os.path.join(out_dir, "%s_side_%d.jpg" % (name, k))
             bpy.ops.render.render(write_still=True)
-    for name in ("LocoWalk", "LocoJog", "LocoSprint"):
+    for name in ("LocoWalk", "LocoFast", "LocoJog", "LocoSprint"):
         for view, loc in views.items():
             if view != "side" and name == "LocoSprint":
                 continue
@@ -391,6 +396,9 @@ def export(arm):
         SC.LOCO_NOW = name
         SC.HAND_NOW = "walk" if entry[1] == "walk" else "relaxed"
         fn = SC.walk_phase if entry[1] == "walk" else SC.run_phase
+        if MOCAP and name in MW.PACES:
+            fn = (lambda nm: (lambda a, tt: MW.pose(a, nm, tt)))(name)
+            print("LOCO %s from motion capture (%s)" % (name, MW.info()), flush=True)
         clip(arm, name, [(1 + k, (lambda kk, f: (lambda a: f(a, (kk % 24) / 24.0)))(k, fn)) for k in range(25)])
     SC.AMP_LEG, SC.AMP_ARM, SC.LEAN, SC.LOCO_NOW, SC.HAND_NOW = 1.0, 1.0, 0.0, "LocoWalk", "relaxed"
     for name, (fn, frames, loop) in list(AIR.items()) + list(CROUCH.items()) + list(ACTIONS.items()):
