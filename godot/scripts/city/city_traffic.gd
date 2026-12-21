@@ -1969,7 +1969,11 @@ func _place(v: Dictionary) -> void:
 	if v.has("hd") and moved > 0.0005:
 		turn_rate = signf((v["hd"] as Vector3).cross(hd).y) * (v["hd"] as Vector3).angle_to(hd) / maxf(get_physics_process_delta_time(), 0.001)
 	v["hd"] = hd
-	var basis := Basis.looking_at(-hd, Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)))
+	# pulling over or back: pointed the way it's going (its sideways rate against its speed), eased like a wheel turned
+	var steer_to := clampf(atan2(float(v.get("aside_v", 0.0)), maxf(float(v["speed"]), 1.0)), -0.35, 0.35)
+	var steer := lerpf(float(v.get("steer", 0.0)), steer_to, clampf(get_physics_process_delta_time() * 3.0, 0.0, 1.0))
+	v["steer"] = steer
+	var basis := Basis.looking_at(-hd, Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)) + steer)
 	var pitch := atan2(b.y - a.y, Vector2(b.x - a.x, b.z - a.z).length())
 	basis = basis.rotated(left, -pitch) if absf(pitch) < 0.3 else basis
 	_sway(v, turn_rate)
@@ -2273,9 +2277,13 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 		# Handle wait time for bus stops, taxi stands, auto stands
 		if float(v.get("wait", 0.0)) > 0.0:
 			v["wait"] = float(v["wait"]) - delta
-			v["speed"] = 0.0
-			v["target"] = 0.0
-			_place(v)
+			var cr := _creep_aside(v)                     # (honked at while it waits: it rolls over to the kerb)
+			v["target"] = cr
+			if cr > 0.0:
+				_move(v, cr, delta)
+			else:
+				v["speed"] = 0.0
+				_place(v)
 			return
 		
 		_route_think(v, delta * float(v.get("every", 1.0)))   # (a plan when it has none; arriving)
@@ -2415,6 +2423,8 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 		var amber_go: bool = bool(dd["amber"]) and ahead2 < 12.0 + spd0 * 0.6   # (too near to stop: on through it)
 		if st == 2 or (st == 1 and not amber_go):
 			target = minf(target, maxf(0.0, (ahead2 - 6.0) * 0.5))
+	if target < 1.5 and not _red_ahead(v):               # (told to make way, standing: it rolls forward slowly as it
+		target = maxf(target, minf(_creep_aside(v), maxf(0.0, (gap - 3.0) / float(dd["headway"]))))   #  steers over)
 	if v.has("blind"):                                     # (testing: a driver who doesn't look: --traffictest's crashes)
 		target = float(v["blind"])
 	v["target"] = target
@@ -2446,6 +2456,10 @@ func _aside_step(v: Dictionary, delta: float, me: Vector3) -> void:
 	var aside := float(v.get("aside", 0.0))
 	if mw <= 0.0 and aside == 0.0:
 		return
+	if float(v.get("mw_react", 0.0)) > 0.0:              # (the driver hears it, looks, then moves: not all at once)
+		v["mw_react"] = float(v["mw_react"]) - delta
+		v["aside_v"] = 0.0
+		return
 	v["mw"] = maxf(mw - delta, 0.0)
 	var want := 0.0
 	if mw > 0.0:
@@ -2453,7 +2467,10 @@ func _aside_step(v: Dictionary, delta: float, me: Vector3) -> void:
 		want = clampf(float(r["w"]) * 0.5 - _lane(r) - float(v["w"]) + 0.45, 0.0, 2.2)
 	elif ((v["pos"] as Vector3) - me).length() < 9.0:     # (he's alongside: stay over till he's by)
 		want = aside
-	var nxt := move_toward(aside, want, delta * 1.1)
+	# A vehicle moves sideways only by steering as it rolls (the user 2026-12-21: after the horn they slid across,
+	# stopped): a stopped one barely, a moving one up to ~0.3 m a metre (its wheels' angle), never faster than 1.1 m/s.
+	var rate := clampf(0.06 + float(v["speed"]) * 0.3, 0.06, 1.1)
+	var nxt := move_toward(aside, want, delta * rate)
 	if aside > 0.05 and float(v["speed"]) > 0.3:          # (driving on by the kerb, a pole ahead: back towards the
 		var reach := float(v["speed"]) * 1.0 + 1.0        #  lane in time, not into it; looked at here, halfway, and
 		for k in 3:                                       #  a second on)
@@ -2463,7 +2480,9 @@ func _aside_step(v: Dictionary, delta: float, me: Vector3) -> void:
 				return
 	if nxt > aside and _side_blocked(v, nxt - aside + 0.15):
 		v["blocked_side"] = true                          # (a pole, a bench, a parked car, a wall: no further over)
+		v["aside_v"] = 0.0
 		return
+	v["aside_v"] = (nxt - aside) / maxf(delta, 0.001)
 	v["aside"] = nxt
 
 
@@ -2489,6 +2508,30 @@ func _side_blocked(v: Dictionary, by: float, ahead := 0.0) -> bool:
 		if c != null and not (c as Object).has_meta("model"):   # (traffic bodies carry their model's name)
 			return true
 	return false
+
+
+## Told to make way and not yet over by its kerb: the slow roll forward (m/s) it takes to steer there, a car can't
+## step sideways; 0 if it needn't, can't (something solid or another vehicle just ahead) or the driver hasn't reacted.
+func _creep_aside(v: Dictionary) -> float:
+	if float(v.get("mw", 0.0)) <= 0.0 or float(v.get("mw_react", 0.0)) > 0.0 or float(v.get("stunned", 0.0)) > 0.0 \
+			or bool(v.get("blocked_side", false)):
+		return 0.0
+	var r: Dictionary = v["road"]
+	var want := clampf(float(r["w"]) * 0.5 - _lane(r) - float(v["w"]) + 0.45, 0.0, 2.2)
+	if float(v.get("aside", 0.0)) >= want - 0.15:
+		return 0.0
+	var pos: Vector3 = v["pos"]
+	var fwd: Vector3 = v["fwd"]
+	for o in _near(_veh_grid, pos):
+		if o == v:
+			continue
+		var rel: Vector3 = (o["pos"] as Vector3) - pos
+		var ah := rel.dot(fwd)
+		if ah > 0.0 and ah < float(v["half"]) + float(o["half"]) + 2.5 and absf(rel.dot(Vector3(fwd.z, 0, -fwd.x))) < 2.4:
+			return 0.0
+	if _side_blocked(v, 0.0, 1.5):
+		return 0.0
+	return 1.5
 
 
 func _red_ahead(v: Dictionary) -> bool:
@@ -2534,6 +2577,8 @@ func _make_way_scan(delta: float) -> void:
 			continue                                      # (moving: it isn't what holds him)
 		if not honked and _red_ahead(v) and not v.has("uturn"):
 			continue                                      # (a queue at a red light: he waits like everyone)
+		if float(v.get("mw", 0.0)) <= 0.0:
+			v["mw_react"] = randf_range(0.35, 1.0) if honked else 0.2   # (a moment to hear it and look)
 		v["mw"] = maxf(float(v.get("mw", 0.0)), 7.0)
 		if v.has("uturn"):
 			_uturn_abort_flip(v)
