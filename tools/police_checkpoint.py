@@ -212,9 +212,9 @@ def trees():
             k += 1
 
 
-def checkpoint_set():
+def checkpoint_set(men=True):
     """The checkpoint itself (no road): origin on the road's centre line, traffic coming up +Y on the left
-    carriageway (x < 0)."""
+    carriageway (x < 0). men=False for the game: the two policemen are live people there (city_police.gd)."""
     barricade(Vector((-5.6, 0.0, 0.0)), 0.0)
     barricade(Vector((-3.3, 0.6, 0.0)), 0.0)
     barricade(Vector((-1.4, 9.0, 0.0)), 0.0)
@@ -223,8 +223,9 @@ def checkpoint_set():
         cone(Vector((-0.2, -14.0 + k * 3.2, 0.0)))
     stop_board(Vector((-6.2, -10.0, 0.15)), 0.0)
     police_suv(Vector((-9.4, 14.0, 0.15)), 0.0)
-    policeman("street_police_stop", Vector((-2.4, -4.5, 0.0)), 0.0)
-    policeman("street_police_stand", Vector((-6.4, 7.5, 0.15)), 0.35)
+    if men:
+        policeman("street_police_stop", Vector((-2.4, -4.5, 0.0)), 0.0)
+        policeman("street_police_stand", Vector((-6.4, 7.5, 0.15)), 0.35)
 
 
 def export_game():
@@ -232,7 +233,7 @@ def export_game():
     traffic comes from the game's +Z towards −Z; the checkpoint on the game's −X side of the centre line)."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     TS._M.clear()
-    checkpoint_set()
+    checkpoint_set(men=False)
     bpy.ops.object.select_all(action='SELECT')
     out = os.path.join(ROOT, "godot", "assets", "city_props", "police_checkpoint.glb")
     bpy.ops.export_scene.gltf(filepath=os.path.abspath(out), export_format='GLB', use_selection=True, export_yup=True,

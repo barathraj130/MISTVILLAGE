@@ -20,6 +20,12 @@ const AHEAD := 250.0                        # metres ahead on your road
 const BARRICADES := [[Vector3(-5.6, 0.55, 0.0), Vector3(2.4, 1.1, 0.4)], [Vector3(-3.3, 0.55, -0.6), Vector3(2.4, 1.1, 0.4)],
 	[Vector3(-1.4, 0.55, -9.0), Vector3(2.4, 1.1, 0.4)], [Vector3(-3.6, 0.55, -9.6), Vector3(2.4, 1.1, 0.4)]]
 const OFFICER := Vector3(-2.4, 0.0, 4.5)    # the policeman with his hand up, in the set's frame
+const WRITER := Vector3(-6.4, 0.0, -7.5)    # the other, by the jeep with the challan book
+const Actor := preload("res://scripts/story/actor.gd")
+const Jeep := preload("res://scripts/drive/jeep.gd")
+const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
+const WHITE := Color(0.93, 0.92, 0.88)      # the traffic police's white shirt, khaki trousers
+const KHAKI := Color(0.56, 0.45, 0.27)
 
 var car
 var streamer
@@ -37,6 +43,15 @@ var _prev_past := -INF
 var _grounded := false
 var _fitted := false                        # (moved across so its barricades are on the road: _ground)
 var _body: StaticBody3D
+## The two of them are people now, not part of the set (the user 2026-12-21: "police checking is not happening,
+## they are just standing"): the one in the lane holds his hand up as you come, walks round the bonnet to your
+## window when you stop, asks for your papers, reads them, settles the challans, waves you on and goes back.
+var _cop
+var _cop2
+var _state := "post"                        # post · to_car · papers · back
+var _st_t := 0.0
+var _window := Vector3.ZERO
+var _said := 0
 
 
 func _ready() -> void:
@@ -45,6 +60,8 @@ func _ready() -> void:
 	_next = randf_range(EVERY.x, EVERY.y)
 	if "--police" in OS.get_cmdline_user_args():
 		_next = 3.0                                     # testing: one straight away
+	if "--policecheck" in OS.get_cmdline_user_args():
+		check_test.call_deferred()
 
 
 func _process(dt: float) -> void:
@@ -74,13 +91,22 @@ func _process_timed(dt: float) -> void:
 		_warned = true
 		_say("Slow, slow! Stop here, police checking!")
 		_whistle(1)
+	_people(dt, dist, past)
 	if not _done:
-		if dist < 16.0 and absf(car.speed) < 1.0 and absf(local.x) < 9.0:
+		if _state == "post" and dist < 16.0 and absf(car.speed) < 1.0 and absf(local.x) < 9.0:
 			_stopped_for += dt
-			if _stopped_for > 1.5:
-				_check()
+			if _stopped_for > 1.0:
+				_go_to_window()
 		else:
 			_stopped_for = 0.0
+		if _state in ["to_car", "papers"] and (absf(car.speed) > 3.0 or car.global_position.distance_to(_window) > 7.0):
+			_done = true                                 # (gone while he was at the window)
+			if fines:
+				var paid2: int = fines.pay(Fines.SKIP_CHECK)
+				_say("Hey! I'm not finished! ...Note the number. You'll pay for that.", 5.0)
+				_sms("Fined %s on the spot: drove off from a police check." % Fines.rupees(paid2))
+			_whistle(3)
+			_back_to_post()
 		if _prev_past < 0.0 and past >= 0.0 and absf(local.x) < 9.0 and absf(car.speed) > 4.0:
 			_done = true
 			if fines:
@@ -94,6 +120,98 @@ func _process_timed(dt: float) -> void:
 	if past > 150.0 or _age > 300.0 or dist > 900.0:
 		_set.queue_free()
 		_set = null
+
+
+## The two policemen through it: hand up as you come; to your window, your papers, the check; back.
+func _people(dt: float, dist: float, past: float) -> void:
+	if _cop == null or not is_instance_valid(_cop):
+		return
+	_st_t += dt
+	match _state:
+		"post":
+			if not _done and dist < 70.0 and past < 0.0:
+				_cop.play("crowd/Wave")                      # (his hand up: stop here)
+				_cop.face(car.global_position)
+			else:
+				_cop.play("Idle")
+		"to_car":
+			if not _cop.walking():
+				if _cop.global_position.distance_to(_window) > 0.4:
+					_cop.walk_to(_window, 1.6)              # (round the bonnet, then to the window)
+				else:
+					_cop.face(car.global_position + car.forward() * 0.3)
+					_cop.play("Talk")
+					_state = "papers"
+					_st_t = 0.0
+					_said = 0
+					_say("Licence, RC book, insurance. Show.", 3.0)
+		"papers":
+			if _said == 0 and _st_t > 2.2:
+				_said = 1
+				if hud:
+					hud.say("Karthik", "Here, sir.", 2.2)
+				Sfx.play(self, "paper_shuffle", _cop.global_position + Vector3.UP * 1.2, -6.0)
+				CrowdClips.hold(_cop.model, "pen")
+				_cop.play("crowd/Write")                     # (reading them, a note in his book)
+			elif _said == 1 and _st_t > 6.0:
+				_said = 2
+				CrowdClips.hold(_cop.model, "")
+				_cop.play("Talk")
+				_check()
+			elif _said == 2 and _st_t > 8.5:
+				_cop.play("crowd/Wave")                      # (go on)
+				_back_to_post()
+		"back":
+			if not _cop.walking():
+				var post: Vector3 = _set.global_transform * OFFICER
+				if _cop.global_position.distance_to(post) > 0.4 and _st_t < 1.2:
+					return                                   # (his wave first)
+				if _cop.global_position.distance_to(post) > 0.4:
+					_cop.walk_to(post, 1.4)
+				else:
+					_cop.face(_set.global_transform * (OFFICER + Vector3(0, 0, 10.0)))
+					_cop.play("Idle")
+					_state = "post"
+
+
+## He stops: the policeman walks to the driver's side (round the front of the vehicle if it's between them).
+func _go_to_window() -> void:
+	var sp: Dictionary = Jeep.SPECS.get(car.vehicle, {})
+	var two := bool(car.two_wheeler)
+	var half := 0.55 if two else float(sp.get("w", 1.8)) * 0.5
+	var side := -1.0                                     # (+X is the vehicle's left: the driver sits right, −X)
+	_window = car.to_global(Vector3(side * (half + 0.55), 0.0, car.seat.z if not two else 0.0))
+	var front: Vector3 = car.to_global(Vector3(side * (half + 0.6), 0.0, 0.0)) + car.forward() * (float(sp.get("len", 4.2)) * 0.5 + 0.7)
+	_state = "to_car"
+	_st_t = 0.0
+	var to_win: Vector3 = _window - _cop.global_position
+	var to_car: Vector3 = car.global_position - _cop.global_position
+	if to_car.dot(to_win) > 0.0 and to_car.length() < to_win.length() + 0.5 and not two:
+		_cop.walk_to(front, 1.6)                         # (the vehicle is in his way: round its front first)
+	else:
+		_cop.walk_to(_window, 1.6)
+	print("POLICE check: to the window at %s" % str(_window.round()))
+
+
+func _back_to_post() -> void:
+	_state = "back"
+	_st_t = 0.0
+	CrowdClips.hold(_cop.model, "")
+
+
+func _man(at: Vector3, sex := "m") -> Node3D:
+	var a := Actor.new()
+	_set.add_child(a)
+	a.setup("crowd_m%d" % (2 + randi() % 4), "traffic_police", Callable(streamer, "height_at"), Color(0.07, 0.06, 0.05))
+	a.tint_cloth("top", WHITE)
+	a.tint_cloth("pants", KHAKI)
+	CrowdClips.add(a.model, sex)
+	for c in ["crowd/Wave", "crowd/Write"]:              # (held as long as he's at it)
+		if a.anim and a.anim.has_animation(c):
+			a.anim.get_animation(c).loop_mode = Animation.LOOP_LINEAR
+	a.global_position = _set.global_transform * at
+	a.visible = false                                    # (shown once the set stands on the road)
+	return a
 
 
 ## The constable's whistle, from where he stands: once as you come up, sharp blasts if you drive through.
@@ -138,7 +256,7 @@ func _spawn() -> void:
 	var cp: Vector3 = car.global_position
 	var fwd: Vector3 = car.forward()
 	var best = null
-	var bd := 12.0
+	var bd := 12.0 if not "--policecheck" in OS.get_cmdline_user_args() else 400.0   # (testing: the nearest road)
 	var bi := 0
 	for k in streamer.loaded:
 		for r in (streamer.loaded[k] as Node3D).get_meta("roads", []):
@@ -209,6 +327,16 @@ func _ground() -> void:
 	# the policeman's feet decide: he must stand exactly on the road (the barricades' feet can take a few cm)
 	_set.global_position.y = ys[0]
 	_grounded = true
+	for a in [_cop, _cop2]:                              # (the two of them on the road, the one in the lane facing you)
+		if a and is_instance_valid(a):
+			a.floor_y = ys[0]
+			a.visible = true
+	if _cop:
+		_cop.place(_set.global_transform * OFFICER, _set.global_transform * (OFFICER + Vector3(0, 0, 10.0)))
+	if _cop2:
+		_cop2.place(_set.global_transform * WRITER, _set.global_transform * (WRITER + Vector3(4.0, 0, 2.0)))
+		CrowdClips.hold(_cop2.model, "pen")
+		_cop2.play("crowd/Write")                        # (the challan book)
 	print("POLICE grounded at y=%.2f (under the policeman), barricades %s" % [ys[0], str(ys.slice(1))])
 
 
@@ -255,6 +383,10 @@ func place(at: Vector3, d: Vector3) -> void:
 		cs.shape = bs
 		cs.position = b[0]
 		body.add_child(cs)
+	_cop = _man(OFFICER)
+	_cop2 = _man(WRITER)
+	_state = "post"
+	_st_t = 0.0
 	print("POLICE CHECK at %s heading %s" % [str(at.round()), str(d)])
 	_grounded = false
 	_fitted = false
@@ -301,3 +433,34 @@ func shots() -> void:
 				break
 	print("POLICESHOTS road (asphalt) from x=%s to x=%s in the set's frame; barricades at x -5.6..-1.4, officer x -2.4" % [str(edges[1] if edges.size() > 1 else "?"), str(edges[0] if edges.size() > 0 else "?")])
 	get_tree().quit()
+
+
+## (testing) --policecheck (with --police): the vehicle put stopped in the lane before him; the check pictured as it
+## goes (user://pcheck_N.jpg: his hand up, round to the window, the papers, the wave), its states printed; then quit.
+func check_test() -> void:
+	var tree := get_tree()
+	var waited := 0.0
+	while _set == null or not _grounded:
+		await tree.create_timer(0.5).timeout
+		waited += 0.5
+		if _set == null and waited > 6.0 and car:
+			_spawn()
+		if fmod(waited, 5.0) < 0.1:
+			print("PCHECK waiting: set %s grounded %s mesh %s car %s" % [str(_set != null), str(_grounded), str(_mesh != null), str(car != null)])
+	await tree.create_timer(1.0).timeout
+	var xf := _set.global_transform
+	car.global_transform = Transform3D(xf.basis.rotated(Vector3.UP, PI), xf * Vector3(-3.0, 0.6, OFFICER.z + 9.0))
+	car.linear_velocity = Vector3.ZERO
+	var cam := Camera3D.new()
+	cam.fov = 55.0
+	add_child(cam)
+	cam.make_current()
+	for n in 10:
+		await tree.create_timer(1.4).timeout
+		var cp: Vector3 = car.global_position
+		cam.global_position = cp + xf.basis * Vector3(4.5, 2.6, 5.5)
+		cam.look_at(cp + xf.basis * Vector3(-1.0, 0.8, -2.0), Vector3.UP)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://pcheck_%d.jpg" % n), 0.85)
+		print("PCHECK %d state %s cop at %s car speed %.2f done %s" % [n, _state, str(_cop.global_position.round()) if _cop else "-", car.speed, str(_done)])
+	tree.quit()
