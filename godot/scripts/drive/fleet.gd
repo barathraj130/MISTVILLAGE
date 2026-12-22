@@ -121,6 +121,14 @@ static func _variant(mat: Material, paint: Color) -> Material:
 	if bm == null:
 		return null
 	var nm := bm.resource_name
+	if nm == "AIPaint":                          # (an AI-made one, tools/cars/ai_finish.py: its glass is painted in the
+		var l := clampf(paint.get_luminance() * 1.1, 0.3, 1.0)   #  body's texture, so it takes only a shade: white,
+		var key := "ai%.2f" % l                                   #  silver, grey; never a colour)
+		if not _mats.has(key):
+			var p := bm.duplicate() as BaseMaterial3D
+			p.albedo_color = Color(l, l, l * 1.01)
+			_mats[key] = p
+		return _mats[key]
 	if nm == "Paint":
 		var key := "paint" + paint.to_html()
 		if not _mats.has(key):

@@ -70,9 +70,10 @@ def main():
     size = mx - mn
     k = H / size.z                                            # (the cross-section by its height; the length its own)
     me.transform(Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))))
-    me.transform(Matrix.Diagonal((L / size.x, k, k, 1.0)))
+    ky = float(arg("--width")) / size.y if arg("--width") else k   # (--width: across the mirrors, when the AI's is off)
+    me.transform(Matrix.Diagonal((L / size.x, ky, k, 1.0)))
     me.update()
-    W = size.y * k
+    W = size.y * ky
     print("CLEAN %s: %.2f x %.2f x %.2f m (width with mirrors)" % (os.path.basename(src), L, W, H), flush=True)
     for p in me.polygons:
         p.use_smooth = True
