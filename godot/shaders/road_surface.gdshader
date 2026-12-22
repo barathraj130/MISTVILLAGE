@@ -105,7 +105,7 @@ void fragment() {
 		}
 		if (code == 3) {
 			paint += (oneway || median) ? 0.0 : 1.0 - smoothstep(0.05, 0.05 + aa, abs(a - 0.13));
-			paint += (1.0 - smoothstep(0.06, 0.06 + aa, abs(a - 3.5))) * dash * step(4.5, half_w);
+			paint += (1.0 - smoothstep(0.06, 0.06 + aa, abs(a - 3.5))) * dash * step(oneway ? 6.2 : 4.5, half_w);   // (a one-way: its outer lanes only if they're wide enough)
 		}
 		if (oneway && half_w > 3.6) {
 			paint += (1.0 - smoothstep(0.06, 0.06 + aa, a)) * dash;

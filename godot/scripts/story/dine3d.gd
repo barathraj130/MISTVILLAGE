@@ -108,6 +108,15 @@ func begin(spec: Dictionary) -> void:
 	if g and g.get("tree") and g.tree.active:            #  his Sit, and he stood at the table instead of sitting;
 		g.tree.active = false                             #  player.gd doesn't run the walk once he's scripted)
 		g.held = true
+	if g and g.get("look") and "--dinelook" in OS.get_cmdline_user_args():   # (testing: sat down while looking aside
+		g.look.target = walker.global_position + room.global_basis.x * 4.0 + Vector3.UP * 1.5   # at somebody)
+		g.look.weight = 0.65
+		g.look.set("_w", 0.65)
+		g.look.set("_yaw", -1.0)
+	if g and g.get("look") and not "--olddinelook" in OS.get_cmdline_user_args():
+		# (his walking look off too: left on, it held his head turned
+		g.look.weight = 0.0                               #  to Amma all through the meal — the user, 2026-12-22)
+		g.look.target = Vector3.INF
 	_anim_mode = anim.callback_mode_process
 	if walker.has_method("set_chair"):                   # (the room's own chair there, on its feet and held: he was
 		walker.set_chair(_w(SEAT))                       #  put into it and it went over — the user, 2026-12-19)

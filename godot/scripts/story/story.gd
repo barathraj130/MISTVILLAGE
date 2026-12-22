@@ -101,6 +101,7 @@ var _t_down := false
 var _skip := false
 var _shots := ""
 var _jumped := false
+var _house_park: Array = []                          # where his two-wheeler stands outside his house (_out_the_door)
 var _cut_in := false                                # a "jump" just cut to the place: a "meet" there starts at once
 var on_time := true                 # the last deadline ("by") was met
 const DRIVE_CLOCK := 5.0            # game minutes a real minute at the wheel (30 on foot and waiting): GAME_RULES.md §1
@@ -694,6 +695,12 @@ func _next() -> void:
 				_start_at(cur["start_at"])
 			if not cur.get("delivery", false) and str(cur["do"]) != "learn":   # (onto the scooter: a delivery shift, or not?)
 				city.ask_shift()
+	if not _house_park.is_empty() and str(cur["do"]) in ["drive", "gigs", "breakdown"]:
+		if city.walker and car.get("two_wheeler") == true and not cur.has("start_at"):
+			_park_vehicle(_forecourt(_house_park))
+			if "--houseride" in OS.get_cmdline_user_args():
+				_house_ride()
+		_house_park = []
 	for pk in ["park_in", "park_out"]:                  # (his two-wheeler wheeled into the workshop, off the road, while
 		if cur.has(pk):                                  #  they talk; out to the kerb for him after: the user 2026-12-21)
 			_park_vehicle(cur[pk])
@@ -2753,7 +2760,7 @@ func _engine(k: float) -> void:
 ## over four seconds and dies; the step is done when he has it stopped with the hazards on (the kerb's his to find).
 func _breakdown(dt: float) -> void:
 	_tick_clock(dt)
-	if _skip and t_step > 2.0:                           # (testing: as a player who did it)
+	if _skip and t_step > (2.0 if not "--houseride" in OS.get_cmdline_user_args() else 60.0):   # (testing: as a player who did it)
 		_engine(0.0)
 		car.indicator = 2
 		car.linear_velocity = Vector3.ZERO
@@ -3643,7 +3650,54 @@ func _out_the_door() -> bool:
 		at = hit["position"]
 	city.leave_on_foot(at, car.global_position)
 	print("STORY out of the house on foot: %.1f m from the %s" % [at.distance_to(car.global_position), str(car.vehicle)])
+	var pk := at + left * 0.15                           # (a two-wheeler stands in front of the house, nose to the road,
+	_house_park = [pk.x, pk.z, -left.x, -left.z]         #  not out in the street — the user, 2026-12-22; put there by the
+	#  drive step, once it's chosen what he rides: _next)
 	return true
+
+
+## In from the footpath onto the paving before the house, as far as it's open and level (4 m at most), so his
+## two-wheeler stands in the house's own parking; where a wall stands at the footpath it stays by the gate.
+func _forecourt(v: Array) -> Array:
+	var space: PhysicsDirectSpaceState3D = car.get_world_3d().direct_space_state
+	var inward := Vector3(-float(v[2]), 0.0, -float(v[3])).normalized()
+	var at := Vector3(float(v[0]), 0.0, float(v[1]))
+	var y0: float = city.streamer.ground_near(at.x, car.global_position.y, at.z, 1.5, 3.0)
+	if is_nan(y0):
+		return v
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.9, 1.0, 2.2)                    # (the vehicle and him beside it)
+	var good := 0.0
+	for k in range(1, 9):
+		var c := at + inward * k * 0.5
+		var y: float = city.streamer.ground_near(c.x, y0, c.z, 1.5, 3.0)
+		if is_nan(y) or absf(y - y0) > 0.3:
+			break
+		y0 = y
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = box
+		q.transform = Transform3D(Basis.looking_at(inward, Vector3.UP), Vector3(c.x, y + 0.85, c.z))
+		q.exclude = [car.get_rid(), city.walker.get_rid()] if city.walker is CollisionObject3D else [car.get_rid()]
+		if not space.intersect_shape(q, 1).is_empty():
+			break
+		good = k * 0.5
+	print("STORY the house's parking: %.1f m in from the footpath" % good)
+	return [at.x + inward.x * good, at.z + inward.z * good, v[2], v[3]]
+
+
+## (testing) --houseride: F from where he comes out, then ride off onto the road.
+func _house_ride() -> void:
+	await get_tree().create_timer(3.0).timeout
+	city.toggle_on_foot()
+	await get_tree().create_timer(5.0).timeout
+	var from: Vector3 = car.global_position
+	print("HOUSERIDE on it %s" % str(city.walker == null))
+	Input.action_press("accelerate")
+	for i in 6:
+		await get_tree().create_timer(0.6).timeout
+		print("HOUSERIDE %.1f m, %.1f m/s, up %.2f, at %s" % [from.distance_to(car.global_position), float(car.speed), car.global_basis.y.y, str(car.global_position.snapped(Vector3.ONE * 0.1))])
+	Input.action_release("accelerate")
+	get_tree().quit()
 
 
 ## Walking the house: go to the next place (the ring), E there does what you came for.
@@ -5791,6 +5845,10 @@ func _shot() -> void:
 				view.global_position = Vector3(v[0], v[1] + (g0 if not is_nan(g0) else 0.0), v[2])
 				view.look_at(Vector3(v[3], v[4] + (g1 if not is_nan(g1) else 0.0), v[5]))
 				view.current = true
+				if "--shotlight" in OS.get_cmdline_user_args():   # (a flash on the camera: what stands in the dark)
+					var fl := DirectionalLight3D.new()
+					fl.light_energy = 1.2
+					view.add_child(fl)
 	for i in 3:                                          # (a room just loaded draws a frame or two later)
 		await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

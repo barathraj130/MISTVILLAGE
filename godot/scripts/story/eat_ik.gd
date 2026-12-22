@@ -426,6 +426,10 @@ func _look(sk: Skeleton3D, right: Vector3) -> void:
 	var flat_x := hx - Vector3.UP * hx.dot(Vector3.UP)
 	if flat_x.length() > 0.2:
 		_turn_bone(sk, "head", hz, hx.signed_angle_to(flat_x.normalized(), hz))
+	if "--headprobe" in OS.get_cmdline_user_args() and Engine.get_process_frames() % 30 == 0:
+		var hh := _bone_axis(sk, "head", 0, right)
+		print("HEADPROBE yaw %.0f before the limit %.0f, last of the modifiers %s" % [rad_to_deg(right.signed_angle_to(Vector3(hh.x, 0, hh.z).normalized(), Vector3.UP)),
+			rad_to_deg(right.signed_angle_to(hxf.normalized(), Vector3.UP)), get_index() == sk.get_child_count() - 1])
 
 
 ## One of a bone's own axes as it is posed now, in the world (0: X, side to side; 1: Y, along the bone; 2: Z, the way

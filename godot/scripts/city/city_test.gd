@@ -2558,13 +2558,19 @@ func _drive_camera(dt: float) -> void:
 var _viewat := PackedFloat64Array()
 var _viewat_t := 0.0
 var _viewat_name := "view"
+var _viewat_n := 0
 
 
 func _viewat_step(dt: float) -> void:
 	if _viewat.is_empty():
 		for a in OS.get_cmdline_user_args():
-			if a.begins_with("--viewat="):
-				var parts := a.get_slice("=", 1).split(",")
+			if a.begins_with("--viewat="):               # (several, with ; between them: one after another)
+				var all := a.get_slice("=", 1).split(";")
+				if _viewat_n >= all.size():
+					break
+				var parts := all[_viewat_n].split(",")
+				_viewat_n += 1
+				_viewat_t = 0.0
 				for i in 6:
 					_viewat.append(float(parts[i]))
 				if parts.size() > 6:
@@ -2584,7 +2590,7 @@ func _viewat_step(dt: float) -> void:
 		if _place_car(Vector3(_viewat[3], 0, _viewat[5])):
 			_viewat_t = 1000.0
 		return
-	if _viewat_t < 1012.0:
+	if _viewat_t < 1006.0:
 		return
 	var g0: float = streamer.height_at(_viewat[0], _viewat[2])
 	var g1: float = streamer.height_at(_viewat[3], _viewat[5])
@@ -2599,6 +2605,11 @@ func _viewat_step(dt: float) -> void:
 	var path := ProjectSettings.globalize_path("res://").path_join("../build/test_logs/%s.jpg" % _viewat_name)
 	get_viewport().get_texture().get_image().save_jpg(path, 0.85)
 	print("VIEWAT saved %s ground %.2f / %.2f" % [path, g0, g1])
+	v.queue_free()
+	_viewat = PackedFloat64Array()                        # (the next one, if there is)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--viewat=") and _viewat_n < a.get_slice("=", 1).split(";").size():
+			return
 	get_tree().quit()
 
 

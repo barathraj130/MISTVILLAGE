@@ -716,6 +716,10 @@ func _feel_ground() -> void:
 func _head(delta: float, sp: float, turning: float) -> void:
 	if look == null:
 		return
+	if tree and not tree.active:                         # (sat at the table, scripted: not his walking look — it turned
+		look.weight = 0.0                                 #  his head to Amma over the plate: the user, 2026-12-22)
+		_look_at = Vector3.INF
+		return
 	_look_t -= delta
 	var fwd: Vector3 = (p.model as Node3D).global_basis.z
 	var head: Vector3 = p.global_position + Vector3.UP * 1.6

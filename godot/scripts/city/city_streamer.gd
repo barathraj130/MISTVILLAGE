@@ -30,6 +30,9 @@ const MARK := {"motorway": 3, "trunk": 3, "primary": 2, "secondary": 2, "tertiar
 @export var per_frame := 1                 # tiles added to the scene per frame at most
 var target: Node3D
 var index := {}
+## Divided main roads (tools/citygen/divided.py): {"cx,cz": {"road index": [right, left, median, ...] cm per point}}:
+## how far each one-way carriageway reaches, so the two don't lie over each other, and the raised median between.
+var divided := {}
 ## The roads that aren't asphalt (tools/citygen/surfaces.py): {"cx,cz": {"x2,z2" (a piece's first point): "earth" |
 ## "gravel" | "concrete"}}. Each is its own mesh with its own material (rural_road.gdshader) and its own collision
 ## surface (jeep.gd feels earth and gravel under its wheels). --allasphalt: every road asphalt, as before.
@@ -174,6 +177,9 @@ func _ready() -> void:
 			FOREST_CELL = LIFE_CELL
 			BLD_CELL = LIFE_CELL
 	index = JSON.parse_string(FileAccess.get_file_as_string(DIR + "index.json"))
+	if FileAccess.file_exists(DIR + "divided.json") and not "--olddivided" in OS.get_cmdline_user_args():
+		var dj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "divided.json"))
+		divided = dj if dj is Dictionary else {}
 	if FileAccess.file_exists(DIR + "surfaces.json"):        # what the roads that aren't asphalt are made of
 		var sj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "surfaces.json"))
 		if sj is Dictionary:
@@ -505,6 +511,14 @@ func _build(k: Vector2i) -> void:
 		var c1 := f.get_float()
 		roads.append({"c": classes[cid] if cid < classes.size() else "residential", "o": fl & 1, "b": fl & 2, "w": w, "a0": a0, "len": ln, "c0": c0, "c1": c1,
 			"p": f.get_buffer(np * 12).to_float32_array()})
+	var dv: Dictionary = divided.get("%d,%d" % [k.x, k.y], {})
+	for dk in dv:
+		var ri := int(dk)
+		if ri < roads.size() and (dv[dk] as Array).size() == (roads[ri]["p"] as PackedFloat32Array).size():
+			var ed := PackedVector3Array()                       # (right, left, median) in metres at each point
+			for q in (dv[dk] as Array).size() / 3:
+				ed.append(Vector3(dv[dk][q * 3], dv[dk][q * 3 + 1], dv[dk][q * 3 + 2]) * 0.01)
+			roads[ri]["edge"] = ed
 	var blds: Array = []
 	for _b in _s32(f.get_32()):
 		var floors := f.get_8()
@@ -555,6 +569,7 @@ func _build(k: Vector2i) -> void:
 	_ground(k, hn, h, out, fill)
 	_roads(roads, out, k)
 	_buildings(blds, out)
+	walks = _clear_separators(walks, roads)
 	_walks(walks, out, [k, hn, h, float(index["hstep"]), tile])
 	out["walks_raw"] = walks                                  # (the footpaths' lines, for the people walking them)
 	_junctions(juncs, out)
@@ -711,20 +726,46 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 				var l := Vector3(t.z, 0, -t.x).normalized()
 				if q > 0:
 					along += pts[q].distance_to(pts[q - 1])
-				v.append(pts[q] + l * half * sc)
-				v.append(pts[q] - l * half * sc)
+				var hl := half                                  # (a divided road's carriageway: to the median, not over
+				var hr := half                                  #  the other one; its lanes painted from its own middle)
+				if r.has("edge"):
+					hr = r["edge"][q].x
+					hl = r["edge"][q].y
+				var he := (hl + hr) * 0.5
+				col.r = minf(he, 9.0) / 10.0
+				v.append(pts[q] + l * hl * sc)
+				v.append(pts[q] - l * hr * sc)
 				nm.append(Vector3.UP)
 				nm.append(Vector3.UP)
 				cl.append(col)
 				cl.append(col)
 				uv.append(Vector2(0.0, along / 6.0))
-				uv.append(Vector2(half / 3.0, along / 6.0))
+				uv.append(Vector2(he / 3.0, along / 6.0))
 				uv2.append(wl)
 				uv2.append(wl)
 			for q in cnt - 1:
 				var a := base + q * 2
 				idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
 				faces.append_array([v[a], v[a + 2], v[a + 1], v[a + 1], v[a + 2], v[a + 3]])
+			if r.has("edge") and not r.get("fly", false):        # its half of the middle: plain asphalt under the median
+				for q in cnt - 1:                                #  (_medians) and across its openings
+					var m0 := absf(r["edge"][q].z)
+					var m1 := absf(r["edge"][q + 1].z)
+					if m0 + m1 < 0.02:
+						continue
+					var ra0 := v[base + q * 2 + 1]
+					var rb0 := v[base + q * 2 + 3]
+					var ra1 := ra0 + (ra0 - v[base + q * 2]).normalized() * (m0 + 0.1)
+					var rb1 := rb0 + (rb0 - v[base + q * 2 + 2]).normalized() * (m1 + 0.1)
+					var b3 := v.size()
+					for q3 in [ra0, rb0, ra1, rb1]:
+						v.append(q3)
+						nm.append(Vector3.UP)
+						cl.append(Color(1, 0, 0))
+						uv.append(Vector2(q3.x, q3.z) / 6.0)
+						uv2.append(Vector2.ZERO)
+					idx.append_array([b3, b3 + 1, b3 + 2, b3 + 2, b3 + 1, b3 + 3])
+					faces.append_array([ra0, rb0, ra1, ra1, rb0, rb1])
 			for e in [0, cnt - 1]:                               # a dead end: a bank of earth from its edge down to
 				if _dead_end(roads, ri, e, k):                   #  the ground (the user, 2026-12-20: a gap between
 					var nb := 1 if e == 0 else cnt - 2           #  the road and the land where it stops)
@@ -821,20 +862,30 @@ static func _joins(roads: Array) -> Dictionary:
 	return _joins_core(roads)
 
 
+static func _flat_len(p: PackedFloat32Array) -> float:
+	var out := 0.0
+	for i in p.size() / 3 - 1:
+		out += Vector2(p[i * 3 + 3] - p[i * 3], p[i * 3 + 5] - p[i * 3 + 2]).length()
+	return out
+
+
 static func _joins_core(roads: Array) -> Dictionary:
 	var ends := {}
 	for i in roads.size():
 		var r: Dictionary = roads[i]
 		var p: PackedFloat32Array = r["p"]
 		var n := p.size() / 3
-		if n < 2 or r.get("fly", false) or (r.get("b", 0) and float(r["len"]) >= 250.0):
-			continue                                             # (a flyover's ends are on their ramps)
+		if n < 2:
+			continue
+		var fly: bool = r.get("fly", false) or (r.get("b", 0) and float(r["len"]) >= 250.0)
 		for at_end in [false, true]:
 			if float(r["c1"] if at_end else r["c0"]) > 0.0:
 				continue                                         # (a junction surface covers this end)
 			var e := Vector3(p[(n - 1) * 3], p[(n - 1) * 3 + 1], p[(n - 1) * 3 + 2]) if at_end else Vector3(p[0], p[1], p[2])
 			var o := Vector3(p[(n - 2) * 3], p[(n - 2) * 3 + 1], p[(n - 2) * 3 + 2]) if at_end else Vector3(p[3], p[4], p[5])
 			var key := Vector2i(roundi(e.x * 2.0), roundi(e.z * 2.0))
+			if fly and not at_end and float(r["a0"]) > 0.05 or fly and at_end and float(r["a0"]) + _flat_len(p) < float(r["len"]) - 0.05:
+				continue                                         # (cut at a tile's edge, up on the ramp)
 			if not ends.has(key):
 				ends[key] = []
 			ends[key].append([i, at_end, Vector3(e.x - o.x, 0, e.z - o.z).normalized(), e])
@@ -849,7 +900,7 @@ static func _joins_core(roads: Array) -> Dictionary:
 		var da: Vector3 = lst[0][2]
 		var db: Vector3 = lst[1][2]
 		var straight := -da.dot(db)                             # 1: straight on
-		if straight > 0.996:
+		if straight > 0.99999:
 			continue                                             # (straight on: the ends already meet)
 		var lift: float = RANK.get(ra["c"], 0.02) + 0.06
 		if straight >= 0.5 and absf(float(ra["w"]) - float(rb["w"])) < 0.6:
@@ -863,7 +914,7 @@ static func _joins_core(roads: Array) -> Dictionary:
 				if not miter.has(ri):
 					miter[ri] = {}
 				miter[ri][nn - 1 if e[1] else 0] = [own_dir, sc]
-		else:                                                    # the two ends' edges and a disc round the joint, as one shape
+		elif not (ra.get("fly", false) or rb.get("fly", false)):   # the two ends' edges and a disc round the joint, as one shape
 			var c: Vector3 = lst[0][3]
 			var rad := maxf(float(ra["w"]), float(rb["w"])) * 0.5 + 0.3
 			var hull_pts := PackedVector2Array()
@@ -906,6 +957,8 @@ static func _mark_overlaps(roads: Array) -> void:
 				if o.get("fly", false):
 					continue                         # a flyover passes over, it does not cover
 				var ow: float = o["w"]
+				if r.has("edge") and o.has("edge") and _opposite(r, o):
+					continue                         # the other carriageway of a divided road: side by side (divided.py)
 				if ow < float(r["w"]) or (ow == float(r["w"]) and j > i):
 					continue
 				var op: PackedFloat32Array = o["p"]
@@ -920,6 +973,15 @@ static func _mark_overlaps(roads: Array) -> void:
 					inside += 1
 					break
 		r["under"] = inside >= int(ceil(n * 0.4))
+
+
+## Two one-way roads running against each other.
+static func _opposite(r: Dictionary, o: Dictionary) -> bool:
+	var a: PackedFloat32Array = r["p"]
+	var b: PackedFloat32Array = o["p"]
+	var na := a.size() - 3
+	var nb := b.size() - 3
+	return Vector2(a[na] - a[0], a[na + 2] - a[2]).dot(Vector2(b[nb] - b[0], b[nb + 2] - b[2])) < 0.0
 
 
 const FLY_H := 8.6                         # flyover deck height above the road it crosses (~7 m clear)
@@ -977,7 +1039,15 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 		var n := p.size() / 3
 		var half: float = float(r["w"]) * 0.5
 		var lift: float = RANK.get(r["c"], 0.02) + 0.06
-		var hw := half + 0.38
+		var hls := PackedFloat32Array()                # to its left and right edge at each point (divided.py: clear of the
+		var hrs := PackedFloat32Array()                #  other carriageway and of the road alongside on the ground)
+		var lefts := PackedVector3Array()              # the driver's left there, as _roads lays the deck
+		for q in n:
+			hls.append(r["edge"][q].y if r.has("edge") else half)
+			hrs.append(r["edge"][q].x if r.has("edge") else half)
+			var q0 := maxi(q - 1, 0) * 3
+			var q1 := mini(q + 1, n - 1) * 3
+			lefts.append(Vector3(p[q1 + 2] - p[q0 + 2], 0, p[q0] - p[q1]).normalized())
 		var along: float = r["a0"]
 		var next_pier := ceilf(along / 30.0) * 30.0
 		var next_lamp := ceilf((along - 15.0) / 30.0) * 30.0 + 15.0
@@ -994,29 +1064,33 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 			var eb := b.y - lift - g[i + 1]
 			for s in [1.0, -1.0]:
 				var side: Vector3 = sd * s
+				var na: Vector3 = lefts[i] * s
+				var nb: Vector3 = lefts[i + 1] * s
+				var ha: float = hls[i] if s > 0.0 else hrs[i]
+				var hb: float = hls[i + 1] if s > 0.0 else hrs[i + 1]
 				# barrier: the profile swept from the carriageway edge outwards
 				for k in NJ.size() - 1:
 					var p0: Vector2 = NJ[k]
 					var p1: Vector2 = NJ[k + 1]
-					var a0 := a + side * (half + p0.x) + Vector3(0, p0.y, 0)
-					var a1 := a + side * (half + p1.x) + Vector3(0, p1.y, 0)
-					var b0 := b + side * (half + p0.x) + Vector3(0, p0.y, 0)
-					var b1 := b + side * (half + p1.x) + Vector3(0, p1.y, 0)
+					var a0 := a + na * (ha + p0.x) + Vector3(0, p0.y, 0)
+					var a1 := a + na * (ha + p1.x) + Vector3(0, p1.y, 0)
+					var b0 := b + nb * (hb + p0.x) + Vector3(0, p0.y, 0)
+					var b1 := b + nb * (hb + p1.x) + Vector3(0, p1.y, 0)
 					var nrm := (b0 - a0).cross(a1 - a0).normalized()
 					if nrm.dot(-side + Vector3.UP * 0.01) < 0.0 and k < 3:
 						nrm = -nrm
 					_quad(t, a0, b0, b1, a1, nrm, barrier, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
-				var ia := a + side * half
-				var ib := b + side * half
+				var ia := a + na * ha
+				var ib := b + nb * hb
 				faces.append_array([ia, ib, ib + Vector3(0, 0.9, 0), ia, ib + Vector3(0, 0.9, 0), ia + Vector3(0, 0.9, 0)])
 				# outer face: girder edge in the air, a panel wall on the ramps
-				var oa := a + side * hw
-				var ob := b + side * hw
+				var oa := a + na * (ha + 0.38)
+				var ob := b + nb * (hb + 0.38)
 				if ea > 2.5 and eb > 2.5:
 					_quad(t, oa, ob, ob + Vector3(0, -0.56, 0), oa + Vector3(0, -0.56, 0), side, girder,
 						Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
-					var ua := a + side * (hw - 1.2) + Vector3(0, -1.6, 0)
-					var ub := b + side * (hw - 1.2) + Vector3(0, -1.6, 0)
+					var ua := a + na * (ha - 0.82) + Vector3(0, -1.6, 0)
+					var ub := b + nb * (hb - 0.82) + Vector3(0, -1.6, 0)
 					_quad(t, oa + Vector3(0, -0.56, 0), ob + Vector3(0, -0.56, 0), ub, ua, (side + Vector3.DOWN).normalized(), girder,
 						Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 				else:
@@ -1032,22 +1106,24 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 						_quad(t, pa, pb, Vector3(pb.x, gb, pb.z), Vector3(pa.x, ga, pa.z), side, col,
 							Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 			if ea > 2.5 and eb > 2.5:                     # the flat soffit between the girder edges
-				var ua := a + sd * (hw - 1.2) + Vector3(0, -1.6, 0)
-				var ub := b + sd * (hw - 1.2) + Vector3(0, -1.6, 0)
-				var va := a - sd * (hw - 1.2) + Vector3(0, -1.6, 0)
-				var vb := b - sd * (hw - 1.2) + Vector3(0, -1.6, 0)
+				var ua := a + lefts[i] * (hls[i] - 0.82) + Vector3(0, -1.6, 0)
+				var ub := b + lefts[i + 1] * (hls[i + 1] - 0.82) + Vector3(0, -1.6, 0)
+				var va := a - lefts[i] * (hrs[i] - 0.82) + Vector3(0, -1.6, 0)
+				var vb := b - lefts[i + 1] * (hrs[i + 1] - 0.82) + Vector3(0, -1.6, 0)
 				_quad(t, ua, ub, vb, va, Vector3.DOWN, girder, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 			# hammerhead piers and lamps
 			var basis_x := dir
 			var basis_z := dir.cross(Vector3.UP)
 			while next_pier <= along + L:
 				var f := (next_pier - along) / L
-				var c := a.lerp(b, f)
+				var dl := lerpf(hls[i], hls[i + 1], f)
+				var dr := lerpf(hrs[i], hrs[i + 1], f)
+				var c := a.lerp(b, f) + sd * (dl - dr) * 0.5       # (under the middle of the deck)
 				var e := lerpf(ea, eb, f)
 				if e > 4.5:
 					var gy := c.y - lift - e
 					var sy := (e + lift - 1.6) / PIER_CAP_TOP
-					var sz := (2.0 * hw) / PIER_DECK_W
+					var sz := (dl + dr + 0.76) / PIER_DECK_W
 					piers.append(Transform3D(Basis(basis_x, Vector3.UP * sy, basis_z * sz), Vector3(c.x, gy, c.z)))
 					for k in 4:                            # column collision: a 1.9 m square
 						var ang := k * PI * 0.5
@@ -1060,8 +1136,10 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 				var f := (next_lamp - along) / L
 				var c := a.lerp(b, f)
 				var right := Vector3(-dir.z, 0, dir.x)          # the driver's right: the median side of a divided road
-				lamps2.append(Transform3D(Basis(basis_x, Vector3.UP, basis_z), c + right * (half + 0.19) + Vector3(0, 0.9, 0)))
-				pools2.append(Transform3D(Basis().scaled(Vector3(7.5, 1.0, 7.5)), c + right * (half - 2.4) + Vector3(0, 0.12, 0)))   # (its light on the deck)
+				var lr := lerpf(hrs[i], hrs[i + 1], f)
+				if not r.has("edge") or r["edge"][i].z == 0.0 or dir.x + dir.z * 0.01 > 0.0:   # (one row for the two carriageways)
+					lamps2.append(Transform3D(Basis(basis_x, Vector3.UP, basis_z), c + right * (lr + 0.19) + Vector3(0, 0.9, 0)))
+				pools2.append(Transform3D(Basis().scaled(Vector3(7.5, 1.0, 7.5)), c + right * (lr - 2.4) + Vector3(0, 0.12, 0)))   # (its light on the deck)
 				next_lamp += 30.0
 			along += L
 	if (t[0] as PackedVector3Array).is_empty():
@@ -1153,6 +1231,56 @@ static func _has_same_line(o: Dictionary, r: Dictionary) -> bool:
 	return o["c"] == r["c"] and absf(float(o["len"]) - float(r["len"])) < 0.01 and absf(float(o["w"]) - float(r["w"])) < 0.01
 
 
+## The city data's separator strips that would stand in a divided road's carriageway or its new median, taken out
+## (made for narrower roads); one between the main road and a service lane, or in a wide gap, stays.
+static func _clear_separators(walks: Array, roads: Array) -> Array:
+	var segs: Array = []
+	for r in roads:
+		if not r.has("edge"):
+			continue
+		var p: PackedFloat32Array = r["p"]
+		for i in p.size() / 3 - 1:
+			if r.get("fly", false) and p[i * 3 + 1] - float(r["ground"][i]) > 4.0:
+				continue                                     # (under a flyover's deck they may stand; in its ramp not)
+			var a := Vector2(p[i * 3], p[i * 3 + 2])
+			var b := Vector2(p[i * 3 + 3], p[i * 3 + 5])
+			if a.distance_to(b) > 0.05:
+				segs.append([a, b, r["edge"][i]])
+	if segs.is_empty():
+		return walks
+	var out: Array = []
+	for wk in walks:
+		if not int(wk[0]) & 8:
+			out.append(wk)
+			continue
+		var p: PackedFloat32Array = wk[2]
+		var run := PackedFloat32Array()
+		for i in p.size() / 3:
+			var q := Vector2(p[i * 3], p[i * 3 + 2])
+			var hit := false
+			for s in segs:
+				var a: Vector2 = s[0]
+				var ab: Vector2 = (s[1] as Vector2) - a
+				var L := ab.length()
+				ab /= L
+				var al := (q - a).dot(ab)
+				if al < -0.5 or al > L + 0.5:
+					continue
+				var la := (q - a).dot(Vector2(-ab.y, ab.x))   # + the driver's right
+				if la > -(s[2] as Vector3).y - 0.2 and la < (s[2] as Vector3).x + absf((s[2] as Vector3).z) * 2.0 + 0.2:
+					hit = true
+					break
+			if not hit:
+				run.append_array([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])
+			if (hit or i == p.size() / 3 - 1) and not run.is_empty():
+				if run.size() >= 6:
+					var w2: Array = (wk as Array).duplicate()
+					w2[2] = run
+					out.append(w2)
+				run = PackedFloat32Array()
+	return out
+
+
 ## The median: 1.2 m wide, 0.25 m high, kerbs painted black and yellow, a planted top; it stops short of each
 ## junction (the way's clear zones) so traffic can turn; solid to drive into.
 static var _gap_n := 0                                 # (median pieces left open at mid-way junctions: --mediangaps prints it)
@@ -1166,6 +1294,9 @@ func _medians(roads: Array, out: Dictionary) -> void:
 	var gaps := _median_gaps(roads)
 	for ri in roads.size():
 		var r: Dictionary = roads[ri]
+		if r.has("edge") and not r.get("fly", false):
+			_half_median(r, t, faces, plants)
+			continue
 		if not _has_median(r):
 			continue
 		var open_at: Array = gaps.get(ri, [])
@@ -1236,6 +1367,59 @@ func _medians(roads: Array, out: Dictionary) -> void:
 		for i in plants.size():
 			mm.set_instance_transform(i, plants[i])
 		out["median_plants"] = mm
+
+
+## A divided road's own half of the median between its two carriageways (tools/citygen/divided.py): the kerb on its
+## side, the planted top as far as the middle, an end where it stops for a junction. The other half is the other road's.
+func _half_median(r: Dictionary, t: Array, faces: PackedVector3Array, plants: Array) -> void:
+	var p: PackedFloat32Array = r["p"]
+	var ed: PackedVector3Array = r["edge"]
+	var cnt := ed.size()
+	var lift: float = RANK.get(r["c"], 0.02) + 0.06
+	var up := Vector3(0, 0.25, 0)
+	var dn := Vector3(0, 0.05, 0)
+	var black := Color(0.06, 0.06, 0.06)
+	var yellow := Color(0.85, 0.66, 0.08)
+	var soil := Color(0.3, 0.22, 0.15)
+	var z := Vector2.ZERO
+	var kerb: PackedVector3Array = []
+	var mid: PackedVector3Array = []
+	for q in cnt:
+		var at := Vector3(p[q * 3], p[q * 3 + 1] + lift, p[q * 3 + 2])
+		var a := maxi(q - 1, 0) * 3
+		var b := mini(q + 1, cnt - 1) * 3
+		var rt := Vector3(p[a + 2] - p[b + 2], 0, p[b] - p[a]).normalized()   # the driver's right
+		kerb.append(at + rt * ed[q].x)
+		mid.append(at + rt * (ed[q].x + absf(ed[q].z) + 0.15))
+	var along: float = r["a0"]
+	for q in cnt - 1:
+		var a0 := along
+		along += Vector2(p[q * 3 + 3] - p[q * 3], p[q * 3 + 5] - p[q * 3 + 2]).length()
+		if ed[q].z < 0.3 or ed[q + 1].z < 0.3 or along - a0 < 0.05:
+			continue
+		var ka := kerb[q]
+		var kb := kerb[q + 1]
+		var ma := mid[q]
+		var mb := mid[q + 1]
+		var side := (ka - ma).normalized()
+		_quad(t, ka + up, kb + up, mb + up, ma + up, Vector3.UP, soil, z, z, z, z, z)
+		faces.append_array([ka + up, kb + up, mb + up, ka + up, mb + up, ma + up, ka, kb, kb + up, ka, kb + up, ka + up])
+		var steps := maxi(1, roundi(along - a0))             # (the kerb painted by the metre)
+		for i in steps:
+			var c0 := ka.lerp(kb, float(i) / steps)
+			var c1 := ka.lerp(kb, float(i + 1) / steps)
+			_quad(t, c0 - dn, c1 - dn, c1 + up, c0 + up, side, black if (int(a0) + i) % 2 == 0 else yellow, z, z, z, z, z)
+		var fw := (kb - ka).normalized()
+		if q == 0 and a0 < 0.05 or q > 0 and ed[q - 1].z < 0.3:
+			_quad(t, ka - dn, ma - dn, ma + up, ka + up, -fw, yellow, z, z, z, z, z)
+			faces.append_array([ka, ma, ma + up, ka, ma + up, ka + up])
+		if q == cnt - 2 and along > float(r["len"]) - 0.05 or q < cnt - 2 and ed[q + 2].z < 0.3:
+			_quad(t, kb - dn, mb - dn, mb + up, kb + up, fw, yellow, z, z, z, z, z)
+			faces.append_array([kb, mb, mb + up, kb, mb + up, kb + up])
+		if fw.x + fw.z * 0.01 > 0.0:                          # (the shrubs, every 3 m down the middle: one road plants them)
+			for i in range(ceili(a0 / 3.0), ceili(along / 3.0)):
+				var f := (i * 3.0 - a0) / (along - a0)
+				plants.append(Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * 0.28), ma.lerp(mb, f) + up - Vector3(0, 0.08, 0)))
 
 
 ## Facade blocks for every footprint (into "near" or, for designed buildings, "far"), designed buildings as
