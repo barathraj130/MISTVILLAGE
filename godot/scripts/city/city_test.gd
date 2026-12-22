@@ -1713,8 +1713,9 @@ func _mount_test() -> void:
 func leave_on_foot(at: Vector3, look: Vector3) -> void:
 	if walker != null:
 		return
-	_switch_gen += 1
-	car.set("engine_off", true)
+	_switch_gen += 1                                     # (a getting-off still playing stops: and F works again after —
+	_switching = false                                   #  it stayed "switching" for good: the user, 2026-12-22, "f button
+	car.set("engine_off", true)                          #  not working" at Senthil's)
 	car.speed = 0.0
 	car.linear_velocity = Vector3.ZERO
 	if car.get("_rider") != null:

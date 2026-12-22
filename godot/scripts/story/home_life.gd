@@ -21,6 +21,9 @@ const PLAN := {
 ## (x, -y)), and the hall's chairs turned to it.
 const TV_LOCAL := Vector3(0.0, 0.92, -2.7)
 const TV_CHAIRS := ["Move_chair_4", "Move_chair_2", "Move_chair_3"]
+const SEAT_LIFT := 0.09                                  # (the plastic chair's seat above where the clip sits her)
+const SEAT_FWD := 0.06
+var _lifted := false
 
 var actor: Node3D
 var story: Node
@@ -130,7 +133,12 @@ func _watch(dt: float) -> void:
 			if _tv_t > 0.0:
 				return
 			var ap: AnimationPlayer = actor.get("anim")
-			actor.global_position = Vector3(_chair.x, actor.global_position.y, _chair.z)   # (back onto the seat)
+			var fwd_tv := Vector3(_tv.x - _chair.x, 0.0, _tv.z - _chair.z).normalized()
+			actor.global_position = Vector3(_chair.x, actor.global_position.y, _chair.z) + fwd_tv * SEAT_FWD   # (back onto
+			#  the seat: on it, not sunk into it with the arms through her thighs — the user, 2026-12-22; the model
+			#  raised, the actor's own height is the floor's)
+			(actor.model as Node3D).position.y += SEAT_LIFT
+			_lifted = true
 			actor.face(_tv, true)
 			if ap and ap.has_animation("crowd/SitDown"):
 				ap.get_animation("crowd/SitDown").loop_mode = Animation.LOOP_NONE
@@ -155,6 +163,9 @@ func _watch(dt: float) -> void:
 					var back := Vector3(actor.global_position.x - _tv.x, 0.0, actor.global_position.z - _tv.z).normalized()
 					cam.global_position = actor.global_position + back * 1.1 + Vector3.UP * 1.45   # (behind her, the TV beyond)
 					cam.look_at(_tv)
+					if "--tvshotside" in OS.get_cmdline_user_args():   # (from her side: how she sits on the chair)
+						cam.global_position = actor.global_position + Vector3(-back.z, 0.0, back.x) * 1.5 + Vector3.UP * 0.8
+						cam.look_at(actor.global_position + Vector3.UP * 0.6)
 					cam.make_current()
 					await RenderingServer.frame_post_draw
 					await RenderingServer.frame_post_draw
@@ -163,6 +174,40 @@ func _watch(dt: float) -> void:
 					actor.get_tree().quit()
 		"watching":
 			_tv_flicker(dt)
+			_blocking(dt)
+
+
+## Him standing between her and the screen while she watches: she tells him (once in a while, not every second).
+## (The user, 2026-12-22: "if i cross if she watches tv make her to tell don't hide".)
+const BLOCK_LINES := [["Anna, move! I can't see.", "அண்ணா, மறைக்காத! தெரியல."],
+	["Anna, you're not glass. Move.", "அண்ணா, நீ கண்ணாடி இல்ல. நகரு."],
+	["Anna! The match!", "அண்ணா! மேட்ச்!"]]
+var _block_t := 0.0
+var _block_n := 0
+
+
+func _blocking(dt: float) -> void:
+	_block_t -= dt
+	var city = story.get("city") if story else null
+	if city == null or city.get("walker") == null or _block_t > 0.0:
+		return
+	if "--tvblock" in OS.get_cmdline_user_args() and _block_n == 0:   # (testing: him walked into her view)
+		var mid := actor.global_position.lerp(Vector3(_tv.x, actor.global_position.y, _tv.z), 0.5)
+		city.walker.spawn_at(mid + Vector3.UP * 0.2, _tv)
+	var me: Vector3 = city.walker.global_position
+	var a := Vector2(actor.global_position.x, actor.global_position.z)
+	var b := Vector2(_tv.x, _tv.z)
+	var p := Vector2(me.x, me.z)
+	var ab := b - a
+	var k := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
+	if k > 0.12 and k < 0.95 and p.distance_to(a + ab * k) < 0.45:     # (in the line from her eyes to the screen)
+		var ln: Array = BLOCK_LINES[_block_n % BLOCK_LINES.size()]
+		_block_n += 1
+		var ta: bool = str(story.get("lang")) == "ta"
+		if city.get("hud") and city.hud.has_method("say"):
+			city.hud.say("Divya" if not ta else "திவ்யா", str(ln[1] if ta else ln[0]), 2.5)
+		print("HOMELIFE Divya: he's in front of the TV")
+		_block_t = 8.0
 
 
 ## The TV's screen lit (the room's "tv_black" panel), and its light on the room in front of it.
@@ -352,6 +397,9 @@ func stop() -> void:
 		_tv_vp.queue_free()
 	if actor and is_instance_valid(actor) and actor.get("model"):
 		CrowdClips.hold(actor.model, "")
+		if _lifted:
+			(actor.model as Node3D).position.y -= SEAT_LIFT
+			_lifted = false
 	if get_parent():
 		get_parent().remove_child(self)                  # (its name free at once for the next)
 	queue_free()

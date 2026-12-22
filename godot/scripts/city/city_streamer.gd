@@ -20,6 +20,7 @@ const FLOOR := 3.2
 const KIT_NEAR := 120.0                    # full designs out to here, then their far versions
 const KIT_RANGE := 900.0                   # far versions out to here at most; beyond, plain stand-ins (in the haze)
 const KERB := 0.2
+static var SEP_LIFT := 0.0 if "--oldsep" in OS.get_cmdline_user_args() else 0.3                                  # a separator strip's top above where the city data has it (_strips)
 const EDGE_W := {4: 1.25, 5: 1.05, 6: 1.6, 7: 1.2}     # street-edge strips' widths by street type (_street_edge)
 const LAMP_STEP := 32.0
 const LANDMARKS := "res://assets/landmarks/landmarks.json"   # designed buildings of their own (tools/hotel_grand.py...)
@@ -163,6 +164,9 @@ var stats := {"loaded": 0, "built": 0, "unloaded": 0, "buildings": 0, "designed"
 
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sepview="):
+			_sepview = a.get_slice("=", 1)
 	kit_range = float(load("res://scripts/graphics.gd").value("kit_range"))
 	for a in OS.get_cmdline_user_args():                # (testing: --batchcell=64 the old cells, 256 a tile's)
 		if a.begins_with("--batchcell="):
@@ -372,7 +376,43 @@ func _exit_tree() -> void:
 		surf.where = Callable()
 
 
+## (testing) --sepview=/abs/file.jpg: 40 s in, a picture of the nearest separator strip (a divided main road's middle)
+## from beside it and a little above, then quit.
+static var _sepview := ""
+static var sep_pts: Array = []
+var _sv_done := false
+
+
+func _sep_shot() -> void:
+	_sv_done = true
+	var me := target.global_position
+	var best = null
+	for e in sep_pts:
+		if best == null or (e[0] as Vector3).distance_to(me) < (best[0] as Vector3).distance_to(me):
+			best = e
+	if best == null:
+		print("SEPVIEW none loaded")
+		get_tree().quit()
+		return
+	var at: Vector3 = best[0]
+	var side: Vector3 = best[1]
+	var fwd := Vector3(-side.z, 0, side.x)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.global_position = at + side * 7.0 - fwd * 6.0 + Vector3.UP * 2.2
+	cam.look_at(at + fwd * 4.0, Vector3.UP)
+	cam.make_current()
+	for i in 30:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(_sepview, 0.85)
+	print("SEPVIEW at %s" % str(at.snapped(Vector3.ONE * 0.1)))
+	get_tree().quit()
+
+
 func _process(_dt: float) -> void:
+	if _sepview != "" and not _sv_done and Time.get_ticks_msec() > 45000 and target:
+		_sep_shot()
 	var _p0 := Time.get_ticks_usec()
 	_process_timed(_dt)
 	Prof.add("streamer", _p0)
@@ -1476,6 +1516,14 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 				along += L
 				continue
 			var sep := (fl & 8) != 0                     # a separator / median: planted, kerbed both sides
+			if sep and _sepview != "" and sep_pts.size() < 4000:   # (testing: where they are, --sepview)
+				sep_pts.append([a, Vector3(t.z, 0, -t.x)])
+			if sep:                                      # (raised over the carriageways: widened 25 % on 2026-12-07 they
+				var sl := Vector3(0, SEP_LIFT, 0)        #  covered its kerb and left the shrubs standing in the road —
+				ai += sl                                 #  the user, 2026-12-22: "plants are in middle of road, give
+				bi += sl                                 #  center median to the main roads")
+				ao += sl
+				bo += sl
 			var col := grey
 			if fl & 1:
 				col = white if int(along / 1.2) % 2 == 0 else black
@@ -1484,7 +1532,7 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 				_quad(kb, ai, bi, bo, ao, Vector3.UP, Color(0.3, 0.22, 0.15), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO,
 					Vector2.ZERO, Vector2.ZERO)
 				if int(along / 3.0) != int((along + L) / 3.0) and shrub_mesh:
-					seps.append(Transform3D(Basis(Vector3.UP, along).scaled(Vector3.ONE * 0.28), (a + b) * 0.5 - Vector3(0, 0.08, 0)))
+					seps.append(Transform3D(Basis(Vector3.UP, along).scaled(Vector3.ONE * 0.28), (a + b) * 0.5 + Vector3(0, SEP_LIFT - 0.08, 0)))
 			else:
 				_quad(top, ai, bi, bo, ao, Vector3.UP, Color.WHITE, Vector2(hw, along) / 2.0, Vector2(hw, along + L) / 2.0,
 					Vector2(-hw, along + L) / 2.0, Vector2(-hw, along) / 2.0, Vector2(hw, 0.0))   # (UV2.x: its half width, footpath.gdshader)

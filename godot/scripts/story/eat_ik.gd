@@ -410,6 +410,16 @@ func _look(sk: Skeleton3D, right: Vector3) -> void:
 		var bn: String = bk[0]
 		_turn_bone(sk, bn, _bone_axis(sk, bn, 1, Vector3.UP), yaw * float(bk[1]))
 		_turn_bone(sk, bn, _bone_axis(sk, bn, 0, right), -pitch * float(bk[2]))   # (a negative turn tips the face down)
+	# never turned far off his body at the table, whatever else turned it before (a talk's look, his walking look):
+	# a glance across at most (the user, 2026-12-22: "his head not straight", turned aside over the plate)
+	var hx0 := _bone_axis(sk, "head", 0, right)
+	var hxf := Vector3(hx0.x, 0.0, hx0.z)
+	if hxf.length() > 0.2:
+		var yaw_now := right.signed_angle_to(hxf.normalized(), Vector3.UP)
+		var lim := 0.45
+		if absf(yaw_now) > lim:
+			for bk in [["neck_01", 0.4], ["head", 0.6]]:
+				_turn_bone(sk, str(bk[0]), Vector3.UP, -(yaw_now - signf(yaw_now) * lim) * float(bk[1]))
 	# and the head kept level side to side (its ear-to-ear line flat), as a person's is, bowed or turned
 	var hx := _bone_axis(sk, "head", 0, right)
 	var hz := _bone_axis(sk, "head", 2, face_fwd)

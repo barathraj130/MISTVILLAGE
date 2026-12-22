@@ -731,9 +731,10 @@ func _head(delta: float, sp: float, turning: float) -> void:
 		look.target = head + fwd.rotated(Vector3.UP, a) * 4.0
 		look.weight = 0.7
 		return
-	if sp > FAST + 0.3:                                  # (running: eyes ahead)
-		look.weight = 0.0
-		_look_at = Vector3.INF
+	if sp > 0.3:                                         # (walking or running: his head the way he's going, not
+		look.weight = 0.0                                 #  turned to whoever is near — the user, 2026-12-22: "turn
+		_look_at = Vector3.INF                            #  the head according to his walking")
+		_look_t = minf(_look_t, 0.8)                      # (stopped: a look about soon after)
 		return
 	if _look_t <= 0.0:
 		_look_t = randf_range(2.5, 6.0)

@@ -733,6 +733,8 @@ func _plan_at(k: float) -> Dictionary:
 func _process(dt: float) -> void:
 	if ik == null or not is_instance_valid(ik):
 		return
+	if ik.get_index() != skel.get_child_count() - 1:   # (last: after a talk's
+		skel.move_child(ik, -1)                          #  head-turn added later, so the table's limits are the last word)
 	_solids()
 	_t += dt
 	_rest(dt)

@@ -358,6 +358,7 @@ func _process_timed(dt: float) -> void:
 				_walk_out()
 				if "_switch_gen" in city:
 					city._switch_gen += 1
+					city._switching = false
 				if car.get("two_wheeler") == true and car.has_method("mount"):
 					car.mount()
 			if _place_at(place_pos(cur["to"])) and t_step > (1.5 if _skip else 3.0):
@@ -3596,6 +3597,10 @@ func _park_vehicle(v: Array) -> void:
 	if "_park_t" in city:
 		city._park_t = 3.0                               # (held once it's down on its wheels: city_test.gd _settle_parked)
 	print("STORY vehicle parked at %s facing %s" % [str(at.snapped(Vector3.ONE * 0.1)), str(d)])
+	if city.walker and car.has_method("beside_point"):   # (him by it, at the workshop, ready to get on: it was set down
+		var side: Vector3 = car.beside_point()           #  on him and knocked him into the road — the user, 2026-12-22)
+		var out := Vector3(side.x - at.x, 0.0, side.z - at.z).normalized()
+		city.walker.spawn_at(side + out * 0.4 + Vector3.UP * 0.1, at + d * 2.0)
 
 
 ## Out of his house with a drive next: not put straight on the road on his vehicle, he comes out of the gate onto
