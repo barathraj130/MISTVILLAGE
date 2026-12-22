@@ -26,6 +26,8 @@ var _ground := {"l": 0.0, "r": 0.0}  # each foot's ground relative to his feet, 
 var _pelvis := -1
 var _bones := {}
 var debug := ""
+var state := {"l": "", "r": ""}     # (testing: each foot held / on its toes / free, P: the pivot branch, for --gaittest)
+var _ball_lock := {"l": Vector3.INF, "r": Vector3.INF}   # (walking, pushing off: where the ball of the foot stands)
 var lock_on := true                  # (testing: --nofootlock, to compare)
 var _lock := {"l": Vector3.INF, "r": Vector3.INF}   # where each foot landed (world), or INF: not held
 var _lock_w := {"l": 0.0, "r": 0.0}
@@ -162,6 +164,30 @@ func _process_modification_with_delta(delta: float) -> void:
 			_lock[s] = Vector3.INF                        # (holding it would stretch the leg: let go, and not held again
 			held = Vector3.INF                            #  till it has lifted: re-held at once a frame later, it jumped)
 			_stretched[s] = true
+		# pushing off (the user 2026-12-21: "fix the turns"): the recorded walk lifts the heel before each step, the
+		# foot rolling onto its ball; let go at heel-off it slid on its toes, 1-2 m/s in a turn. Now held by the
+		# ball while that's on the floor: the ankle goes where the clip has it from the ball (its heel rise and
+		# angle kept), the ball stays. Let go as the ball lifts or the leg would stretch.
+		var toe := false
+		if _bones[s][3] >= 0:
+			var bw: Vector3 = xf * sk.get_bone_global_pose(_bones[s][3]).origin
+			var ball_h: float = bw.y + float(_ground[s]) - base - _ball_rest
+			var off := Vector3(bw.x - f.x, 0.0, bw.z - f.z)
+			if lock_on and sp > 0.35 and not down and ball_h < 0.015 and _ball_lock[s] == Vector3.INF \
+					and float(_lock_w[s]) >= 0.99 and _let_go[s] != Vector3.INF:
+				_ball_lock[s] = _let_go[s] + off             # (from where the ankle was held: no jump)
+			if _ball_lock[s] != Vector3.INF:
+				var at := Vector3(_ball_lock[s].x - off.x, t.y, _ball_lock[s].z - off.z)
+				if down:                                  # (back down on its heel: held there again)
+					_lock[s] = at
+					held = at
+					_ball_lock[s] = Vector3.INF
+				elif sp <= 0.35 or ball_h > 0.015 or Vector2(at.x - t.x, at.z - t.z).length() > 0.3:
+					_ball_lock[s] = Vector3.INF
+				else:
+					held = at
+					toe = true
+		state[s] = ("P" if sp <= 0.35 else "W") + ("toe" if toe else ("held" if held != Vector3.INF else ("free_down" if down else "free_up")))
 		var slow_step: bool = sp <= 0.35 and _stretched[s]    # (turning or standing: let go means a step, not a glide)
 		_lock_w[s] = move_toward(float(_lock_w[s]), 1.0 if held != Vector3.INF else 0.0, delta * (30.0 if held != Vector3.INF else (4.5 if slow_step else 8.0)))
 		if sp <= 0.35 and float(_lock_w[s]) > 0.0:          # (the foot kept the way it lay, not swivelling with him;

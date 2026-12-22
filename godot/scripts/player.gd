@@ -804,6 +804,9 @@ func get_movement_debug_data() -> Dictionary:
 
 var _slide_sum := 0.0
 var _slide_n := 0
+var _ball_sum := 0.0
+var _ball_n := 0
+var _slide_state := {}               # (testing: the slide summed by the foot's state in foot_ik.gd)
 var _slide_prev := {}
 
 
@@ -877,6 +880,7 @@ func _measure_slide(delta: float) -> void:
 	var fwd := Vector3(sin(_model_yaw), 0.0, cos(_model_yaw))
 	var best := INF
 	var best_f := 0.0
+	var best_b := ""
 	if not _slide_prev.is_empty() and delta > 0.0:
 		for b in now:
 			var w: Vector3 = now[b]
@@ -886,9 +890,26 @@ func _measure_slide(delta: float) -> void:
 			var v := Vector2(d.x, d.z).length() / delta
 			if v < best:
 				best = v
+				best_b = b
 				best_f = d.dot(fwd) / delta
 	if best != INF and _slide_list_on:
 		_slide_list.append(best)
+	if not _slide_prev.is_empty() and delta > 0.0:      # (stricter: each ball of the foot while it's on the floor)
+		for b in ["ball_l", "ball_r"]:
+			if now.has(b) and _slide_prev.has(b) and _rest_y.has(b):
+				var h0: float = (now[b] as Vector3).y - global_position.y - float(_rest_y[b])
+				var h1: float = (_slide_prev[b] as Vector3).y - global_position.y - float(_rest_y[b])
+				if h0 < 0.012 and h1 < 0.012:
+					var d2: Vector3 = (now[b] as Vector3) - (_slide_prev[b] as Vector3)
+					_ball_sum += Vector2(d2.x, d2.z).length() / delta
+					_ball_n += 1
+	if best != INF and feet and "state" in feet:
+		var st: String = feet.state[best_b.right(1)]
+		var w_: float = float(feet._lock_w[best_b.right(1)])
+		if w_ > 0.0 and w_ < 0.99:
+			st += "+ease"
+		var acc: Array = _slide_state.get(st, [0.0, 0])
+		_slide_state[st] = [float(acc[0]) + best, int(acc[1]) + 1]
 	if best != INF:
 		_slide_sum += best
 		_slide_fwd += best_f
@@ -903,6 +924,9 @@ func _gait_phase(name: String, input: Vector2, pace: String, secs: float, side: 
 	_slide_sum = 0.0
 	_slide_fwd = 0.0
 	_slide_n = 0
+	_slide_state = {}
+	_ball_sum = 0.0
+	_ball_n = 0
 	_slide_prev = {}
 	var t := 0.0
 	var top := 0.0
@@ -954,6 +978,12 @@ func _gait_phase(name: String, input: Vector2, pace: String, secs: float, side: 
 	var d := get_movement_debug_data()
 	print("GAITTEST %-9s speed %.2f (top %.2f)  planted foot slides %.2f m/s (along his way %+.2f) over %d samples  trunk lean %.1f deg (most %.1f)  %s" % [name,
 		d["speed"], top, _slide_sum / maxf(_slide_n, 1), _slide_fwd / maxf(_slide_n, 1), _slide_n, _lean_sum / maxf(_lean_n, 1), _lean_max, str(gait.debug_data()) if gait else "no gait"])
+	var parts := []
+	for k in _slide_state:
+		parts.append("%s n%d avg %.2f share %.0f%%" % [k, _slide_state[k][1], float(_slide_state[k][0]) / int(_slide_state[k][1]),
+			100.0 * float(_slide_state[k][0]) / maxf(_slide_sum, 0.001)])
+	print("SLIDESTATE %-9s %s" % [name, " | ".join(parts)])
+	print("BALLSLIDE %-9s %.2f m/s over %d samples" % [name, _ball_sum / maxf(_ball_n, 1), _ball_n])
 	_lean_sum = 0.0
 	_lean_max = -90.0
 	_lean_n = 0
@@ -999,6 +1029,16 @@ func _gait_test() -> void:
 		var over := _slide_list.filter(func(x): return x > 0.1).size()
 		print("SPINTURN planted foot slides %.3f m/s on average, median %.3f, frames sliding over 0.1 m/s %d%% (%d samples); he moved %.2f m" % [
 			_slide_sum / maxf(_slide_n, 1), med, 100 * over / maxi(_slide_list.size(), 1), _slide_n, moved])
+		tree.quit()
+		return
+	if "--turnlong" in OS.get_cmdline_user_args():     # (walking turns, long enough to measure: ~30 s of them)
+		await _gait_phase("idle", Vector2.ZERO, "", 3.0, side)   # (standing first: foot_ik learns his feet at rest)
+		await _gait_phase("walk", Vector2(0, -1), "walk", 12.0, side)
+		var dirs := [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1)]
+		for i in 3:
+			for d in dirs:
+				await _gait_phase("turnzig", d, "walk", 1.6, side)
+		await _gait_phase("circle", Vector2(0, -1), "walk", 16.0, side, 1.0)
 		tree.quit()
 		return
 	await _gait_phase("idle", Vector2.ZERO, "", 4.0, side)
