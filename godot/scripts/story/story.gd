@@ -101,6 +101,7 @@ var _t_down := false
 var _skip := false
 var _shots := ""
 var _jumped := false
+var _cut_in := false                                # a "jump" just cut to the place: a "meet" there starts at once
 var on_time := true                 # the last deadline ("by") was met
 const DRIVE_CLOCK := 5.0            # game minutes a real minute at the wheel (30 on foot and waiting): GAME_RULES.md §1
 var _skip_minutes := 0.0            # (testing) game minutes a skipped real-time drive would have taken
@@ -363,6 +364,7 @@ func _process_timed(dt: float) -> void:
 				car.visible = true
 				if cur.has("mins") and fines:                # (the time it took: the tow, the wait for him)
 					fines.sim.minute = fmod(fines.sim.minute + float(cur["mins"]), 1440.0)
+				_cut_in = true
 				_next()
 		"scene", "room":
 			_scene(dt)
@@ -656,6 +658,8 @@ func _next() -> void:
 	if cur.has("add_minutes") and fines:                # time that passes off screen (a ride on the scooter)
 		fines.sim.minute += float(cur["add_minutes"])
 	_jumped = false
+	if str(cur.get("do", "")) != "meet":
+		_cut_in = false
 	if _sub:                                            # (a step's own lines go with it)
 		_sub.visible = false
 	if _status:
@@ -1079,6 +1083,13 @@ func _next() -> void:
 		"home":
 			_load_room(str(cur["room"]), str(cur.get("at", data["spawn"])))
 			_cast(cur.get("cast", {}))
+			if str(cur["room"]) == "home":               # (Amma or Divya left as a talk posed her, the step not
+				for who in ["amma", "divya"]:            #  naming her: back to the house's chores, not stood still:
+					var w: Node3D = cast.get(who)         #  the user, 2026-12-22, Divya idle through breakfast; one
+					var ap: AnimationPlayer = w.get("anim") if w else null   #  sat down by the scene stays sat)
+					if w and w.visible and not cur.get("cast", {}).has(who) and w.get_node_or_null("HomeLife") == null \
+							and _mark(who) and not (ap and str(ap.current_animation).contains("Sit")):
+						_cast({who: {"mark": who}})
 			if str(cur["room"]) == "home" and cur.get("cast", {}).has("amma") and city.money:
 				city.money.handover.call_deferred()     # (what the app paid into her account, into his hand)
 			_visit = 0
@@ -1805,7 +1816,9 @@ func _meet() -> void:
 	if a == null:
 		_next()
 		return
-	if _skip and t_step > 1.0:                           # (testing: out of the car and up to them, as a player would)
+	if _cut_in or (_skip and t_step > 1.0):              # (testing: out of the car and up to them, as a player would;
+		_cut_in = false                                  #  after a cut there (the phone call, the tow) the scene
+		map.pin = null                                   #  starts with him off it and with them: the user, 2026-12-22)
 		if city.walker == null and city.has_method("toggle_on_foot"):
 			car.speed = 0.0
 			city.toggle_on_foot()

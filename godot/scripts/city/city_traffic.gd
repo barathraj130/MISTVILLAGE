@@ -176,6 +176,103 @@ func _physics_process(delta: float) -> void:
 	Prof.add("traffic_phys", _p0)
 	if _ab_on:
 		_ab_tick(Time.get_ticks_usec() - _p0)
+	if _ov_on:
+		_overlap_probe(delta)
+
+
+## (testing) --overlapprobe: how often two of them are drawn in each other (their models' own boxes, flat, overlapping
+## by more than 15 cm), every 10 s: "OVERLAP ..." with the worst pairs. (The user, 2026-12-22: "they are getting
+## into vehicles".)
+var _ov_on := "--overlapprobe" in OS.get_cmdline_user_args()
+var _ov_t := 0.0
+var _ov := {"samples": 0, "pairs": 0, "pair_samples": 0, "worst": {}}
+
+
+## (testing) --leftcartest (with --overlapprobe): at 12 s he gets off and his car is set down in a lane 30 m ahead of a
+## moving one, across the lane; then at 40 s again ahead of another. The OVERLAP lines say if they drive into it.
+var _lct := 0.0
+var _lc_off := "--leftcaroff" in OS.get_cmdline_user_args()   # (testing: as before, his left car not seen)
+var _lc_n := 0
+
+
+func _left_car_stage(delta: float) -> void:
+	_lct += delta
+	var city = get_parent()
+	if _lc_n >= 2 or _lct < 12.0 + 28.0 * _lc_n:
+		return
+	if _lc_n == 0 and city.walker == null:
+		city.toggle_on_foot()
+	var best = null
+	for v in vehicles:
+		if float(v["speed"]) > 5.0 and v["kind"] != "bus" and (v["pos"] as Vector3).distance_to(city.walker.global_position) < 200.0:
+			best = v
+			break
+	if best == null:
+		return
+	_lc_n += 1
+	var f: Vector3 = best["fwd"]
+	var at: Vector3 = (best["pos"] as Vector3) + f * 30.0
+	var c: RigidBody3D = city.car
+	c.freeze = true
+	c.global_transform = Transform3D(Basis.looking_at(Vector3(f.z, 0, -f.x), Vector3.UP), at + Vector3.UP * 0.4)
+	city.walker.global_position = at + Vector3(f.z, 0, -f.x) * 6.0 + Vector3.UP * 0.5
+	print("LEFTCAR set down ahead of a %s at %.0f km/h, %s" % [best["kind"], float(best["speed"]) * 3.6, str(at.snapped(Vector3.ONE * 0.1))])
+
+
+func _overlap_probe(delta: float) -> void:
+	_ov_t += delta
+	_ov["samples"] += 1
+	for v in vehicles:
+		for o in _near(_veh_grid, v["pos"]):
+			if o == v or (o["body"] as Object).get_instance_id() < (v["body"] as Object).get_instance_id():
+				continue
+			_ov["pairs"] += 1
+			var keep := [v["half"], v["w"], o["half"], o["w"]]
+			var vb: Vector2 = (v["body"] as Node3D).get_meta("vis", Vector2(v["half"], v["w"]))
+			var ob: Vector2 = (o["body"] as Node3D).get_meta("vis", Vector2(o["half"], o["w"]))
+			v["half"] = vb.x - 0.15
+			v["w"] = vb.y - 0.08
+			o["half"] = ob.x - 0.15
+			o["w"] = ob.y - 0.08
+			var hit := _overlap(v, o) != Vector3.ZERO
+			v["half"] = keep[0]
+			v["w"] = keep[1]
+			o["half"] = keep[2]
+			o["w"] = keep[3]
+			if hit:
+				_ov["pair_samples"] += 1
+				var k := "%s-%s %s" % [(v["body"] as Node).get_meta("model", v["kind"]), (o["body"] as Node).get_meta("model", o["kind"]),
+					"stunned" if float(v["stunned"]) > 0.0 or float(o["stunned"]) > 0.0 else ("same-way" if (v["fwd"] as Vector3).dot(o["fwd"]) > 0.7 else "across")]
+				_ov["worst"][k] = int(_ov["worst"].get(k, 0)) + 1
+	var lc := _left_car(false)                              # (his own vehicle where he left it)
+	if lc:
+		var lf := -lc.global_basis.z
+		lf.y = 0.0
+		var me_d := {"pos": lc.global_position, "fwd": lf.normalized(), "half": _mine_half(lc) - 0.1, "w": (0.4 if lc.get("two_wheeler") == true else 0.85)}
+		for v in _near(_veh_grid, lc.global_position):
+			var keep := [v["half"], v["w"]]
+			var vb: Vector2 = (v["body"] as Node3D).get_meta("vis", Vector2(v["half"], v["w"]))
+			v["half"] = vb.x - 0.15
+			v["w"] = vb.y - 0.08
+			_ov["lc_min"] = minf(float(_ov.get("lc_min", INF)), Vector2((v["pos"] as Vector3).x - lc.global_position.x, (v["pos"] as Vector3).z - lc.global_position.z).length())
+			if _overlap(v, me_d) != Vector3.ZERO:
+				_ov["pair_samples"] += 1
+				var k := "%s-HIS %s" % [(v["body"] as Node).get_meta("model", v["kind"]), "left"]
+				_ov["worst"][k] = int(_ov["worst"].get(k, 0)) + 1
+			v["half"] = keep[0]
+			v["w"] = keep[1]
+	if "--leftcartest" in OS.get_cmdline_user_args():
+		_left_car_stage(delta)
+	if _ov_t >= 10.0:
+		_ov_t = 0.0
+		var w: Array = _ov["worst"].keys()
+		w.sort_custom(func(x, y): return _ov["worst"][x] > _ov["worst"][y])
+		var top := []
+		for k in w.slice(0, 6):
+			top.append("%s ×%d" % [k, _ov["worst"][k]])
+		print("OVERLAP %d vehicles, %d ticks: %.2f pairs overlapping per tick; nearest to his left car %.1f m; %s" % [vehicles.size(), _ov["samples"],
+			float(_ov["pair_samples"]) / maxf(_ov["samples"], 1), float(_ov.get("lc_min", INF)), ", ".join(top)])
+		_ov = {"samples": 0, "pairs": 0, "pair_samples": 0, "worst": {}}
 
 
 var _ab_on := "--trafficab" in OS.get_cmdline_user_args()
@@ -681,6 +778,19 @@ func _spawn(me: Vector3) -> bool:
 		un.visible = false
 		body.add_child(un)
 	body.set_meta("model", mname if mname != "" else kind)  # (what it's drawn as: --traffictest counts them)
+	var vis := AABB()                                         # (the model's own size, flat: half its length, half its
+	for mi in body.find_children("*", "MeshInstance3D", true, false):   #  width; --overlapprobe)
+		var m3 := mi as MeshInstance3D
+		if m3.mesh and m3.visible:
+			var xf := Transform3D()
+			var cur: Node = m3
+			while cur and cur != body:
+				if cur is Node3D:
+					xf = (cur as Node3D).transform * xf
+				cur = cur.get_parent()
+			var bb: AABB = xf * m3.mesh.get_aabb()
+			vis = bb if vis.size == Vector3.ZERO else vis.merge(bb)
+	body.set_meta("vis", Vector2(maxf(absf(vis.position.z), absf(vis.end.z)), maxf(absf(vis.position.x), absf(vis.end.x))))
 	_find_lamps(body, lamps)
 	add_child(body)
 	var driver := "commercial" if kind in ["bus", "lorry", "taxi"] or (kind == "auto" and _rng.randf() < 0.6) else _pick_driver()
@@ -2394,7 +2504,14 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 		else:
 			target = minf(target, 2.5 + maxf(alongp - 8.0, 0.0) * 0.4)
 	elif alongp > 0.0 and alongp < 40.0 and latp < (float(v["w"]) + 1.25 if in_car else 2.4):
-		gap = minf(gap, alongp - 2.4 - float(v["half"]))
+		gap = minf(gap, alongp - (_mine_half(player) + 1.0 if in_car else 2.4) - float(v["half"]))   # (his car's own
+	var left_car := _left_car()                            #  length behind him, not its middle: the user, 2026-12-22)
+	if left_car:                                           # his own vehicle, left where he got off: solid to them too
+		var relc := left_car.global_position - pos         # (they drove through it: "they are getting into vehicles")
+		var alc := relc.dot(fwd)
+		var hc := _mine_half(left_car)
+		if alc > -hc and alc < 40.0 and absf(relc.dot(Vector3(fwd.z, 0, -fwd.x))) < float(v["w"]) + (0.5 if hc < 1.5 else 1.0) + 0.35:
+			gap = minf(gap, alc - hc - float(v["half"]) - 1.0)
 	if gap < 40.0:                                        # (as far behind as this driver keeps: a time gap)
 		target = minf(target, maxf(0.0, (gap - 3.0) / float(dd["headway"])))
 		var can_brake: float = float(DYN.get(v["kind"], [2.0, 5.0, 1.0])[1]) * float(dd["brake"]) * 1.6
@@ -2445,6 +2562,33 @@ var _mw_t := 0.0
 var _test_noheld := false                       # (--horntest: the horn alone, him not counted as held up)
 var _test_unseen := false                       # (--horntest: as if the camera looked away)
 var tr_clock := 0.0                             # (seconds of traffic time: it falls behind when the frame rate does)
+
+
+## His own vehicle when he's not in it (on foot, it left at the kerb or in the road), or null.
+func _left_car(seen := true) -> Node3D:
+	var city = get_parent()
+	if city == null or not ("car" in city) or (_lc_off and seen):
+		return null
+	var c = city.car
+	if c == null or not is_instance_valid(c) or c == player or not (c as Node3D).visible or not (c as Node3D).is_inside_tree():
+		return null
+	return c
+
+
+## Half the length of his car or scooter (nose to its middle).
+func _mine_half(c: Node3D) -> float:
+	if c == null:
+		return 1.2
+	if c.get("two_wheeler") == true:
+		return 1.0
+	if not c.has_meta("half_len"):
+		var h := 0.0
+		for cs in c.find_children("*", "CollisionShape3D", false, false):
+			var sh = (cs as CollisionShape3D).shape
+			if sh is BoxShape3D:                     # (its boxes' farthest reach, nose or tail)
+				h = maxf(h, absf((cs as CollisionShape3D).position.z) + (sh as BoxShape3D).size.z * 0.5)
+		c.set_meta("half_len", h if h > 0.5 else 2.2)
+	return float(c.get_meta("half_len"))
 
 
 func _player_car() -> bool:
@@ -2644,7 +2788,8 @@ func _collide(_delta: float) -> void:
 			var pb: Vector3 = o["pos"] + o.get("off", Vector3.ZERO)
 			if Vector2(pa.x - pb.x, pa.z - pb.z).length() > float(v["half"]) + float(o["half"]) + 0.5:
 				continue
-			var n := _overlap(v, o)
+			var pv := _overlap_pen(v, o)
+			var n := pv.normalized()
 			var key := "%d,%d" % [(v["body"] as Object).get_instance_id(), (o["body"] as Object).get_instance_id()]
 			if n == Vector3.ZERO:
 				if _touching.has(key) and now - float(_touching[key]) > 1.5:
@@ -2654,6 +2799,9 @@ func _collide(_delta: float) -> void:
 			_touching[key] = now
 			if fresh and _closing(v, o, n) >= 1.0:              # (a touch in a queue isn't a crash)
 				_crash(v, o, n, (pa + pb) * 0.5)
+			_part(v, o, pv, _delta)                              # (in each other, after a hit or eased back into each
+			                                                     #  other: apart again, not through each other — the
+			                                                     #  user, 2026-12-22, "they are getting into vehicles")
 
 
 ## When (s, within 1.5 s) `a` and `b` would be in each other going on as they are now; -1 if they won't. (Already in
@@ -2686,6 +2834,11 @@ func _claim(v: Dictionary) -> float:
 
 ## The way to push `a` off `b` if their footprints overlap (flat boxes, separating axes), or ZERO.
 func _overlap(a: Dictionary, b: Dictionary) -> Vector3:
+	return _overlap_pen(a, b).normalized()
+
+
+## As _overlap, its length how far they're in each other (m).
+func _overlap_pen(a: Dictionary, b: Dictionary) -> Vector3:
 	var ca: Vector3 = a["pos"] + a.get("off", Vector3.ZERO)
 	var cb: Vector3 = b["pos"] + b.get("off", Vector3.ZERO)
 	var fa: Vector3 = (a["fwd"] as Vector3).rotated(Vector3.UP, float(a.get("yaw", 0.0)))
@@ -2706,7 +2859,22 @@ func _overlap(a: Dictionary, b: Dictionary) -> Vector3:
 		if pen < best:
 			best = pen
 			best_ax = ax if d.dot(ax) < 0.0 else -ax           # (from b toward a)
-	return best_ax
+	return best_ax.normalized() * best
+
+
+## Two left in each other: each moved off the other by its share (the lighter more), at most 1.5 m/s, in its offset
+## (eased back into its lane later, _knocked), so they come apart over a few frames rather than at once.
+func _part(a: Dictionary, b: Dictionary, pen: Vector3, dt: float) -> void:
+	var ma: float = MASS.get(a["kind"], 1200.0)
+	var mb: float = MASS.get(b["kind"], 1200.0)
+	var step := minf(pen.length() + 0.05, 1.5 * dt)
+	var n := pen.normalized()
+	a["off"] = (a["off"] as Vector3) + n * step * mb / (ma + mb)
+	b["off"] = (b["off"] as Vector3) - n * step * ma / (ma + mb)
+	a["speed"] = minf(float(a["speed"]), 0.5) if (a["fwd"] as Vector3).dot(-n) > 0.5 else float(a["speed"])
+	b["speed"] = minf(float(b["speed"]), 0.5) if (b["fwd"] as Vector3).dot(n) > 0.5 else float(b["speed"])
+	_place(a)
+	_place(b)
 
 
 func _closing(a: Dictionary, b: Dictionary, n: Vector3) -> float:

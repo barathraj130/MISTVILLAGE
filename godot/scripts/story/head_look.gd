@@ -56,3 +56,16 @@ func _process_modification() -> void:
 		if part[0] == "head":
 			q = q * Quaternion(Vector3.FORWARD, _tilt * _w)
 		sk.set_bone_global_pose(b, Transform3D(Basis(q) * g.basis, g.origin))
+	# and the head kept level ear to ear unless a feeling tilts it (the user, 2026-12-22: sat at breakfast turned to
+	# Amma his head lay over to one side: a turn about the body's up, on a head already bowed, rolls it; eat_ik.gd
+	# levels it the same way)
+	if absf(tilt) < 0.5:
+		var hp := sk.get_bone_global_pose(hb)
+		var hx := hp.basis.x.normalized()
+		if hx.dot(Vector3.RIGHT) < 0.0:
+			hx = -hx
+		var hz := hp.basis.z.normalized()
+		var flat_x := Vector3(hx.x, 0.0, hx.z)
+		if flat_x.length() > 0.2:
+			var ang := hx.signed_angle_to(flat_x.normalized(), hz) * _w
+			sk.set_bone_global_pose(hb, Transform3D(Basis(Quaternion(hz, ang)) * hp.basis, hp.origin))
