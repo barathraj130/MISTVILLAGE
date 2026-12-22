@@ -25,6 +25,11 @@ var _new_armed := false
 
 
 func _ready() -> void:
+	if "--auto" in OS.get_cmdline_user_args():           # (the performance test: an exported game won't take a scene from
+		get_tree().change_scene_to_file.call_deferred("res://scenes/city_test.tscn")   #  the command line; city_test.gd --auto)
+		set_process(false)
+		set_process_input(false)
+		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Engine.time_scale = 1.0
 	if Engine.has_meta("arrived_by_jeep"):
