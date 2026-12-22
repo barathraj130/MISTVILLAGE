@@ -18,7 +18,9 @@ const LORRY_PAINT := [Color(0.85, 0.42, 0.05), Color(0.9, 0.7, 0.05), Color(0.1,
 ## Heritage now and then, the Solenne (an executive car) and the Vanta GT (a sports saloon) rarely.
 const VARIANTS := {
 	"sedan": [["sedan", 6], ["kovira_sereno", 4], ["zyren_meridian", 3], ["kovira_heritage", 1], ["zyren_solenne", 1]],
-	"car": [["hatchback", 5], ["kovira_sereno", 2], ["zyren_meridian", 1], ["zyren_vanta", 1]],
+	"car": [["hatchback", 3], ["hatch2", 3], ["kovira_sereno", 2], ["zyren_meridian", 1], ["zyren_vanta", 1]],
+	## the AI-made hatchbacks (tools/cars/ai_finish.py, 2026-12-22): a small round one and a longer one
+	"hatchback": [["hatchback", 3], ["hatch2", 2]],
 	## the AI-made heavy vehicles (tools/heavy/ai_clean.py): the town bus or a colourful private one; a lorry or a
 	## small goods carrier
 	"bus": [["bus", 3], ["bus_private", 2]],
