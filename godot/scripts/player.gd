@@ -236,6 +236,7 @@ const CAM_BALL := 0.18
 var _cam_frac := 1.0
 var _cam_ball: SphereShape3D
 var _cam_close := false
+var _cam_len_k := 1.0
 const SELF_LAYER := 1 << 19                # (render layer 20: his body, when the camera is up at his head)
 
 
@@ -256,7 +257,10 @@ func _process(dt: float) -> void:
 func _place_camera(dt: float) -> void:
 	var hb := head.global_basis.orthonormalized()
 	var from := head.global_position
-	var want := from + hb * (arm.position + Vector3(0.0, 0.0, arm.spring_length))
+	# indoors nearer (the user 2026-12-23: "camera also not good"): 3 m is longer than the rooms, so it sat in the
+	# next room looking through the doorway, the walls round the picture; 1.7 m keeps it in his room, behind him
+	_cam_len_k = lerpf(_cam_len_k, 0.57 if _indoors else 1.0, 1.0 - exp(-dt * 2.0))
+	var want := from + hb * (arm.position + Vector3(0.0, 0.0, arm.spring_length * _cam_len_k))
 	var f := 1.0
 	if want.distance_to(from) > 0.01:
 		if _cam_ball == null:
@@ -269,11 +273,19 @@ func _place_camera(dt: float) -> void:
 		sq.exclude = [get_rid()]
 		var r := get_world_3d().direct_space_state.cast_motion(sq)
 		f = float(r[0]) if r.size() > 0 else 1.0
-	_cam_frac = minf(lerpf(_cam_frac, f, 1.0 - exp(-dt * 3.0)), f)   # (in at once, out slowly)
+	# in quickly but not in one frame (a doorway going by jumped it 0.5-1.6 m): eased at 18/s, the ball's radius
+	# the room it has before it would touch; out slowly
+	var len := maxf(want.distance_to(from), 0.01)
+	var slack := CAM_BALL * 0.6 / len
+	if f < _cam_frac:
+		_cam_frac = maxf(lerpf(_cam_frac, f, 1.0 - exp(-dt * 18.0)), f - slack)
+	else:
+		_cam_frac = lerpf(_cam_frac, f, 1.0 - exp(-dt * 3.0))
+	_cam_frac = minf(_cam_frac, f + slack)
 	camera.global_transform = Transform3D(hb, from.lerp(want, _cam_frac))
 	# backed against a wall the camera comes up to his head: then this camera doesn't draw him (his meshes on their
 	# own render layer, seen by every other camera as before), not the inside of his head filling the screen
-	var close := from.distance_to(camera.global_position) < 0.4 and arm.spring_length > 0.5
+	var close := from.distance_to(camera.global_position) < 0.7 and arm.spring_length > 0.5
 	if close != _cam_close:
 		_cam_close = close
 		if close and model:
