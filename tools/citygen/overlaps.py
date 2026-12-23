@@ -7,13 +7,17 @@ and writes godot/assets/city/overlaps.json, read by city_streamer.gd, which lays
 
     .venv/bin/python tools/citygen/overlaps.py       # after chunk.py and divided.py; about a minute
 
-    {"cx,cz": {"road index in the chunk": [right, left, sink, ...]}}, in cm, three per point of the road: how far it is
+    {"cx,cz": {"road index in the chunk": [right, left, sink, open, ...]}}, in cm, four per point
+    (as 16-bit numbers, base64) of the road: how far it is
     laid to the driver's right and left of its line; negative: only from that far on the other side; both together
     0: not at all there (it is wholly inside the other); sink: this much under the other, where they still touch.
+    open: 1 its right edge has asphalt beyond it, 2 its left, 3 both: no edge line or dirt drawn there (the user,
+    2026-12-23: the brown strips "in some area middle of the road also").
 
 The wider road of two keeps its whole width (then the greater class, then the longer). Where they cross at an angle
 the junction surfaces cover them (chunk.py); those are left alone.
 """
+import base64
 import json
 import multiprocessing
 import os
@@ -32,6 +36,7 @@ ORDER = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified"
 ALONG = 0.7                    # side by side: their directions at least this near (45 degrees)
 UNDER = 0.2                    # the lesser road goes on this far under the other's edge (no slit between them)
 SINK = 2                       # cm the lesser road lies under the other where they still meet (a trim's end, a taper)
+FILL = 1.0                     # a strip of land narrower than this between two roads is paved over
 LEAST = 0.6                    # a sliver narrower than this isn't laid
 
 
@@ -46,11 +51,12 @@ def roads_of(cx, cz):
         if len(p) < 2 or (r["fl"] & 2 and r["len"] >= 250.0):          # (a flyover passes over)
             continue
         e = dv.get(str(i))
+        med = np.array(e, float).reshape(-1, 3)[:, 2] if e else np.zeros(len(p))
         side = np.array(e, float).reshape(-1, 3)[:, :2] / 100 if e else np.full((len(p), 2), r["w"] / 2)
         d = np.empty_like(p)
         d[1:-1], d[0], d[-1] = p[2:] - p[:-2], p[1] - p[0], p[-1] - p[-2]
         d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
-        out.append({"i": i, "p": p, "d": d, "side": side, "lo": p.min(0) - r["w"] / 2, "hi": p.max(0) + r["w"] / 2,
+        out.append({"i": i, "p": p, "d": d, "side": side, "med": med, "lo": p.min(0) - r["w"] / 2, "hi": p.max(0) + r["w"] / 2,
                     "key": (round(r["w"], 2), -ORDER.index(CLS[r["cid"]]), round(float(r["len"]), 2), r["fl"] & 1)})
     return out
 
@@ -102,14 +108,30 @@ def tile(key):
         n = rt[at]
         sink = np.zeros(N)
         hi, le = r["side"][:, 0].copy(), -r["side"][:, 1].copy()
-        cut = False
+        cut = (r["med"] < 0).any()
+        full = np.stack([hi, -le], 1)
+        beyond = np.zeros((N, 2), bool)
+        beyond[:, 0] = r["med"] < 0                       # (a main road's median left open)
+        grow = np.zeros((N, 2))
         for o in sorted(near, key=lambda o: o["key"], reverse=True):
-            if o is r or o["key"] <= r["key"] or (o["lo"] > r["hi"]).any() or (o["hi"] < r["lo"]).any():
+            if o is r or (o["lo"] > r["hi"] + 1).any() or (o["hi"] < r["lo"] - 1).any():
                 continue
+            lesser = o["key"] > r["key"]
             got = cover(q, n, o)
             if got is None:
                 continue
             a, b = got[0].reshape(N, 5), got[1].reshape(N, 5)
+            with np.errstate(invalid="ignore"):
+                for c, (near_, far) in enumerate(((a[:, 2], b[:, 2]), (-b[:, 2], -a[:, 2]))):
+                    g = near_ - full[:, c]                # (from this edge to where the other road begins)
+                    on = (g < FILL) & (far > full[:, c] + 0.3)
+                    if c == 0:
+                        on &= r["med"] <= 0
+                    beyond[:, c] |= on
+                    if lesser:
+                        grow[:, c] = np.maximum(grow[:, c], np.where(on & (g > 0), g + 0.1, 0.0))
+            if not lesser:
+                continue
             with np.errstate(invalid="ignore"):
                 meets = ((a < hi[:, None]) & (b > le[:, None])).any(1)
             meets[[0, -1]] = False                        # (its ends level with the next piece of it)
@@ -130,8 +152,13 @@ def tile(key):
             thin = (left | right) & (hi - le < LEAST)
             mid = np.where(left, le, hi)                  # (a sliver: nothing, at the other road's edge)
             le, hi = np.where(thin, mid, le), np.where(thin, mid, hi)
-        if cut:
-            out[str(r["i"])] = np.rint(np.stack([hi * 100, -le * 100, sink], 1)).astype(int).ravel().tolist()
+        for _ in range(2):                                # (a point or two missed between others: the same edge)
+            beyond[1:-1] |= beyond[:-2] & beyond[2:]
+        beyond[1:-2] |= beyond[:-3] & beyond[3:]
+        whole = np.abs(np.stack([hi, -le], 1) - full) < 0.01
+        now = np.stack([hi, -le], 1) + np.where(whole, grow, 0.0)
+        if cut or beyond.any():
+            out[str(r["i"])] = base64.b64encode(np.rint(np.column_stack([now * 100, sink, beyond @ [1, 2]])).astype("<i2").tobytes()).decode()
     return key, out
 
 

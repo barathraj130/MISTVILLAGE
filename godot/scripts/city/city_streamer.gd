@@ -34,7 +34,7 @@ var index := {}
 ## how far each one-way carriageway reaches, so the two don't lie over each other, and the raised median between.
 var divided := {}
 ## Where a road runs over a wider one beside it (tools/citygen/overlaps.py): {"cx,cz": {"road index": [right, left,
-## sink, ...] cm per point}}: how far it is still laid each way of its line, and how much under the other.
+## sink, open, ...] per point}}, in cm: how far it is still laid each way of its line, and how much under the other.
 var overlaps := {}
 ## The roads that aren't asphalt (tools/citygen/surfaces.py): {"cx,cz": {"x2,z2" (a piece's first point): "earth" |
 ## "gravel" | "concrete"}}. Each is its own mesh with its own material (rural_road.gdshader) and its own collision
@@ -528,11 +528,15 @@ func _build(k: Vector2i) -> void:
 	var ov: Dictionary = overlaps.get("%d,%d" % [k.x, k.y], {})
 	for ok in ov:
 		var ri := int(ok)
-		if ri < roads.size() and (ov[ok] as Array).size() == (roads[ri]["p"] as PackedFloat32Array).size():
+		var ob := Marshalls.base64_to_raw(str(ov[ok]))           # (16-bit numbers, four a point)
+		if ri < roads.size() and ob.size() * 3 == (roads[ri]["p"] as PackedFloat32Array).size() * 8:
 			var tr := PackedVector3Array()                       # (right, left, sink) in metres at each point
-			for q in (ov[ok] as Array).size() / 3:
-				tr.append(Vector3(ov[ok][q * 3], ov[ok][q * 3 + 1], ov[ok][q * 3 + 2]) * 0.01)
+			var op := PackedByteArray()                          # (asphalt beyond its edge: 1 right, 2 left, 3 both)
+			for q in ob.size() / 8:
+				tr.append(Vector3(ob.decode_s16(q * 8), ob.decode_s16(q * 8 + 2), ob.decode_s16(q * 8 + 4)) * 0.01)
+				op.append(ob.decode_s16(q * 8 + 6))
 			roads[ri]["trim"] = tr
+			roads[ri]["open"] = op
 	var blds: Array = []
 	for _b in _s32(f.get_32()):
 		var floors := f.get_8()
@@ -764,8 +768,16 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 				v.append(pts[q] - l * hr * sc + dn)
 				nm.append(Vector3.UP)
 				nm.append(Vector3.UP)
-				cl.append(col)
-				cl.append(col)
+				var cl_l := col                                 # (blue under a half: that edge has more road beyond it,
+				var cl_r := col                                 #  no edge line or dirt along it: road_surface.gdshader)
+				if r.has("open"):                               #  (with a median down it: 0.7 for 1)
+					cl_l.b = (0.7 if med else 0.4) if int(r["open"][q]) & 2 else (1.0 if med else 0.0)
+					cl_r.b = (0.7 if med else 0.4) if int(r["open"][q]) & 1 else (1.0 if med else 0.0)
+				if r.get("fly", false) and not med and float(p[q * 3 + 1]) - float(r["ground"][q]) < 0.5:
+					cl_l.b = 0.4                                 # (the foot of a flyover's ramp, level with the roads it
+					cl_r.b = 0.4                                 #  comes down among)
+				cl.append(cl_l)
+				cl.append(cl_r)
 				uv.append(Vector2(u0, along / 6.0))
 				uv.append(Vector2(u1, along / 6.0))
 				uv2.append(wl)
@@ -777,7 +789,7 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 					for c4 in 4:
 						v.append(v[a + c4])
 						nm.append(Vector3.UP)
-						cl.append(Color(cl[a + c4].r, 0.0, 0.0, cl[a + c4].a))
+						cl.append(Color(cl[a + c4].r, 0.0, (0.4 if cl[a + c4].b < 0.85 else 0.0) if med else cl[a + c4].b, cl[a + c4].a))
 						uv.append(uv[a + c4])
 						uv2.append(uv2[a + c4])
 					idx.append_array([b4, b4 + 2, b4 + 1, b4 + 1, b4 + 2, b4 + 3])
@@ -813,6 +825,8 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 							var tq: Vector3 = r["trim"][q]
 							if (tq.y < full.y - 0.02) if sd == 0 else (tq.x < full.x - 0.02):
 								continue                         # (it runs into another road there)
+							if int(r["open"][q]) & (2 if sd == 0 else 1):
+								continue                         # (or alongside one)
 						var ea := v[base + q * 2 + sd]
 						var eb := v[base + q * 2 + 2 + sd]
 						var ew := ea - v[base + q * 2 + 1 - sd]
@@ -1404,6 +1418,8 @@ func _medians(roads: Array, out: Dictionary) -> void:
 			var a0 := along
 			along += Vector3(b - a).length()
 			if a0 < c0 or along > L - c1:                    # leave the junction open
+				continue
+			if r.has("trim") and _trimmed(r, i, float(r["w"]) * 0.5):   # (its middle isn't one there: inside another road)
 				continue
 			var shut := false                                # (a side road joining or crossing mid-way: open there too)
 			for g in open_at:

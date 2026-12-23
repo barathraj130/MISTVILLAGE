@@ -51,6 +51,7 @@ void fragment() {
 
 	float half_w = COLOR.r * 10.0;
 	bool lanes = COLOR.r < 0.95;
+	float shut = COLOR.b > 0.5 ? smoothstep(0.78, 0.92, COLOR.b) : 1.0 - smoothstep(0.1, 0.3, COLOR.b);   // 0 along an edge with more asphalt beyond it
 	float across = UV.x * 6.0 - half_w;              // metres from the centreline
 	float edge = half_w - abs(across);                // metres to the nearest edge
 	float old = city_marks ? 1.0 - smoothstep(3.0, 4.6, half_w) : 0.0;   // a narrow street: older asphalt
@@ -111,7 +112,7 @@ void fragment() {
 			paint += (1.0 - smoothstep(0.06, 0.06 + aa, a)) * dash;
 		}
 		if (code >= 2) {
-			paint += 1.0 - smoothstep(0.07, 0.07 + aa, abs(edge - 0.4));
+			paint += (1.0 - smoothstep(0.07, 0.07 + aa, abs(edge - 0.4))) * shut;
 		}
 		if (c0 > 0.0) paint *= smoothstep(c0 + 3.9, c0 + 4.6, along);
 		if (c1 > 0.0) paint *= smoothstep(c1 + 3.9, c1 + 4.6, from_end);
@@ -133,7 +134,7 @@ void fragment() {
 		rough = mix(rough, 0.55, paint);
 	}
 	// red dust blown in from the verges, thicker in the gutters
-	float dust_amt = lanes ? (1.0 - smoothstep(0.0, 0.45, edge)) * (0.35 + 0.35 * n2(wpos.xz / 4.0)) : 0.0;
+	float dust_amt = lanes ? shut * (1.0 - smoothstep(0.0, 0.45, edge)) * (0.35 + 0.35 * n2(wpos.xz / 4.0)) : 0.0;
 	dust_amt += 0.06 * smoothstep(0.6, 0.8, n2(wpos.xz / 9.0)) + 0.1 * old;
 	col = mix(col, dust * (0.8 + 0.4 * n2(wpos.xz / 1.3)), clamp(dust_amt * wear, 0.0, 0.5));
 	// worn through to the earth under it, in ragged patches, the nearer the earth road the more
