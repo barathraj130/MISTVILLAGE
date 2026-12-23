@@ -115,12 +115,13 @@ func _init() -> void:
 	probe.radius = 0.2
 	arm.shape = probe
 	arm.add_excluded_object(get_rid())
-	head.add_child(arm)
+	arm.collision_mask = 0                             # (the arm only holds the wanted length and the shoulder
+	head.add_child(arm)                                #  offset now: _place_camera keeps it out of walls)
 	camera = Camera3D.new()
 	camera.near = 0.05
 	camera.far = 40000.0
 	camera.fov = 70.0
-	arm.add_child(camera)
+	head.add_child(camera)
 	var who := avatar if avatar != "" else (CUSTOM_AVATAR if custom_clips and ResourceLoader.exists(CUSTOM_AVATAR) else AVATAR)
 	avatar_run_stride = who.contains("/story_")          # the story cast's own Run (tools/humans/story_cast.py)
 	if ResourceLoader.exists(who):
@@ -226,21 +227,59 @@ func _pitch_lo() -> float:
 	return -0.7 if third_person else -1.45
 
 
-## Under the ceiling: a ray up from his head; the camera kept 0.2 m below what it meets (the spring arm alone let
-## it through a room's ceiling).
-func _process(_dt: float) -> void:
-	if not third_person or camera == null or not camera.current:
+## The camera out of walls, smooth (the user 2026-12-23: "fix the camera no shake no this angle"). Before, the spring
+## arm cast from over his shoulder (inside the wall when he stood by one: the camera went through, and the room sits
+## 200 m under the city, so it showed the city overhead) and a ceiling clamp moved the camera each frame against it
+## (the shake). Now a ball cast from the middle of his head out to where the camera wants to be (the arm's offset and
+## length, the gait's too); it comes in at once when something's in the way, goes back out slowly. Every frame.
+const CAM_BALL := 0.18
+var _cam_frac := 1.0
+var _cam_ball: SphereShape3D
+var _cam_close := false
+const SELF_LAYER := 1 << 19                # (render layer 20: his body, when the camera is up at his head)
+
+
+func _process(dt: float) -> void:
+	if camera == null:
+		return
+	if not third_person:
+		camera.position = Vector3.ZERO
 		return
 	var from := head.global_position
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 3.5)
 	q.exclude = [get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	_indoors = not hit.is_empty()                         # (a roof over him: a room; the camera in closer behind, below)
-	arm.position.x = lerpf(arm.position.x, 0.12 if _indoors else 0.35, 1.0 - exp(-_dt * 3.0))
-	if not hit.is_empty():
-		var top: float = (hit["position"] as Vector3).y - 0.2
-		if camera.global_position.y > top:
-			camera.global_position.y = maxf(top, from.y)
+	_indoors = not get_world_3d().direct_space_state.intersect_ray(q).is_empty()   # (a roof over him: a room)
+	arm.position.x = lerpf(arm.position.x, 0.12 if _indoors else 0.35, 1.0 - exp(-dt * 3.0))
+	_place_camera(dt)
+
+
+func _place_camera(dt: float) -> void:
+	var hb := head.global_basis.orthonormalized()
+	var from := head.global_position
+	var want := from + hb * (arm.position + Vector3(0.0, 0.0, arm.spring_length))
+	var f := 1.0
+	if want.distance_to(from) > 0.01:
+		if _cam_ball == null:
+			_cam_ball = SphereShape3D.new()
+			_cam_ball.radius = CAM_BALL
+		var sq := PhysicsShapeQueryParameters3D.new()
+		sq.shape = _cam_ball
+		sq.transform = Transform3D(Basis(), from)
+		sq.motion = want - from
+		sq.exclude = [get_rid()]
+		var r := get_world_3d().direct_space_state.cast_motion(sq)
+		f = float(r[0]) if r.size() > 0 else 1.0
+	_cam_frac = minf(lerpf(_cam_frac, f, 1.0 - exp(-dt * 3.0)), f)   # (in at once, out slowly)
+	camera.global_transform = Transform3D(hb, from.lerp(want, _cam_frac))
+	# backed against a wall the camera comes up to his head: then this camera doesn't draw him (his meshes on their
+	# own render layer, seen by every other camera as before), not the inside of his head filling the screen
+	var close := from.distance_to(camera.global_position) < 0.4 and arm.spring_length > 0.5
+	if close != _cam_close:
+		_cam_close = close
+		if close and model:
+			for mi in model.find_children("*", "GeometryInstance3D", true, false):
+				(mi as GeometryInstance3D).layers = SELF_LAYER
+		camera.cull_mask = (camera.cull_mask & ~SELF_LAYER) if close else (camera.cull_mask | SELF_LAYER)
 
 
 ## The camera comes back behind his head (the user, 2026-12-19: "every time camera should be at back of his head"):
@@ -261,6 +300,48 @@ func _behind_him(delta: float, input: Vector2) -> void:
 
 
 var _probe_t := 0.0
+var _cp_t := 0.0
+var _cp := {"n": 0, "blocked": 0, "jerk": 0.0, "jerk_max": 0.0, "near": 0}
+var _cp_prev := []
+
+
+## (testing) --camprobe: at 6 s he walks into the room's walls and corners, turning, for 18 s; each frame: is the
+## camera behind a wall from his head (a ray head -> camera hits), how much it jerks (its second difference, less
+## his own), pictures (user://camprobe_<n>.jpg); CAMPROBE printed at the end.
+func _cam_probe(delta: float) -> void:
+	_cp_t += delta
+	if _cp_t < 6.0:
+		return
+	if _cp_t > 24.0:
+		if auto_input != Vector2.INF:
+			auto_input = Vector2.INF
+			print("CAMPROBE frames %d  camera behind a wall %d  jerk avg %.4f m max %.4f m  camera at his head %d" % [
+				_cp["n"], _cp["blocked"], float(_cp["jerk"]) / maxf(int(_cp["n"]), 1), _cp["jerk_max"], _cp["near"]])
+		return
+	var u := _cp_t - 6.0
+	var pattern := [Vector2(0, -1), Vector2(1, -0.3), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1), Vector2(1, 0)]
+	auto_input = pattern[int(u / 3.0) % pattern.size()]
+	if camera == null or not camera.current:
+		return
+	var cpos := camera.global_position
+	var hpos := head.global_position
+	var q := PhysicsRayQueryParameters3D.create(hpos, cpos)
+	q.exclude = [get_rid()]
+	_cp["n"] += 1
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		_cp["blocked"] += 1
+	if hpos.distance_to(cpos) < 0.4:
+		_cp["near"] += 1
+	var rel := cpos - hpos
+	_cp_prev.append(rel)
+	if _cp_prev.size() > 3:
+		_cp_prev.pop_front()
+	if _cp_prev.size() == 3:
+		var j: float = ((_cp_prev[2] - _cp_prev[1]) - (_cp_prev[1] - _cp_prev[0])).length()
+		_cp["jerk"] += j
+		_cp["jerk_max"] = maxf(_cp["jerk_max"], j)
+	if int(u * 2.0) != int((u - delta) * 2.0) and int(u * 2.0) % 3 == 0:
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://camprobe_%02d.jpg" % int(u * 2.0)), 0.8)
 
 
 ## (testing) --leanprobe: wherever he is (a room too), at 8 s he walks ahead for 3 s and turns: his lean (hips to head)
@@ -290,6 +371,8 @@ func _lean_probe(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if active and "--leanprobe" in OS.get_cmdline_user_args():
 		_lean_probe(delta)
+	if active and "--camprobe" in OS.get_cmdline_user_args():
+		_cam_probe(delta)
 	var _p0 := Time.get_ticks_usec()
 	_physics_process_timed(delta)
 	Prof.add("walker_phys", _p0)
