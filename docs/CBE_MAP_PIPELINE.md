@@ -412,3 +412,11 @@ Landmarks are modelled from our own Blender scripts as recognisable *forms*, wit
 Risks: metro data volume on an 8 GB machine (mitigated by offline chunk building and streaming); OSM gaps in
 lanes / building heights (filled by rules, marked GENERATED); disk space (≈1.4 GB free now — the metro extract and
 build cache need ~5–10 GB; free space first).
+
+## After chunk.py: the land and the roads fitted (2026-12-22/23)
+
+The tiles are not in git, so after any rebuild (chunk.py, or rewater.py) run, in this order, about a minute each:
+
+    .venv/bin/python tools/citygen/divided.py      # medians between a main road's two carriageways → divided.json
+    .venv/bin/python tools/citygen/overlaps.py     # a road running over a wider one beside it, trimmed → overlaps.json
+    .venv/bin/python tools/citygen/fitground.py    # the ground raised to the roads' level, in the tiles themselves

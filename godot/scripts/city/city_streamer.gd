@@ -33,6 +33,9 @@ var index := {}
 ## Divided main roads (tools/citygen/divided.py): {"cx,cz": {"road index": [right, left, median, ...] cm per point}}:
 ## how far each one-way carriageway reaches, so the two don't lie over each other, and the raised median between.
 var divided := {}
+## Where a road runs over a wider one beside it (tools/citygen/overlaps.py): {"cx,cz": {"road index": [right, left,
+## sink, ...] cm per point}}: how far it is still laid each way of its line, and how much under the other.
+var overlaps := {}
 ## The roads that aren't asphalt (tools/citygen/surfaces.py): {"cx,cz": {"x2,z2" (a piece's first point): "earth" |
 ## "gravel" | "concrete"}}. Each is its own mesh with its own material (rural_road.gdshader) and its own collision
 ## surface (jeep.gd feels earth and gravel under its wheels). --allasphalt: every road asphalt, as before.
@@ -180,6 +183,9 @@ func _ready() -> void:
 	if FileAccess.file_exists(DIR + "divided.json") and not "--olddivided" in OS.get_cmdline_user_args():
 		var dj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "divided.json"))
 		divided = dj if dj is Dictionary else {}
+	if FileAccess.file_exists(DIR + "overlaps.json") and not "--oldoverlaps" in OS.get_cmdline_user_args():
+		var oj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "overlaps.json"))
+		overlaps = oj if oj is Dictionary else {}
 	if FileAccess.file_exists(DIR + "surfaces.json"):        # what the roads that aren't asphalt are made of
 		var sj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "surfaces.json"))
 		if sj is Dictionary:
@@ -519,6 +525,14 @@ func _build(k: Vector2i) -> void:
 			for q in (dv[dk] as Array).size() / 3:
 				ed.append(Vector3(dv[dk][q * 3], dv[dk][q * 3 + 1], dv[dk][q * 3 + 2]) * 0.01)
 			roads[ri]["edge"] = ed
+	var ov: Dictionary = overlaps.get("%d,%d" % [k.x, k.y], {})
+	for ok in ov:
+		var ri := int(ok)
+		if ri < roads.size() and (ov[ok] as Array).size() == (roads[ri]["p"] as PackedFloat32Array).size():
+			var tr := PackedVector3Array()                       # (right, left, sink) in metres at each point
+			for q in (ov[ok] as Array).size() / 3:
+				tr.append(Vector3(ov[ok][q * 3], ov[ok][q * 3 + 1], ov[ok][q * 3 + 2]) * 0.01)
+			roads[ri]["trim"] = tr
 	var blds: Array = []
 	for _b in _s32(f.get_32()):
 		var floors := f.get_8()
@@ -671,6 +685,9 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 	var trans := _transition(roads, rs)                      # {road index: [metres from start, from end] to a change of surface}
 	var ends: Array = []                                      # dead ends: [left edge, right edge, outward] (_walks banks them)
 	out["road_ends"] = ends
+	var edges: Array = []
+	out["road_edges"] = edges
+	out["road_segs"] = _road_segs(roads)
 	for surf in ["", "earth", "gravel", "concrete"]:
 		if surf != "" and not surf in rs:
 			continue
@@ -733,26 +750,46 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 					hl = r["edge"][q].y
 				var he := (hl + hr) * 0.5
 				col.r = minf(he, 9.0) / 10.0
-				v.append(pts[q] + l * hl * sc)
-				v.append(pts[q] - l * hr * sc)
+				var u0 := 0.0                                   # (where another road covers part of it, only the rest is
+				var u1 := he / 3.0                              #  laid, the lines on it staying where they were)
+				var dn := Vector3.ZERO
+				if r.has("trim"):
+					var tm: Vector3 = r["trim"][q]
+					u0 = (hl - tm.y) / 6.0
+					u1 = (hl + tm.x) / 6.0
+					hl = tm.y
+					hr = tm.x
+					dn.y = -tm.z
+				v.append(pts[q] + l * hl * sc + dn)
+				v.append(pts[q] - l * hr * sc + dn)
 				nm.append(Vector3.UP)
 				nm.append(Vector3.UP)
 				cl.append(col)
 				cl.append(col)
-				uv.append(Vector2(0.0, along / 6.0))
-				uv.append(Vector2(he / 3.0, along / 6.0))
+				uv.append(Vector2(u0, along / 6.0))
+				uv.append(Vector2(u1, along / 6.0))
 				uv2.append(wl)
 				uv2.append(wl)
 			for q in cnt - 1:
 				var a := base + q * 2
-				idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
+				if r.has("trim") and _trimmed(r, q, half):       # (running into another road: its own lines would cross
+					var b4 := v.size()                           #  that road's at a slant; plain asphalt there)
+					for c4 in 4:
+						v.append(v[a + c4])
+						nm.append(Vector3.UP)
+						cl.append(Color(cl[a + c4].r, 0.0, 0.0, cl[a + c4].a))
+						uv.append(uv[a + c4])
+						uv2.append(uv2[a + c4])
+					idx.append_array([b4, b4 + 2, b4 + 1, b4 + 1, b4 + 2, b4 + 3])
+				else:
+					idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
 				faces.append_array([v[a], v[a + 2], v[a + 1], v[a + 1], v[a + 2], v[a + 3]])
 			if r.has("edge") and not r.get("fly", false):        # its half of the middle: plain asphalt under the median
 				for q in cnt - 1:                                #  (_medians) and across its openings
 					var m0 := absf(r["edge"][q].z)
 					var m1 := absf(r["edge"][q + 1].z)
-					if m0 + m1 < 0.02:
-						continue
+					if m0 + m1 < 0.02 or r.has("trim") and r["trim"][q].x < r["edge"][q].x - 0.01:   # (not where its
+						continue                                    #  middle side lies inside another road)
 					var ra0 := v[base + q * 2 + 1]
 					var rb0 := v[base + q * 2 + 3]
 					var ra1 := ra0 + (ra0 - v[base + q * 2]).normalized() * (m0 + 0.1)
@@ -766,6 +803,22 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 						uv2.append(Vector2.ZERO)
 					idx.append_array([b3, b3 + 1, b3 + 2, b3 + 2, b3 + 1, b3 + 3])
 					faces.append_array([ra0, rb0, ra1, ra1, rb0, rb1])
+			if not r.get("fly", false):                          # its bare edges, for the verge down to the land (_walks)
+				for q in cnt - 1:
+					for sd in 2:                                 # (0 its left, 1 its right)
+						if r.has("edge") and sd == 1 and absf(r["edge"][q].z) > 0.01:
+							continue                             # (the middle of a divided road)
+						if r.has("trim"):
+							var full: Vector3 = r["edge"][q] if r.has("edge") else Vector3(half, half, 0.0)
+							var tq: Vector3 = r["trim"][q]
+							if (tq.y < full.y - 0.02) if sd == 0 else (tq.x < full.x - 0.02):
+								continue                         # (it runs into another road there)
+						var ea := v[base + q * 2 + sd]
+						var eb := v[base + q * 2 + 2 + sd]
+						var ew := ea - v[base + q * 2 + 1 - sd]
+						ew.y = 0.0
+						if ew.length() > 0.3 and ea.distance_squared_to(eb) > 0.01:
+							edges.append([ea, eb, ew.normalized()])
 			for e in [0, cnt - 1]:                               # a dead end: a bank of earth from its edge down to
 				if _dead_end(roads, ri, e, k):                   #  the ground (the user, 2026-12-20: a gap between
 					var nb := 1 if e == 0 else cnt - 2           #  the road and the land where it stops)
@@ -975,6 +1028,17 @@ static func _mark_overlaps(roads: Array) -> void:
 		r["under"] = inside >= int(ceil(n * 0.4))
 
 
+## Is a road between its points q and q + 1 laid less than four fifths as wide as it is (overlaps.py)?
+static func _trimmed(r: Dictionary, q: int, half: float) -> bool:
+	for i in [q, q + 1]:
+		var full := half * 2.0
+		if r.has("edge"):
+			full = r["edge"][i].x + r["edge"][i].y
+		if r["trim"][i].x + r["trim"][i].y < full * 0.8:
+			return true
+	return false
+
+
 ## Two one-way roads running against each other.
 static func _opposite(r: Dictionary, o: Dictionary) -> bool:
 	var a: PackedFloat32Array = r["p"]
@@ -1027,6 +1091,7 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 	var barrier := Color(0.74, 0.74, 0.71)
 	var girder := Color(0.55, 0.54, 0.51)
 	var panel_a := Color(0.6, 0.58, 0.54)
+	var segs := _road_segs(roads)                          # (the roads on the ground: no pier in them)
 	var panel_b := Color(0.42, 0.41, 0.39)
 	var piers: Array = []
 	var lamps2: Array = []
@@ -1121,6 +1186,11 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 				var c := a.lerp(b, f) + sd * (dl - dr) * 0.5       # (under the middle of the deck)
 				var e := lerpf(ea, eb, f)
 				if e > 4.5:
+					var off := _pier_clear(Vector2(c.x, c.z), Vector2(sd.x, sd.z), minf(dl, dr) - 1.6, segs)
+					if off == INF:                         # (the whole width under the deck is road: no pier there)
+						next_pier += 30.0
+						continue
+					c += sd * off
 					var gy := c.y - lift - e
 					var sy := (e + lift - 1.6) / PIER_CAP_TOP
 					var sz := (dl + dr + 0.76) / PIER_DECK_W
@@ -1279,6 +1349,19 @@ static func _clear_separators(walks: Array, roads: Array) -> Array:
 					out.append(w2)
 				run = PackedFloat32Array()
 	return out
+
+
+## How far to the side of the deck's middle a flyover's pier goes so as not to stand in a carriageway below: 0 where
+## it's clear, else the nearest clear place still under the deck; INF: none.
+static func _pier_clear(c: Vector2, side: Vector2, most: float, segs: Array) -> float:
+	var o := 0.0
+	while o <= most:
+		for s in [1.0, -1.0]:
+			var q: Vector2 = c + side * o * float(s)
+			if not _on_road(q.x, q.y, segs, 1.1):
+				return o * float(s)
+		o += 0.5
+	return INF
 
 
 ## The median: 1.2 m wide, 0.25 m high, kerbs painted black and yellow, a planted top; it stops short of each
@@ -1775,6 +1858,20 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 	for e in out.get("road_ends", []):                    # (the roads' dead ends: banked down to the ground)
 		_apron(kb, faces, g, e[0], e[1], e[2], e[2], EARTH)
 		_apron(kb, faces, g, e[1], e[0], e[2], e[2], EARTH)   # (both windings: seen from either side)
+	var esegs: Array = out.get("road_segs", [])
+	var no_faces := PackedVector3Array()                  # (too low a step to need solid ground: looks only)
+	for e in out.get("road_edges", []) if not "--noverges" in OS.get_cmdline_user_args() else []:
+		var dip := Vector3(0, -0.015, 0)                  # (a hair under the asphalt: a footpath's kerb or a road there hides it)
+		var a: Vector3 = e[0] + dip
+		var b: Vector3 = e[1] + dip
+		var w: Vector3 = e[2]
+		var high := maxf(a.y - _ground_at(g, a.x + w.x * 0.4, a.z + w.z * 0.4), b.y - _ground_at(g, b.x + w.x * 0.4, b.z + w.z * 0.4))
+		if high < 0.06 or _on_road((a.x + b.x) * 0.5 + w.x * 0.7, (a.z + b.z) * 0.5 + w.z * 0.7, esegs, 0.0):
+			continue                                      # (level already, or another road beside it)
+		if w.dot(Vector3(b.z - a.z, 0, a.x - b.x)) > 0.0:  # (facing up whichever side of the road it's on)
+			_apron(kb, faces if high > 0.15 else no_faces, g, a, b, w, w, EARTH)
+		else:
+			_apron(kb, faces if high > 0.15 else no_faces, g, b, a, w, w, EARTH)
 	for pair in [["walk_mesh", top], ["kerb_mesh", kb]]:
 		var t2: Array = pair[1]
 		if (t2[0] as PackedVector3Array).is_empty():

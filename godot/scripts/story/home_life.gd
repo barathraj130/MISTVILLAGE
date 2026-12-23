@@ -21,8 +21,9 @@ const PLAN := {
 ## (x, -y)), and the hall's chairs turned to it.
 const TV_LOCAL := Vector3(0.0, 0.92, -2.7)
 const TV_CHAIRS := ["Move_chair_4", "Move_chair_2", "Move_chair_3"]
-const SEAT_LIFT := 0.09                                  # (the plastic chair's seat above where the clip sits her)
-const SEAT_FWD := 0.06
+const SeatFit := preload("res://scripts/story/seat_fit.gd")
+const SEAT_LIFT := 0.165                                 # (the plastic chair's seat above where the clip sits her)
+const HIPS_BACK := 0.05                                  # her hips this far behind the chair's middle (its own frame)
 var _lifted := false
 
 var actor: Node3D
@@ -90,6 +91,7 @@ func _process(dt: float) -> void:
 ## screen, and sitting there; the screen on (its light changing as the pictures do) while she watches.
 var _tv_phase := ""
 var _chair := Vector3.ZERO
+var _seat: Node3D                                       # the chair she sits on
 var _tv := Vector3.ZERO
 var _screen: MeshInstance3D
 var _screen_mat: StandardMaterial3D
@@ -112,6 +114,7 @@ func _watch_start() -> void:
 		_tv_phase = ""
 		actor.play("Idle")
 		return
+	_seat = best
 	_tv_root = best.get_parent() as Node3D
 	_tv = _tv_root.global_transform * TV_LOCAL
 	_chair = Vector3(best.global_position.x, actor.global_position.y, best.global_position.z)
@@ -133,13 +136,7 @@ func _watch(dt: float) -> void:
 			if _tv_t > 0.0:
 				return
 			var ap: AnimationPlayer = actor.get("anim")
-			var fwd_tv := Vector3(_tv.x - _chair.x, 0.0, _tv.z - _chair.z).normalized()
-			actor.global_position = Vector3(_chair.x, actor.global_position.y, _chair.z) + fwd_tv * SEAT_FWD   # (back onto
-			#  the seat: on it, not sunk into it with the arms through her thighs — the user, 2026-12-22; the model
-			#  raised, the actor's own height is the floor's)
-			(actor.model as Node3D).position.y += SEAT_LIFT
-			_lifted = true
-			actor.face(_tv, true)
+			_sit_in(ap)
 			if ap and ap.has_animation("crowd/SitDown"):
 				ap.get_animation("crowd/SitDown").loop_mode = Animation.LOOP_NONE
 				actor.play("crowd/SitDown")
@@ -153,6 +150,8 @@ func _watch(dt: float) -> void:
 			if _tv_t > 0.0:
 				return
 			actor.play("Sit")
+			if _fit:
+				_fit.on = true
 			_tv_phase = "watching"
 			print("HOMELIFE watching TV, seated at %.2f, %.2f" % [actor.global_position.x, actor.global_position.z])
 			for arg in OS.get_cmdline_user_args():           # (testing) --tvshot=/abs/file.jpg: from the room's wide view
@@ -166,6 +165,10 @@ func _watch(dt: float) -> void:
 					if "--tvshotside" in OS.get_cmdline_user_args():   # (from her side: how she sits on the chair)
 						cam.global_position = actor.global_position + Vector3(-back.z, 0.0, back.x) * 1.5 + Vector3.UP * 0.8
 						cam.look_at(actor.global_position + Vector3.UP * 0.6)
+					if "--tvshotfront" in OS.get_cmdline_user_args():   # (from in front: centred between the arms?)
+						cam.global_position = actor.global_position - back * 1.7 + Vector3.UP * 1.1
+						cam.look_at(actor.global_position + Vector3.UP * 0.55)
+					_seat_probe()
 					cam.make_current()
 					await RenderingServer.frame_post_draw
 					await RenderingServer.frame_post_draw
@@ -175,6 +178,110 @@ func _watch(dt: float) -> void:
 		"watching":
 			_tv_flicker(dt)
 			_blocking(dt)
+
+
+## Onto the chair as it stands now (it may have been pushed): facing the way it does, her hips over the back of its
+## seat and midway between its arms, the model raised to sit on the plastic and not sunk in it (the actor's own height
+## is the floor's), and her back let down against the backrest (seat_fit.gd).
+func _sit_in(ap: AnimationPlayer) -> void:
+	var seat := _seat if _seat and is_instance_valid(_seat) else null
+	var fwd := Vector3(_tv.x - _chair.x, 0.0, _tv.z - _chair.z).normalized()
+	if seat:
+		_chair = Vector3(seat.global_position.x, actor.global_position.y, seat.global_position.z)
+		var cf := -seat.global_basis.z                   # (tools/story_rooms.py chair_poly: the seat opens to its -Z)
+		cf.y = 0.0
+		if cf.length() > 0.5:
+			fwd = cf.normalized()
+	actor.face(actor.global_position + fwd * 3.0, true)
+	var hips := 0.0                                      # (how far ahead of the actor's middle the clip has the hips)
+	var sk := _skeleton()
+	if sk and ap and ap.has_animation("Sit"):
+		var a := ap.get_animation("Sit")
+		for t in a.get_track_count():
+			if a.track_get_type(t) == Animation.TYPE_POSITION_3D and str(a.track_get_path(t)).ends_with(":pelvis"):
+				var b := sk.find_bone("pelvis")
+				var up := sk.get_bone_parent(b)
+				var at: Vector3 = a.position_track_interpolate(t, 0.0) * sk.motion_scale
+				if up >= 0:
+					at = sk.get_bone_global_rest(up) * at
+				hips = (actor.global_transform.affine_inverse() * (sk.global_transform * at)).z
+	actor.global_position = _chair - fwd * (HIPS_BACK + hips)
+	(actor.model as Node3D).position.y += SEAT_LIFT
+	_lifted = true
+	if sk and _fit == null:
+		_fit = SeatFit.new()
+		_fit.back = 0.34
+		_fit.shin = 0.3
+		_fit.toe = 0.55
+		_fit.on = false                                      # (as she comes down onto it, from _watch)
+		sk.add_child(_fit)
+
+
+var _fit: SkeletonModifier3D
+
+
+func _skeleton() -> Skeleton3D:
+	for n in actor.model.find_children("*", "Skeleton3D", true, false):
+		return n
+	return null
+
+
+## (testing) Where her hips are in the chair's own frame, and how the chair stands: its seat, its back, its arms.
+func _seat_probe() -> void:
+	if _seat == null or not is_instance_valid(_seat):
+		return
+	var sk := _skeleton()
+	var inv := _seat.global_transform.affine_inverse()
+	var tri: TriangleMesh = (_seat as MeshInstance3D).mesh.generate_triangle_mesh() if _seat is MeshInstance3D else null
+	var low := INF                                       # her skin over the seat, her back before the backrest
+	var rear := -INF
+	var wide := 0.0
+	var toes := INF
+	for mi in actor.model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.skin == null or not m.is_visible_in_tree() or m.name.to_lower().contains("hair"):
+			continue
+		var bk := m.bake_mesh_from_current_skeleton_pose()
+		for si in bk.get_surface_count():
+			for v in bk.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+				var w: Vector3 = m.global_transform * v
+				var c: Vector3 = inv * w
+				toes = minf(toes, w.y - actor.global_position.y)
+				if absf(c.x) < 0.2 and c.z > -0.2 and c.z < 0.16:
+					low = minf(low, c.y)
+				if absf(c.x) < 0.1 and c.y > 0.1 and c.y < 0.4:
+					rear = maxf(rear, c.z)
+				if c.y > 0.0 and c.y < 0.25 and c.z > -0.25:
+					wide = maxf(wide, absf(c.x))
+	if tri:
+		var hs := tri.intersect_ray(Vector3(0.02, 0.4, -0.02), Vector3.DOWN)
+		var hb := tri.intersect_ray(Vector3(0.0, 0.25, -0.1), Vector3.BACK)
+		print("SEATPROBE seat top %s, her lowest there %.3f; backrest %s, her back %.3f; half width %.3f; toes %.3f over the floor" % [
+			str(hs.get("position", "?")), low, str(hb.get("position", "?")), rear, wide, toes])
+	var box := _seat_box(_seat)
+	print("SEATPROBE chair %s at %s yaw %.2f size %s" % [_seat.name, str(_seat.global_position), _seat.global_rotation.y, str(box)])
+	var to_tv := (_tv - _seat.global_position) * Vector3(1, 0, 1)
+	print("SEATPROBE tv dir %.2f, she faces %.2f" % [atan2(to_tv.x, to_tv.z), actor.global_rotation.y])
+	if sk:
+		for b in ["pelvis", "spine_03", "head", "thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "hand_l", "hand_r"]:
+			var i := sk.find_bone(b)
+			if i >= 0:
+				var g := sk.global_transform * sk.get_bone_global_pose(i).origin
+				print("SEATPROBE %s chair-local %s world y over floor %.2f" % [b, str((_seat.global_transform.affine_inverse() * g).snapped(Vector3.ONE * 0.01)), g.y - actor.global_position.y])
+
+
+func _seat_box(c: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv := c.global_transform.affine_inverse()
+	var ms := c.find_children("*", "MeshInstance3D", true, false)
+	if c is MeshInstance3D:
+		ms.append(c)
+	for m in ms:
+		var bb: AABB = (inv * (m as MeshInstance3D).global_transform) * (m as MeshInstance3D).get_aabb()
+		out = bb if first else out.merge(bb)
+		first = false
+	return out
 
 
 ## Him standing between her and the screen while she watches: she tells him (once in a while, not every second).
@@ -400,6 +507,8 @@ func stop() -> void:
 		if _lifted:
 			(actor.model as Node3D).position.y -= SEAT_LIFT
 			_lifted = false
+		if _fit and is_instance_valid(_fit):
+			_fit.queue_free()
 	if get_parent():
 		get_parent().remove_child(self)                  # (its name free at once for the next)
 	queue_free()
