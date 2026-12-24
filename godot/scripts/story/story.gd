@@ -706,6 +706,7 @@ func _next() -> void:
 				_start_at(cur["start_at"])
 			elif not back.is_empty():                    # (onto it where he left it, not where the SUV stands)
 				_start_at(back)
+			_let_down()
 			_sir_suv()
 			if not cur.get("delivery", false) and str(cur["do"]) != "learn":   # (onto the scooter: a delivery shift, or not?)
 				city.ask_shift()
@@ -2875,6 +2876,16 @@ func _park_copy() -> void:
 	var yaw: float = (model.global_rotation.y if model else car.global_rotation.y)
 	_parked_copy.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, g if not is_nan(g) else at.y - 0.5, at.z))
 	print("STORY parked %s at %.1f, %.1f" % [car.vehicle, at.x, at.z])
+
+
+## Another vehicle while he's on foot: the one he left was held still (city_test.gd _settle_parked), so this one let
+## go, down onto its own wheels, then held (the user, 2026-12-24: "car is floating": sir's SUV hung 0.8 m up).
+func _let_down() -> void:
+	if city.walker == null or not "_park_t" in city or "--oldfloat" in OS.get_cmdline_user_args():
+		return
+	car.freeze = false
+	car.sleeping = false
+	city._park_t = 3.0
 
 
 ## Put the car at [x, z, fx, fz]: on the ground there, facing (fx, fz).

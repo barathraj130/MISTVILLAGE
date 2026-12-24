@@ -1227,6 +1227,8 @@ func _park_shots() -> void:
 		story._start_at([960.9, 1988.4, 0.0, -1.0])
 	await get_tree().create_timer(3.0).timeout
 	print("PARKSHOTS vehicle %s, step %d then %d, at %s" % [car.vehicle, st0, story.step, str(car.global_position)])
+	if "--parkfoot" in OS.get_cmdline_user_args():       # (as it's played: off the scooter, on foot to him, and only then
+		await _park_foot(c, g)                           #  the SUV's drive: is it down on its wheels, does the drive go on?)
 	for b in OS.get_cmdline_user_args():                 # (--parkgoto=25,19: then on to those steps, a picture of each)
 		if b.begins_with("--parkgoto="):
 			for q in b.get_slice("=", 1).split(","):
@@ -1242,6 +1244,52 @@ func _park_shots() -> void:
 				print("PARKGO step %s: %s at %s, SUV in the porch %s, copy %s" % [q, car.vehicle, str(car.global_position.snapped(Vector3.ONE * 0.1)),
 					str(is_instance_valid(story._suv)), str(story._parked_copy.global_position) if is_instance_valid(story._parked_copy) else "none"])
 	get_tree().quit()
+
+
+func _park_foot(c: Camera3D, g: float) -> void:
+	if walker == null:
+		toggle_on_foot()
+	await get_tree().create_timer(5.0).timeout
+	print("PARKFOOT on foot %s, %s held %s" % [str(walker != null), car.vehicle, str(car.freeze)])
+	while not (story.cur.has("start_at") and str(story.cur["do"]) == "drive"):
+		story._next()
+		await get_tree().process_frame
+	for k in 8:
+		await get_tree().create_timer(0.5).timeout
+		var down := 0
+		for w in car._wheels:
+			down += 1 if (w as VehicleWheel3D).is_in_contact() else 0
+		print("PARKFOOT %.1f s: %s %.2f m over the porch floor, %d wheels down, held %s" % [(k + 1) * 0.5, car.vehicle,
+			car.global_position.y - streamer.ground_near(car.global_position.x + 4.5, car.global_position.y, car.global_position.z, 1.5, 3.0), down, str(car.freeze)])
+	var n := 0
+	for sh in [[Vector3(955.5, 2.4, 1980.0), Vector3(948.0, 0.6, 1980.4)], [Vector3(953.0, 1.0, 1985.0), Vector3(947.8, 0.6, 1980.4)]]:
+		c.global_position = (sh[0] as Vector3) + Vector3.UP * g
+		c.look_at((sh[1] as Vector3) + Vector3.UP * g)
+		c.make_current()
+		for f in 6:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../build/test_logs/parkfoot_%d.jpg" % n), 0.9)
+		n += 1
+	walker.global_position = car.global_position - car.global_basis.x * 2.0 + Vector3.UP * 0.3
+	await get_tree().create_timer(0.5).timeout
+	toggle_on_foot()
+	await get_tree().create_timer(1.0).timeout
+	var from: Vector3 = car.global_position
+	Input.action_press("accelerate")
+	await get_tree().create_timer(3.0).timeout
+	Input.action_release("accelerate")
+	var st: int = story.step
+	print("PARKFOOT in it %s, drove %.1f m" % [str(walker == null), car.global_position.distance_to(from)])
+	var o := [story.data["places"]["office"]["x"], story.data["places"]["office"]["z"]]
+	car.freeze = true
+	car.global_position = Vector3(float(o[0]), 700.0, float(o[1]))
+	var t0 := Time.get_ticks_msec()
+	while is_nan(streamer.height_at(float(o[0]), float(o[1]))) and Time.get_ticks_msec() - t0 < 40000:
+		await get_tree().create_timer(0.5).timeout
+	_place_car(Vector3(float(o[0]), 0, float(o[1])))
+	car.freeze = false
+	await get_tree().create_timer(5.0).timeout
+	print("PARKFOOT at the office: step %d then %d" % [st, story.step])
 
 
 ## (testing) --turnshots: traffic close by while it turns: its front wheels, pictures in build/test_logs/turn_N.jpg
