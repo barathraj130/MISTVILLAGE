@@ -147,6 +147,7 @@ const STEP_MAX := 1.0 / 30.0
 const STEPS_MAX := 2
 var _every_tick := "--trafficeverytick" in OS.get_cmdline_user_args()
 var _owed := 0.0
+var _dt := 1.0 / 60.0                                      # (how long the step being worked out is)
 var _frame_seen := -1
 
 
@@ -157,6 +158,11 @@ func _physics_process(delta: float) -> void:
 			_ts_t = 0.0
 			print("TURNSTAT %d car-steps, worst turn in a step %.2f deg, steps turning over 3 deg %d (%.2f%%)" % [_ts_n,
 				rad_to_deg(_ts_worst), _ts_snaps, 100.0 * _ts_snaps / maxf(_ts_n, 1)])
+			print("STEERSTAT furthest off its place %.2f m, put back on it %d times, over 1.2 m off %.2f%% of %d" % [_st_err, _st_reset, 100.0 * _st_off / maxf(_st_n, 1), _st_n])
+			_st_n = 0
+			_st_off = 0
+			_st_err = 0.0
+			_st_reset = 0
 			_ts_worst = 0.0
 			_ts_n = 0
 			_ts_snaps = 0
@@ -171,6 +177,7 @@ func _physics_process(delta: float) -> void:
 		var step := minf(_owed, STEP_MAX)
 		_owed -= step
 		n += 1
+		_dt = step
 		_physics_process_timed(step)
 	_owed = 0.0                                            # (what's left over, below 15 frames a second: let go)
 	Prof.add("traffic_phys", _p0)
@@ -185,6 +192,15 @@ func _physics_process(delta: float) -> void:
 ## into vehicles".)
 var _ov_on := "--overlapprobe" in OS.get_cmdline_user_args()
 var _ov_t := 0.0
+
+
+func _ov_say(v: Dictionary) -> String:
+	var r: Dictionary = v["road"]
+	var ln: Vector3 = v.get("lane_at", Vector3.ZERO)
+	return "%s %d at %.1f,%.1f lane %.1f,%.1f hd %d spd %.1f steer %.2f i %d t %.2f dir %d road %d %s aside %.1f pass %.1f" % [v["kind"], (v["body"] as Object).get_instance_id() % 10000, v["pos"].x, v["pos"].z, ln.x, ln.z,
+		roundi(rad_to_deg(atan2(v["fwd"].x, v["fwd"].z))), float(v["speed"]), float(v.get("steer", 0.0)), int(v["i"]), float(v["t"]), int(v["dir"]), hash((r["p"] as PackedFloat32Array).slice(0, 6)) % 10000, r["c"], float(v.get("aside", 0.0)), float(v.get("pass", 0.0))]
+
+
 var _ov := {"samples": 0, "pairs": 0, "pair_samples": 0, "worst": {}}
 
 
@@ -241,6 +257,8 @@ func _overlap_probe(delta: float) -> void:
 			o["w"] = keep[3]
 			if hit:
 				_ov["pair_samples"] += 1
+				if _tick % 60 == 0 and _ov.has("samples"):
+					print("OVPAIR %s | %s" % [_ov_say(v), _ov_say(o)])
 				var k := "%s-%s %s" % [(v["body"] as Node).get_meta("model", v["kind"]), (o["body"] as Node).get_meta("model", o["kind"]),
 					"stunned" if float(v["stunned"]) > 0.0 or float(o["stunned"]) > 0.0 else ("same-way" if (v["fwd"] as Vector3).dot(o["fwd"]) > 0.7 else "across")]
 				_ov["worst"][k] = int(_ov["worst"].get(k, 0)) + 1
@@ -771,7 +789,11 @@ func _spawn(me: Vector3) -> bool:
 	body.add_child(cs)
 	var lamps := {}
 	var paint := Fleet.paint_of(kind, mname, _rng)
-	body.add_child(Fleet.merged(kind, paint, mname))          # (parts merged by material: fewer draws)
+	var drawn := Fleet.merged(kind, paint, mname)             # (parts merged by material: fewer draws)
+	body.add_child(drawn)
+	var wheels: Array = drawn.get_meta("wheels", [])          # [node, where its axle is, radius, steers]: on the road
+	for w in wheels:                                          #  themselves, the body leaning over them (_sway)
+		(w[0] as Node3D).reparent(body, false)
 	if _ab_on:                                                # (testing: the unmerged model too, shown in turns)
 		var un := Fleet.model(kind, paint, mname)
 		un.name = "Unmerged"
@@ -815,7 +837,7 @@ func _spawn(me: Vector3) -> bool:
 		"speed": float(CRUISE.get(r["c"], 8.0)) * 0.6, "half": dims.z * 0.5, "w": dims.x * 0.5, "pos": at, "fwd": Vector3.FORWARD,
 		"wait": 0.0, "off": Vector3.ZERO, "yaw": 0.0, "push": Vector3.ZERO, "spin": 0.0, "stunned": 0.0, "dents": {},
 		"driver": driver, "d": DRIVERS[driver], "pass": 0.0, "held": 0.0, "lamps": lamps, "blink": 0.0,
-		"route_type": route_type, "route_data": route_data}
+		"route_type": route_type, "route_data": route_data, "wheels": wheels, "wb": _wheelbase(wheels, dims.z)}
 	vehicles.append(v)
 	_place(v)
 	_assign_destination(v)
@@ -1610,7 +1632,9 @@ func _uturn_step(v: Dictionary, delta: float) -> void:
 	v["fwd"] = s[1]
 	v["reversing"] = bool(s[2]) and float(u["pause"]) <= 0.0
 	var body: AnimatableBody3D = v["body"]
-	body.global_transform = Transform3D(Basis.looking_at(-(s[1] as Vector3), Vector3.UP), s[0])
+	var ut_xf := Transform3D(Basis.looking_at(-(s[1] as Vector3), Vector3.UP), s[0])
+	_roll_along(v, ut_xf)
+	body.global_transform = ut_xf
 	if int(u["k"]) >= pts.size() - 1:
 		_uturn_finish(v)
 
@@ -1939,7 +1963,9 @@ func _visit(v: Dictionary, delta: float) -> void:
 	v["pos"] = at
 	v["fwd"] = dir
 	var body: AnimatableBody3D = v["body"]
-	body.global_transform = Transform3D(Basis.looking_at(-dir, Vector3.UP), at)
+	var fc_xf := Transform3D(Basis.looking_at(-dir, Vector3.UP), at)
+	_roll_along(v, fc_xf)
+	body.global_transform = fc_xf
 	if s >= total - 0.01:
 		if vis["phase"] == "in":
 			vis["phase"] = "fill"
@@ -2063,27 +2089,19 @@ func _place(v: Dictionary) -> void:
 		v["ease"] = (v["ease"] as Vector3) * 0.93
 		if (v["ease"] as Vector3).length() < 0.01:
 			v.erase("ease")
-	# Its heading: not the road piece's own way (that turned it about its middle at every bend of the line, a snap a
-	# point), but turned as a car turns, over the ground it covers: about a wheelbase to swing round to the new way
-	# (the user, 2026-12-20: "vehicle turning and moving physics is not good").
+	var dt := maxf(_dt, 0.001)
 	var hd: Vector3 = v.get("hd", flat)
-	var moved := c.distance_to(v.get("last", c))
-	v["last"] = c
-	if moved > 4.0 or hd.dot(flat) < -0.9 or v.has("ease") or _old_turn:   # (set down somewhere new, or just turned
-		                                                  #  round: as the road is)
+	var turn_rate := 0.0
+	if _old_turn:
 		hd = flat
 	else:
-		var wb: float = maxf(float(v["half"]) * 1.1, 1.2)
-		hd = hd.slerp(flat, clampf(1.0 - exp(-moved / wb), 0.0, 1.0)).normalized()
-	var turn_rate := 0.0
-	if v.has("hd") and moved > 0.0005:
-		turn_rate = signf((v["hd"] as Vector3).cross(hd).y) * (v["hd"] as Vector3).angle_to(hd) / maxf(get_physics_process_delta_time(), 0.001)
+		var was := hd
+		c = _steer(v, c, flat, dt)
+		hd = v["hd"]
+		v["pos"] = c - (v.get("off", Vector3.ZERO) as Vector3)
+		turn_rate = signf(was.cross(hd).y) * was.angle_to(hd) / maxf(dt, 0.001)
 	v["hd"] = hd
-	# pulling over or back: pointed the way it's going (its sideways rate against its speed), eased like a wheel turned
-	var steer_to := clampf(atan2(float(v.get("aside_v", 0.0)), maxf(float(v["speed"]), 1.0)), -0.35, 0.35)
-	var steer := lerpf(float(v.get("steer", 0.0)), steer_to, clampf(get_physics_process_delta_time() * 3.0, 0.0, 1.0))
-	v["steer"] = steer
-	var basis := Basis.looking_at(-hd, Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)) + steer)
+	var basis := Basis.looking_at(-hd, Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)))
 	var pitch := atan2(b.y - a.y, Vector2(b.x - a.x, b.z - a.z).length())
 	basis = basis.rotated(left, -pitch) if absf(pitch) < 0.3 else basis
 	_sway(v, turn_rate)
@@ -2091,6 +2109,172 @@ func _place(v: Dictionary) -> void:
 		return                                                # (far off: where it is, kept every tick; its body moved
 	var body: AnimatableBody3D = v["body"]                    #  a tick in FAR_EVERY, too far to see the difference)
 	body.global_transform = Transform3D(basis, c)
+
+
+## From its front axle to its back one (the middle of a lorry's two), in metres.
+static func _wheelbase(wheels: Array, length: float) -> float:
+	var f := 0.0
+	var b := 0.0
+	var nb := 0
+	for w in wheels:
+		if w[3]:
+			f = (w[1] as Vector3).z
+		else:
+			b += (w[1] as Vector3).z
+			nb += 1
+	return f - b / nb if nb > 0 and f > 0.0 else length * 0.6
+
+
+## The point in its lane `dist` metres further on, round the next corner too once it has chosen its way there: the two
+## lanes run to where they cross, short of the junction's middle turning left, past it turning right.
+func _lane_ahead(v: Dictionary, dist: float) -> Vector3:
+	var r: Dictionary = v["road"]
+	var p: PackedFloat32Array = r["p"]
+	var d: int = v["dir"]
+	var i: int = v["i"]
+	var t: float = v["t"]
+	var side := float(v.get("aside", 0.0)) - float(v.get("pass", 0.0))
+	var lane := _lane(r) + side
+	var pts := PackedVector2Array([Vector2((v["pos"] as Vector3).x, (v["pos"] as Vector3).z)])
+	var way := Vector2((v["fwd"] as Vector3).x, (v["fwd"] as Vector3).z)
+	var left := dist + 12.0
+	for hop in 2:
+		var n := p.size() / 3
+		var first := true
+		while i + d >= 0 and i + d < n and left > 0.0:
+			var a := _pt(p, i)
+			var b := _pt(p, i + d)
+			var f := Vector2(b.x - a.x, b.z - a.z)
+			var L := f.length()
+			i += d
+			if L < 0.01:
+				t = 0.0
+				continue
+			var w := f / L
+			var q := Vector2(a.x, a.z) + Vector2(w.y, -w.x) * lane      # (where this one's lane starts)
+			if hop > 0 or not first:
+				var x := way.cross(w)
+				var from := pts[pts.size() - 1]
+				if absf(x) > 0.2:                                       # (a corner: on to, or back to, where they cross)
+					var s := (q - from).cross(w) / x
+					if absf(s) < 12.0:
+						pts[pts.size() - 1] = from + way * s
+				elif hop > 0:
+					pts.append(q)
+			pts.append(q + f)
+			way = w
+			left -= L * (1.0 - t)
+			t = 0.0
+			first = false
+		if hop > 0 or left <= 0.0 or not is_same(v.get("pick_road"), r) or (v.get("pick", []) as Array).is_empty():
+			break
+		var o: Array = v["pick"]
+		p = o[1]["p"]
+		d = o[2]
+		i = o[3]
+		lane = _lane(o[1]) + side
+	for k in pts.size() - 1:
+		var g := pts[k].distance_to(pts[k + 1])
+		if dist <= g and g > 0.001:
+			var m := pts[k].lerp(pts[k + 1], dist / g)
+			return Vector3(m.x, 0, m.y)
+		dist -= g
+	var e := pts[pts.size() - 1] + way * dist
+	return Vector3(e.x, 0, e.y)
+
+
+## Where it stands and points, driven as a vehicle is (the user, 2026-12-24: "moving in traffic should be like using
+## wheels turning and realistic, not object moving"): the front wheels turned towards its lane a little way ahead, no
+## further than they go and no faster than hands turn them; the back wheels follow, never sideways, so it swings round
+## a corner on its own wheelbase. `c` is its place in the lane, that the rest of this file goes by: it keeps up with it.
+var _st_err := 0.0                                        # (testing: the furthest it has been off its place, --turnstat)
+var _st_reset := 0
+var _st_on := "--turnstat" in OS.get_cmdline_user_args()
+var _st_trace := "--steertrace" in OS.get_cmdline_user_args()   # (testing: every vehicle's track, to draw)
+var _st_n := 0
+var _st_off := 0
+func _steer(v: Dictionary, c: Vector3, flat: Vector3, dt: float) -> Vector3:
+	var off: Vector3 = v.get("off", Vector3.ZERO)
+	var lane := c - off
+	if _ov_on:
+		v["lane_at"] = lane
+	var adv := float(v.get("adv", 0.0))
+	v["adv"] = 0.0
+	var wb: float = v.get("wb", 2.4)
+	var hd: Vector3 = v.get("hd", flat)
+	var at: Vector3 = v.get("rp", lane)
+	if v.has("placed"):                                    # (a U-turn or a petrol bunk's forecourt had it till now)
+		v.erase("placed")
+		var xf: Transform3D = (v["body"] as Node3D).global_transform
+		at = xf.origin
+		hd = Vector3(xf.basis.z.x, 0, xf.basis.z.z).normalized()
+	var err := Vector2(lane.x - at.x, lane.z - at.z).length()
+	if not v.has("rp") or err > 7.0 or bool(v.get("far", false)):
+		if err > 7.0 and v.has("rp") and not bool(v.get("far", false)):
+			_st_reset += 1
+		v["rp"] = lane
+		v["hd"] = flat
+		v["steer"] = 0.0
+		return c
+	if _st_on:
+		_st_err = maxf(_st_err, err)
+		_st_n += 1
+		_st_off += 1 if err > 1.2 else 0
+		if err > 2.5 and int(v.get("st_t", -999)) < _tick - 60:
+			v["st_t"] = _tick
+			print("OFFLANE %s %.1f m, speed %.1f steer %.2f heading off %d deg, wb %.1f, t %.2f i %d of %d road w %.1f, pick %s aside %.1f pass %.1f ease %s near %d" % [v["kind"], err, float(v["speed"]),
+				float(v.get("steer", 0.0)), roundi(rad_to_deg(hd.angle_to(flat))), wb, float(v["t"]), int(v["i"]), (v["road"]["p"] as PackedFloat32Array).size() / 3, _lane(v["road"]),
+				is_same(v.get("pick_road"), v["road"]), float(v.get("aside", 0.0)), float(v.get("pass", 0.0)), v.has("ease"), roundi(at.distance_to(get_viewport().get_camera_3d().global_position))])
+	var steer := float(v.get("steer", 0.0))
+	var ds := 0.0
+	if adv > 0.00001:
+		var room := clampf((float(v.get("gap", 99.0)) - 4.0) / 8.0, 0.0, 1.0)      # (no hurrying up behind another)
+		ds = adv * clampf(1.0 + 0.3 * (lane - at).dot(hd), 0.4, 1.0 + 0.6 * room)
+		var back := at - hd * wb * 0.5
+		var see := clampf(wb * 0.8 + float(v["speed"]) * 0.4, 3.2, 11.0)
+		var to := _lane_ahead(v, maxf(see - wb * 0.5, 1.0)) - back
+		var want := atan(2.0 * wb * (to.x * hd.z - to.z * hd.x) / maxf(to.x * to.x + to.z * to.z, 1.0))
+		var most := 0.75 if v["kind"] in ["auto", "bus", "lorry"] else 0.65
+		steer = move_toward(steer, clampf(want, -most, most), dt * 1.8)
+		var turn := ds * tan(steer) / wb
+		hd = hd.rotated(Vector3.UP, turn).normalized()
+		at = back + hd * (ds + wb * 0.5)
+	at.y = lane.y
+	if _st_trace and _tick % 6 == 0:
+		var rd: Dictionary = v["road"]
+		print("TRACE %d %s %.2f %.2f %.3f %.3f %.2f %.2f %.2f %.2f" % [(v["body"] as Object).get_instance_id() % 100000, v["kind"], at.x, at.z, atan2(hd.x, hd.z), steer, lane.x, lane.z, float(v["speed"]), float(rd.get("w", 6.0))])
+	v["rp"] = at
+	v["hd"] = hd
+	v["steer"] = steer
+	_roll(v, ds, steer)
+	return at + off
+
+
+## Its wheels: rolled as far as it went, the front ones turned as it steers.
+func _roll(v: Dictionary, ds: float, steer: float) -> void:
+	var wheels: Array = v.get("wheels", [])
+	if wheels.is_empty() or (absf(ds) < 0.00001 and absf(steer - float(v.get("steer_was", 0.0))) < 0.001):
+		return
+	v["steer_was"] = steer
+	var gone := fposmod(float(v.get("gone", 0.0)) + ds, 1000.0)
+	v["gone"] = gone
+	for w in wheels:
+		var b := Basis(Vector3.RIGHT, fposmod(gone / float(w[2]), TAU))
+		(w[0] as Node3D).transform = Transform3D(Basis(Vector3.UP, steer) * b if w[3] else b, w[1])
+
+
+## The same where its path is laid out for it (a U-turn, a forecourt): the wheels as that path has them.
+func _roll_along(v: Dictionary, xf: Transform3D) -> void:
+	var was: Transform3D = (v["body"] as Node3D).global_transform
+	var ds := (xf.origin - was.origin).dot(xf.basis.z)
+	v["placed"] = true
+	if absf(ds) > 2.0:
+		return
+	var steer := float(v.get("steer_was", 0.0))
+	if absf(ds) > 0.002:
+		var turn := was.basis.z.signed_angle_to(xf.basis.z, Vector3.UP)
+		steer = lerpf(steer, clampf(atan(float(v.get("wb", 2.4)) * turn / ds), -0.7, 0.7), 0.25)
+	_roll(v, ds, steer)
 
 
 ## The body on its springs (drawn only: the collision box stays level): it leans out of a turn (the faster and the
@@ -2172,6 +2356,7 @@ func _next(v: Dictionary) -> bool:
 		v["dir"] = -int(v["dir"])
 		v["i"] = idx
 		v["t"] = 0.0
+		v.erase("rp")                                       # (put round at once: not driven there, _steer)
 		v["replan"] = true
 		v["replan_t"] = 0.0
 		return true
@@ -2545,6 +2730,7 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 	if v.has("blind"):                                     # (testing: a driver who doesn't look: --traffictest's crashes)
 		target = float(v["blind"])
 	v["target"] = target
+	v["gap"] = gap
 	if gap < 1.0 and float(v["speed"]) < 3.0 and not v.has("blind"):   # (creeping up to the one ahead: stopped, not into it)
 		v["speed"] = 0.0
 	_move(v, target, delta)
@@ -2746,6 +2932,9 @@ func _move(v: Dictionary, target: float, delta: float) -> void:
 	var brake: float = float(dy[1]) * float(dd["brake"])
 	if target < spd - 4.0:                                    # (a sudden need: harder, as hard as it can)
 		brake *= 1.6
+	var bend := absf(tan(float(v.get("steer", 0.0)))) / float(v.get("wb", 2.4))   # (no faster round than its tyres and
+	if bend > 0.02:                                           #  passengers would have it: about a quarter g)
+		target = minf(target, maxf(sqrt(2.6 / bend), 2.4))
 	spd = move_toward(spd, target, delta * (brake if target < spd else float(dy[0]) * float(dd["accel"])))
 	v["speed"] = spd
 	_advance(v, spd * delta)
@@ -2841,8 +3030,8 @@ func _overlap(a: Dictionary, b: Dictionary) -> Vector3:
 func _overlap_pen(a: Dictionary, b: Dictionary) -> Vector3:
 	var ca: Vector3 = a["pos"] + a.get("off", Vector3.ZERO)
 	var cb: Vector3 = b["pos"] + b.get("off", Vector3.ZERO)
-	var fa: Vector3 = (a["fwd"] as Vector3).rotated(Vector3.UP, float(a.get("yaw", 0.0)))
-	var fb: Vector3 = (b["fwd"] as Vector3).rotated(Vector3.UP, float(b.get("yaw", 0.0)))
+	var fa: Vector3 = (a.get("hd", a["fwd"]) as Vector3).rotated(Vector3.UP, float(a.get("yaw", 0.0)))
+	var fb: Vector3 = (b.get("hd", b["fwd"]) as Vector3).rotated(Vector3.UP, float(b.get("yaw", 0.0)))
 	var axes := [fa, Vector3(fa.z, 0, -fa.x), fb, Vector3(fb.z, 0, -fb.x)]
 	var ext_a := [float(a["half"]), float(a.get("w", 0.9))]
 	var ext_b := [float(b["half"]), float(b.get("w", 0.9))]
@@ -2907,7 +3096,8 @@ func _crash(a: Dictionary, b: Dictionary, n: Vector3, at: Vector3) -> void:
 		v["spin"] = clampf(float(v["spin"]) + arm.cross(n * float(pr[3])).y * closing * share * 0.3, -2.5, 2.5)
 		v["stunned"] = maxf(float(v["stunned"]), {"low": 2.5, "medium": 9.0, "high": 16.0}[level])
 		if level != "low" and is_instance_valid(v["body"]):
-			Dents.dent(v["body"], at + Vector3.UP * 0.7, n * float(pr[3]) * -1.0, 0.5 + sev * 0.8, 0.05 + sev * 0.28, v["dents"])
+			Dents.dent(v["body"], at + Vector3.UP * 0.7, n * float(pr[3]) * -1.0, 0.5 + sev * 0.8, 0.05 + sev * 0.28, v["dents"],
+				(v.get("wheels", []) as Array).map(func(w): return w[0]))
 			v["hurt"] = minf(1.0, float(v.get("hurt", 0.0)) + sev * 0.6)   # (its look: scuffed … wrecked, damage_stages.gd)
 			if not v.has("stages"):
 				v["stages"] = {}
@@ -3001,6 +3191,7 @@ func _advance(v: Dictionary, step: float) -> void:
 	var i: int = v["i"]
 	if i == last:
 		return
+	v["adv"] = float(v.get("adv", 0.0)) + step               # (how far it drives: _steer)
 	var guard := 0
 	while step > 0.0 and guard < 8:
 		guard += 1

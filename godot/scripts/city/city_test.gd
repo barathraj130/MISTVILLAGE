@@ -495,7 +495,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -1162,6 +1162,93 @@ func _is_vehicle(o) -> bool:
 ## nearest any follows another (seconds), any through a red, any two in each other without a crash counted; then
 ## two crashes staged (a driver who doesn't look into one stopped ahead: at a walking pace, then at 50 km/h), the
 ## street watched: user://traffic_<n>.jpg.
+## (testing) --parkshots (with --story --storyfrom= a drive to Raghavan's): the vehicle set down 25 m short of the
+## parking mark, pictures of the mark and of the porch, then on the mark: does the step end? (park_N.jpg)
+func _park_shots() -> void:
+	await get_tree().create_timer(4.0).timeout
+	if walker:
+		walker.global_position = car.global_position + Vector3.UP
+		toggle_on_foot()
+	car.freeze = true
+	car.global_position = Vector3(960.9, 700.0, 1965.0)
+	while is_nan(streamer.height_at(960.9, 1965.0)):
+		await get_tree().create_timer(0.5).timeout
+	_place_car(Vector3(960.9, 0, 1965.0))
+	await get_tree().create_timer(5.0).timeout
+	var c := Camera3D.new()
+	add_child(c)
+	var g: float = streamer.height_at(961.0, 1983.0)
+	var n := 0
+	for sh in [[Vector3(963.0, 3.0, 1994.0), Vector3(959.5, 0.3, 1986.0)], [Vector3(962.0, 2.0, 1980.4), Vector3(948.0, 0.8, 1980.4)],
+			[Vector3(961.5, 6.0, 1977.0), Vector3(954.0, 0.0, 1984.0)], [Vector3(955.0, 1.8, 1983.5), Vector3(947.7, 0.7, 1980.0)]]:
+		c.global_position = (sh[0] as Vector3) + Vector3.UP * g
+		c.look_at((sh[1] as Vector3) + Vector3.UP * g)
+		c.make_current()
+		for f in 6:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../build/test_logs/park_%d.jpg" % n), 0.85)
+		n += 1
+	var st0: int = story.step
+	var suv: bool = car.get("two_wheeler") != true
+	if suv:
+		story._start_at([949.5, 1980.4, -1.0, 0.0])
+	else:
+		story._start_at([960.9, 1988.4, 0.0, -1.0])
+	await get_tree().create_timer(3.0).timeout
+	print("PARKSHOTS vehicle %s, step %d then %d, at %s" % [car.vehicle, st0, story.step, str(car.global_position)])
+	for b in OS.get_cmdline_user_args():                 # (--parkgoto=25,19: then on to those steps, a picture of each)
+		if b.begins_with("--parkgoto="):
+			for q in b.get_slice("=", 1).split(","):
+				story.step = int(q) - 1
+				story._next()
+				await get_tree().create_timer(4.0).timeout
+				c.global_position = Vector3(960.5, g + 4.5, 1975.0)
+				c.look_at(Vector3(952.0, g + 0.3, 1983.0))
+				c.make_current()
+				for f in 6:
+					await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../build/test_logs/parkgo_%s.jpg" % q), 0.85)
+				print("PARKGO step %s: %s at %s, SUV in the porch %s, copy %s" % [q, car.vehicle, str(car.global_position.snapped(Vector3.ONE * 0.1)),
+					str(is_instance_valid(story._suv)), str(story._parked_copy.global_position) if is_instance_valid(story._parked_copy) else "none"])
+	get_tree().quit()
+
+
+## (testing) --turnshots: traffic close by while it turns: its front wheels, pictures in build/test_logs/turn_N.jpg
+func _turn_shots() -> void:
+	await get_tree().create_timer(10.0).timeout
+	var c := Camera3D.new()
+	c.fov = 45.0
+	add_child(c)
+	var n := 0
+	var kinds := {}
+	var hatch := "--hatchshots" in OS.get_cmdline_user_args()
+	var t0 := Time.get_ticks_msec()
+	while n < 6 and Time.get_ticks_msec() - t0 < 45000:
+		await get_tree().physics_frame
+		for v in traffic.vehicles:
+			if hatch:                                      # (--hatchshots: the hatchbacks alone, as they come)
+				if not str((v["body"] as Node).get_meta("model", "")).begins_with("hatch") or kinds.has(v["body"]) or bool(v.get("far", false)):
+					continue
+				kinds[v["body"]] = 1
+			elif absf(float(v.get("steer", 0.0))) < (0.3 if Time.get_ticks_msec() - t0 < 30000 else 0.1) or float(v["speed"]) < 1.0 or kinds.get(v["kind"], 0) > 1 \
+					or bool(v.get("far", false)):
+				continue
+			kinds[v["kind"]] = int(kinds.get(v["kind"], 0)) + 1
+			var hd: Vector3 = v.get("hd", v["fwd"])
+			var side := Vector3(hd.z, 0, -hd.x) * (1.0 if n % 2 == 0 else -1.0)
+			var L := float(v["half"])
+			c.global_position = (v["body"] as Node3D).global_position + hd * (L * 1.2 + 1.5) + side * (L * 1.5 + 2.0) + Vector3.UP * 1.5
+			c.look_at((v["body"] as Node3D).global_position + Vector3.UP * 0.6)
+			c.make_current()
+			for f in 3:
+				await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../build/test_logs/turn_%d.jpg" % n), 0.85)
+			print("TURNSHOT %d %s steer %.2f speed %.1f wheels %d" % [n, (v["body"] as Node).get_meta("model", v["kind"]), float(v.get("steer", 0.0)), float(v["speed"]), (v["wheels"] as Array).size()])
+			n += 1
+			break
+	get_tree().quit()
+
+
 func _traffic_test() -> void:
 	await get_tree().create_timer(14.0).timeout
 	car.freeze = true
@@ -1452,10 +1539,12 @@ func _take_test() -> void:
 	var bd := 1e9
 	for t in streamer.takeable:
 		var o: Vector3 = (t["xf"] as Transform3D).origin
+		if "--takeauto" in OS.get_cmdline_user_args() and str(t["key"]) != "auto":
+			continue                                         # (an auto-rickshaw, not whatever is nearest)
 		if o.distance_to(at) < bd:
 			bd = o.distance_to(at)
 			best = t
-	print("TAKETEST %d takeable, nearest %s at %.1f m" % [streamer.takeable.size(), best.get("key", "-"), bd])
+	print("TAKETEST %d takeable, nearest %s at %.1f m, %s" % [streamer.takeable.size(), best.get("key", "-"), bd, str(best.get("xf", "-"))])
 	if best.is_empty():
 		get_tree().quit()
 		return
@@ -2637,6 +2726,21 @@ func _process(dt: float) -> void:
 			if a == "--lamptest" and not _sfv_started:
 				_sfv_started = true
 				_lamp_test.call_deferred()
+			if a == "--parkshots" and not _sfv_started:
+				_sfv_started = true
+				_park_shots.call_deferred()
+			if a == "--turnshots" and not _sfv_started:
+				_sfv_started = true
+				_turn_shots.call_deferred()
+			if a.begins_with("--roadaudit") and not _sfv_started:   # (=x,z: round there)
+				_sfv_started = true
+				if "=" in a:
+					var axz := a.get_slice("=", 1).split(",")
+					car.freeze = true
+					car.global_position = Vector3(float(axz[0]), 700.0, float(axz[1]))
+				get_tree().create_timer(25.0).timeout.connect(func():
+					streamer._road_audit()
+					get_tree().quit())
 			if a == "--traffictest" and not _sfv_started:
 				_sfv_started = true
 				_traffic_test.call_deferred()

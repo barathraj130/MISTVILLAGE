@@ -227,6 +227,9 @@ func _ready() -> void:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_beam.material_override = m
 	_beam.visible = false
+	_beam.visibility_changed.connect(func():               # (the place reached or left for another: its parking mark too)
+		if not _beam.visible:
+			_unmark())
 	add_child(_beam)
 
 
@@ -678,6 +681,7 @@ func _next() -> void:
 	for k in cur.get("hide", []):                       # (someone gone in: sir into his car, through his gate)
 		if cast.has(k):
 			cast[k].visible = false
+	var back := []                                      # (where his own was left, if he's going back to it here)
 	if cur.has("vehicle"):                              # (the night delivery is on his scooter; taken: Bala's bike)
 		var want := str(cur["vehicle"])
 		if want == "karthik_scooter":                   # (his scooter: the new one if the old was traded in; Bala's
@@ -688,11 +692,21 @@ func _next() -> void:
 			if not cur.has("start_at") and _parked_copy and is_instance_valid(_parked_copy):
 				_parked_copy.queue_free()                # (his own again: the still copy goes)
 				_parked_copy = null
+				if Vector2(car.global_position.x - float(_copy_at[0]), car.global_position.z - float(_copy_at[1])).length() < 60.0:
+					back = _copy_at
+			if back.is_empty() and not cur.has("start_at") and car.vehicle == "luxury_suv":   # (a game loaded on the way:
+				var rh: Dictionary = (data.get("places", {}) as Dictionary).get("raghavan_house", {})   # by the gate, not in
+				if rh.has("suv") and rh.has("park"):                                                    # the SUV's place)
+					if Vector2(car.global_position.x - float(rh["suv"][0]), car.global_position.z - float(rh["suv"][1])).length() < 40.0:
+						back = rh["park"]
 			if cur.has("start_at"):                      # (another vehicle waiting at a place of its own: sir's SUV in
 				_park_copy()                             #  his porch; the scooter stays where he left it, the user
 			car.configure(want, _owned_paint(want))      #  2026-12-20: "my scooter changed to car")
 			if cur.has("start_at"):
 				_start_at(cur["start_at"])
+			elif not back.is_empty():                    # (onto it where he left it, not where the SUV stands)
+				_start_at(back)
+			_sir_suv()
 			if not cur.get("delivery", false) and str(cur["do"]) != "learn":   # (onto the scooter: a delivery shift, or not?)
 				city.ask_shift()
 	if not _house_park.is_empty() and str(cur["do"]) in ["drive", "gigs", "breakdown"]:
@@ -953,6 +967,7 @@ func _next() -> void:
 			_skip_minutes = Vector2(car.global_position.x - p.x, car.global_position.z - p.z).length() * 1.3 / 500.0 \
 				* (1.0 if cur.get("realtime", false) else DRIVE_CLOCK)
 			_beam.visible = true
+			(_beam.material_override as StandardMaterial3D).albedo_color.a = 0.28
 			if cur.get("comfort", false):
 				_pen = 0.0
 				_prev_v = car.linear_velocity
@@ -2796,6 +2811,49 @@ func _breakdown(dt: float) -> void:
 ## The vehicle he's leaving, left standing where it is: a still copy of its model, upright on the ground, until he
 ## takes it again (the next change of vehicle frees it).
 var _parked_copy: Node3D = null
+var _copy_at := []                                       # [x, z, fx, fz]
+
+
+## Raghavan sir's SUV in his car porch whenever Karthik isn't driving it (the user, 2026-12-24: "place this car inside
+## the house"): his house's "suv" [x, z, fx, fz], until the step "suv_until" (seized, after that night).
+var _suv: Node3D = null
+
+
+func _sir_suv() -> void:
+	var h: Dictionary = (data.get("places", {}) as Dictionary).get("raghavan_house", {})
+	var want: bool = h.has("suv") and car.vehicle != "luxury_suv" and step < int(h.get("suv_until", 1 << 30))
+	if not want:
+		if is_instance_valid(_suv):
+			_suv.queue_free()
+		_suv = null
+		return
+	if is_instance_valid(_suv):
+		return
+	var at: Array = h["suv"]
+	if Vector2(car.global_position.x - float(at[0]), car.global_position.z - float(at[1])).length() > 160.0:
+		return
+	var g0: float = city.streamer.height_at(float(at[0]) + 7.0 * float(at[2]), float(at[1]) + 7.0 * float(at[3]))   # (the drive)
+	if is_nan(g0):
+		return
+	var g: float = city.streamer.ground_near(float(at[0]), g0, float(at[1]), 1.2, 2.0)      # (under the porch's roof)
+	var ps := load(str((car.SPECS["luxury_suv"] as Dictionary)["glb"])) as PackedScene
+	_suv = Node3D.new()
+	_suv.name = "SirSuv"
+	add_child(_suv)
+	_suv.global_transform = Transform3D(Basis.looking_at(-Vector3(float(at[2]), 0.0, float(at[3])).normalized(), Vector3.UP),
+		Vector3(float(at[0]), g if not is_nan(g) else g0, float(at[1])))
+	var m := ps.instantiate() as Node3D
+	m.rotation.y = -PI / 2.0                             # (the glb's nose is +X: jeep.gd turns it so)
+	_suv.add_child(m)
+	var b := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(1.95, 1.5, 4.8)
+	cs.shape = bx
+	cs.position.y = 0.95
+	b.add_child(cs)
+	_suv.add_child(b)
+	print("STORY sir's SUV in his porch")
 
 
 func _park_copy() -> void:
@@ -2807,6 +2865,7 @@ func _park_copy() -> void:
 	if ps == null:
 		return
 	var at: Vector3 = car.global_position
+	_copy_at = [at.x, at.z, car.forward().x, car.forward().z]
 	var g: float = city.streamer.height_at(at.x, at.z)
 	var model := car.get_node_or_null("Model") as Node3D   # (jeep.gd: the glb under the body, turned a quarter)
 	_parked_copy = ps.instantiate() as Node3D
@@ -5362,8 +5421,19 @@ func _drive(dt: float) -> void:
 	if cur.get("comfort", false):
 		_comfort(dt)
 		_ride_talk(dt)
+	_sir_suv()
+	var place: Dictionary = data["places"][cur["to"]]
+	var spot: Array = place.get("park", [])                # (a two-wheeler's by the kerb; a car's inside, in the porch)
+	if car.get("two_wheeler") != true and place.has("park_car"):
+		spot = place["park_car"]
+		p = Vector3(float(spot[0]), 0.0, float(spot[1]))
+		map.pin = Vector2(p.x, p.z)
+		_beam.global_position.x = p.x
+		_beam.global_position.z = p.z
+	if not spot.is_empty():
+		_park_mark(spot)
 	var d := Vector2(car.global_position.x - p.x, car.global_position.z - p.z).length()
-	var r := float(cur.get("radius", 40.0)) + (60.0 if _skip else 0.0)
+	var r := (float(cur.get("radius", 40.0)) if spot.is_empty() else PARK_NEAR) + (60.0 if _skip else 0.0)
 	if _skip and not _jumped:                            # (testing: not there until the car is set down)
 		return
 	if d < r and absf(car.speed) < 1.5:
@@ -5381,6 +5451,88 @@ func _drive(dt: float) -> void:
 			stars = clampf(5.0 - _pen - float((fines.challans.size() if fines else 0) - _challans0), 1.0, 5.0)
 			pass                                         # (his word on the ride is the verdict: comfort_verdict)
 		_next()
+
+
+## A place with a parking spot of its own ("park": [x, z, fx, fz], the way he'd face): a box painted on the road there
+## with a P in it, the size of what he's driving; stopped in it (or within PARK_NEAR m of its middle) and he's there.
+## (The user, 2026-12-24: "give me a mark to park my vehicle", at Raghavan's gate.)
+const PARK_NEAR := 3.0
+const PARK_SHOW := 60.0
+var _mark_box: Node3D
+var _mark_at := []
+
+
+func _unmark() -> void:
+	if is_instance_valid(_mark_box):
+		_mark_box.queue_free()
+	_mark_box = null
+
+
+func _park_mark(spot: Array) -> void:
+	var c := Vector2(float(spot[0]), float(spot[1]))
+	var d := Vector2(car.global_position.x, car.global_position.z).distance_to(c)
+	(_beam.material_override as StandardMaterial3D).albedo_color.a = 0.28 * clampf((d - 6.0) / 30.0, 0.0, 1.0)    # (near, the box itself shows the place)
+	if d > PARK_SHOW:
+		return
+	if goal.visible and cur.has("goal"):
+		goal.text = tr_(cur["goal"]) + "\n" + ("Park in the box marked P" if lang == "en" else "P குறி போட்ட கட்டத்துல நிறுத்துங்க")
+	if is_instance_valid(_mark_box) and _mark_at == spot:
+		return
+	if is_nan(city.streamer.height_at(c.x, c.y)):
+		return
+	_unmark()
+	_mark_at = spot
+	var f := Vector2(float(spot[2]), float(spot[3])).normalized()
+	var r := Vector2(-f.y, f.x)
+	var two: bool = car.get("two_wheeler") == true
+	var hw := 0.75 if two else 1.35
+	var hl := 1.35 if two else 2.8
+	var out := c - f * 8.0                                  # (the open way in to it: its height)
+	var y0: float = city.streamer.height_at(out.x, out.y)
+	if is_nan(y0):
+		y0 = car.global_position.y
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var pt := func(x: float, z: float) -> Vector3:
+		var q := c + r * x + f * z
+		var g: float = city.streamer.ground_near(q.x, y0, q.y, 1.2, 2.0)   # (under a porch's roof, not on it)
+		return Vector3(q.x, (g if not is_nan(g) else y0) + 0.035, q.y)
+	var bar := func(x0: float, z0: float, x1: float, z1: float) -> void:     # (a painted strip, laid to the road)
+		var n := maxi(1, ceili((z1 - z0) / 0.7))
+		for i in n:
+			var za := lerpf(z0, z1, float(i) / n)
+			var zb := lerpf(z0, z1, float(i + 1) / n)
+			var a: Vector3 = pt.call(x0, za)
+			var b: Vector3 = pt.call(x1, za)
+			var e: Vector3 = pt.call(x1, zb)
+			var h: Vector3 = pt.call(x0, zb)
+			for v in [a, b, e, a, e, h]:
+				st.add_vertex(v)
+	var w := 0.1
+	bar.call(-hw, -hl, -hw + w, hl)
+	bar.call(hw - w, -hl, hw, hl)
+	bar.call(-hw, -hl, hw, -hl + w)
+	bar.call(-hw, hl - w, hw, hl)
+	var u := 0.11 if two else 0.2                            # (the P, read from behind: its stem on the left)
+	bar.call(-2.0 * u, -3.0 * u, -u, 3.0 * u)
+	bar.call(-u, 2.0 * u, 1.4 * u, 3.0 * u)
+	bar.call(-u, -0.5 * u, 1.4 * u, 0.5 * u)
+	bar.call(1.4 * u, 0.0, 2.3 * u, 2.5 * u)
+	var mi := MeshInstance3D.new()
+	mi.name = "ParkMark"
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 0.8, 0.25)
+	m.roughness = 0.7
+	m.emission_enabled = true                                # (seen at night as well)
+	m.emission = Color(1.0, 0.7, 0.15)
+	m.emission_energy_multiplier = 0.55
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mark_box = mi
+	add_child(mi)
 
 
 ## A passenger feels harsh changes of speed or direction: over 3.5 m/s² costs comfort while it lasts, a sudden

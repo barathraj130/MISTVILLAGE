@@ -110,6 +110,7 @@ const UNDER_FAR := 70.0                    # the shrubs: near only
 const FILL_CELL := 2.0
 const FILL_MIX := {"canopy": 1.1, "under": 3.5,
 	"species": {"banyan": 0.12, "tamarind": 0.24, "neem": 0.22, "rain": 0.12, "bamboo": 0.18, "gul": 0.04, "palm": 0.08}}
+var near_roads := {}                       # tile → x0, z0, x1, z1, half width, ... (tools/citygen/nearroads.py)
 var water_polys: Array = []                # [PackedVector2Array, Rect2]: tanks and lakes (assets/city/water.bin)
 var story_spots: Array = []                # Vector2: the story's places (slice.json, prologue.json "places"): kept clear
 var bike_meshes: Array = []                # parked scooters and motorcycles
@@ -186,6 +187,11 @@ func _ready() -> void:
 	if FileAccess.file_exists(DIR + "overlaps.json") and not "--oldoverlaps" in OS.get_cmdline_user_args():
 		var oj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "overlaps.json"))
 		overlaps = oj if oj is Dictionary else {}
+	var nf := FileAccess.open(DIR + "nearroads.bin", FileAccess.READ)   # the next tiles' roads that reach into each (_forest)
+	if nf and nf.get_buffer(4).get_string_from_ascii() == "CNRD":
+		for _i in nf.get_32():
+			var nb := nf.get_buffer(12)
+			near_roads[Vector2i(nb.decode_s32(0), nb.decode_s32(4))] = nf.get_buffer(nb.decode_s32(8) * 20).to_float32_array()
 	if FileAccess.file_exists(DIR + "surfaces.json"):        # what the roads that aren't asphalt are made of
 		var sj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "surfaces.json"))
 		if sj is Dictionary:
@@ -584,17 +590,26 @@ func _build(k: Vector2i) -> void:
 	_raise_flyovers(roads)
 	var out := {}
 	var fill := _fill_mask(k, roads, blds, walks, juncs, props, yards, life)   # (the city fill's keep-clear map)
+	out["road_segs"] = _road_segs(roads)
+	var jt := []                                              # the junctions' asphalt: its triangles, flat
+	for jn in juncs:
+		var jq: PackedFloat32Array = jn
+		for i in range(0, jq.size() - 8, 9):
+			jt.append(PackedVector2Array([Vector2(jq[i], jq[i + 2]), Vector2(jq[i + 3], jq[i + 5]), Vector2(jq[i + 6], jq[i + 8])]))
+	out["junc_tris"] = jt
 	_ground(k, hn, h, out, fill)
 	_roads(roads, out, k)
 	_buildings(blds, out)
 	walks = _clear_separators(walks, roads)
-	_walks(walks, out, [k, hn, h, float(index["hstep"]), tile])
+	_walks(walks + _end_walks(roads, walks, k, out), out, [k, hn, h, float(index["hstep"]), tile])
 	out["walks_raw"] = walks                                  # (the footpaths' lines, for the people walking them)
 	_junctions(juncs, out)
 	_props(props, out)
 	_yards(yards, out, [k, hn, h, float(index["hstep"]), tile], roads)
 	_forest(k, hn, h, out, fill)
 	_life(life, out, roads)
+	if _ra_on:
+		_ra_keep(k, out, life)
 	_potholes(roads, out)
 	_wires(wires, out)
 	out["roads_raw"] = roads
@@ -609,7 +624,7 @@ func _ground(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 	var step: float = float(index["hstep"])
 	var x0 := k.x * tile
 	var z0 := k.y * tile
-	h = _level(x0, z0, n, step, h)
+	h = _level(x0, z0, n, step, h, _segs_here(k, out))
 	var v := PackedVector3Array()
 	var nm := PackedVector3Array()
 	var idx := PackedInt32Array()
@@ -744,6 +759,12 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 				if miter.has(q):                                    # (meeting the next road end to end: one shared edge)
 					t = miter[q][0]
 					sc = miter[q][1]
+				elif q > 0 and q < cnt - 1 and not _oldbends:
+					var ta := Vector3(pts[q].x - pts[q - 1].x, 0, pts[q].z - pts[q - 1].z).normalized()   # (a bend in it: its
+					var tb := Vector3(pts[q + 1].x - pts[q].x, 0, pts[q + 1].z - pts[q].z).normalized()   #  full width round
+					if ta.dot(tb) < 0.985 and ta.dot(tb) > -0.9:                                          #  the corner; it
+						t = (ta + tb).normalized()                                                        #  pinched there, a
+						sc = 1.0 / maxf(t.dot(ta), 0.6)                                                   #  wedge of land open)
 				var l := Vector3(t.z, 0, -t.x).normalized()
 				if q > 0:
 					along += pts[q].distance_to(pts[q - 1])
@@ -757,15 +778,20 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 				var u0 := 0.0                                   # (where another road covers part of it, only the rest is
 				var u1 := he / 3.0                              #  laid, the lines on it staying where they were)
 				var dn := Vector3.ZERO
+				var sl := sc
+				var sr := sc
 				if r.has("trim"):
 					var tm: Vector3 = r["trim"][q]
+					if not miter.has(q):                          # (a bend: the side another road covers stays as cut)
+						sl = sc if tm.y > hl - 0.02 else 1.0
+						sr = sc if tm.x > hr - 0.02 else 1.0
 					u0 = (hl - tm.y) / 6.0
 					u1 = (hl + tm.x) / 6.0
 					hl = tm.y
 					hr = tm.x
 					dn.y = -tm.z
-				v.append(pts[q] + l * hl * sc + dn)
-				v.append(pts[q] - l * hr * sc + dn)
+				v.append(pts[q] + l * hl * sl + dn)
+				v.append(pts[q] - l * hr * sr + dn)
 				nm.append(Vector3.UP)
 				nm.append(Vector3.UP)
 				var cl_l := col                                 # (blue under a half: that edge has more road beyond it,
@@ -1389,10 +1415,11 @@ func _medians(roads: Array, out: Dictionary) -> void:
 	var yellow := Color(0.85, 0.66, 0.08)
 	var soil := Color(0.3, 0.22, 0.15)
 	var gaps := _median_gaps(roads)
+	var jtris: Array = out.get("junc_tris", []) if not "--oldmedians" in OS.get_cmdline_user_args() else []
 	for ri in roads.size():
 		var r: Dictionary = roads[ri]
 		if r.has("edge") and not r.get("fly", false):
-			_half_median(r, t, faces, plants)
+			_half_median(r, t, faces, plants, jtris)
 			continue
 		if not _has_median(r):
 			continue
@@ -1427,6 +1454,8 @@ func _medians(roads: Array, out: Dictionary) -> void:
 				if Geometry2D.get_closest_point_to_segment(gp, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(gp) < float(g[1]):
 					shut = true
 					break
+			if not shut and _in_junction((a.x + b.x) * 0.5, (a.z + b.z) * 0.5, jtris):   # (none out in a junction)
+				shut = true
 			if shut:
 				_gap_n += 1
 				continue
@@ -1470,7 +1499,7 @@ func _medians(roads: Array, out: Dictionary) -> void:
 
 ## A divided road's own half of the median between its two carriageways (tools/citygen/divided.py): the kerb on its
 ## side, the planted top as far as the middle, an end where it stops for a junction. The other half is the other road's.
-func _half_median(r: Dictionary, t: Array, faces: PackedVector3Array, plants: Array) -> void:
+func _half_median(r: Dictionary, t: Array, faces: PackedVector3Array, plants: Array, jtris: Array) -> void:
 	var p: PackedFloat32Array = r["p"]
 	var ed: PackedVector3Array = r["edge"]
 	var cnt := ed.size()
@@ -1490,11 +1519,15 @@ func _half_median(r: Dictionary, t: Array, faces: PackedVector3Array, plants: Ar
 		var rt := Vector3(p[a + 2] - p[b + 2], 0, p[b] - p[a]).normalized()   # the driver's right
 		kerb.append(at + rt * ed[q].x)
 		mid.append(at + rt * (ed[q].x + absf(ed[q].z) + 0.15))
+	var shut := []                                            # (out in a junction's asphalt: none there, the user
+	for q in cnt - 1:                                         #  2026-12-24, "plants are in the middle" of the road)
+		var mm := (mid[q] + mid[q + 1]) * 0.5
+		shut.append(ed[q].z < 0.3 or ed[q + 1].z < 0.3 or _in_junction(mm.x, mm.z, jtris))
 	var along: float = r["a0"]
 	for q in cnt - 1:
 		var a0 := along
 		along += Vector2(p[q * 3 + 3] - p[q * 3], p[q * 3 + 5] - p[q * 3 + 2]).length()
-		if ed[q].z < 0.3 or ed[q + 1].z < 0.3 or along - a0 < 0.05:
+		if shut[q] or along - a0 < 0.05:
 			continue
 		var ka := kerb[q]
 		var kb := kerb[q + 1]
@@ -1509,10 +1542,10 @@ func _half_median(r: Dictionary, t: Array, faces: PackedVector3Array, plants: Ar
 			var c1 := ka.lerp(kb, float(i + 1) / steps)
 			_quad(t, c0 - dn, c1 - dn, c1 + up, c0 + up, side, black if (int(a0) + i) % 2 == 0 else yellow, z, z, z, z, z)
 		var fw := (kb - ka).normalized()
-		if q == 0 and a0 < 0.05 or q > 0 and ed[q - 1].z < 0.3:
+		if q == 0 and a0 < 0.05 or q > 0 and shut[q - 1]:
 			_quad(t, ka - dn, ma - dn, ma + up, ka + up, -fw, yellow, z, z, z, z, z)
 			faces.append_array([ka, ma, ma + up, ka, ma + up, ka + up])
-		if q == cnt - 2 and along > float(r["len"]) - 0.05 or q < cnt - 2 and ed[q + 2].z < 0.3:
+		if q == cnt - 2 and along > float(r["len"]) - 0.05 or q < cnt - 2 and shut[q + 1]:
 			_quad(t, kb - dn, mb - dn, mb + up, kb + up, fw, yellow, z, z, z, z, z)
 			faces.append_array([kb, mb, mb + up, kb, mb + up, kb + up])
 		if fw.x + fw.z * 0.01 > 0.0:                          # (the shrubs, every 3 m down the middle: one road plants them)
@@ -1742,6 +1775,76 @@ func _apron(kb: Array, faces: PackedVector3Array, g: Array, p0: Vector3, p1: Vec
 		return                                          # (level with the ground already)
 	_quad(kb, p0, p1, q[1], q[0], Vector3.UP, col, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 	faces.append_array([p0, p1, q[1], p0, q[1], q[0]])
+
+
+## Where a road simply stops and a footpath runs up beside it, the footpath goes on across the end of it (it stopped too,
+## and the asphalt ended square against the grass: the user, 2026-12-24, by Raghavan's gate).
+func _end_walks(roads: Array, walks: Array, k: Vector2i, out: Dictionary) -> Array:
+	var add := []
+	if "--oldends" in OS.get_cmdline_user_args():
+		return add
+	var segs: Array = out["road_segs"]
+	var tips := []                                            # each footpath's two ends: [place, the footpath]
+	for wk in walks:
+		if int(wk[0]) & 8 == 0 and (wk[2] as PackedFloat32Array).size() >= 6:
+			var wp: PackedFloat32Array = wk[2]
+			tips.append([Vector3(wp[0], wp[1], wp[2]), wk])
+			tips.append([Vector3(wp[wp.size() - 3], wp[wp.size() - 2], wp[wp.size() - 1]), wk])
+	for r in roads:
+		var p: PackedFloat32Array = r["p"]
+		var n := p.size() / 3
+		if n < 2 or r.get("fly", false) or r.get("under", false) or r.has("edge"):
+			continue
+		for at_end in [false, true]:
+			if float(r["c1"] if at_end else r["c0"]) > 0.0:
+				continue
+			var q := n - 1 if at_end else 0
+			var b := n - 2 if at_end else 1
+			var e := Vector3(p[q * 3], p[q * 3 + 1], p[q * 3 + 2])
+			var o := Vector3(e.x - p[b * 3], 0, e.z - p[b * 3 + 2]).normalized()
+			if minf(fposmod(e.x, tile), fposmod(-e.x, tile)) < 4.0 or minf(fposmod(e.z, tile), fposmod(-e.z, tile)) < 4.0:
+				continue                                      # (it goes on in the next tile)
+			var on := e + o * 1.5
+			if _on_road(on.x, on.z, segs, 0.0) and not _only_road(on, segs, e) or _in_junction(on.x, on.z, out["junc_tris"]):
+				continue                                      # (another road carries on from it)
+			var ln := Vector3(o.z, 0, -o.x)
+			var half := float(r["w"]) * 0.5
+			var best: Array = []
+			var bd := 3.0
+			for tp in tips:
+				for s in [1.0, -1.0]:
+					var side: Vector3 = e + ln * (half + 0.25 + float(tp[1][1]) * 0.5) * float(s)
+					var d := Vector2(side.x - tp[0].x, side.z - tp[0].z).length()
+					if d < bd and absf(tp[0].y - e.y) < 1.0:
+						bd = d
+						best = tp
+			if best.is_empty():
+				continue
+			var w: float = best[1][1]
+			var far := half + 0.25 + w * 0.5
+			var run := PackedFloat32Array()
+			var m := ceili(far * 2.0)
+			for i in m + 1:                                   # (from its right to its left, the road on this one's right)
+				var c := e + ln * lerpf(-far, far, float(i) / m) + o * (0.25 + w * 0.5)
+				if not _on_road(c.x, c.z, segs, w * 0.5 + 0.15) or _only_road(c, segs, e):
+					run.append_array([c.x, best[0].y, c.z])
+				elif run.size() < 6:
+					run.clear()
+				else:
+					break
+			if run.size() >= 9:
+				add.append([(int(best[1][0]) & ~3) | 4, w, run])
+	return add
+
+
+## Is the only road at q the one that ends at e (its last piece's round end)?
+static func _only_road(q: Vector3, segs: Array, e: Vector3) -> bool:
+	for sg in segs:
+		if (sg[0] as Vector3).distance_squared_to(e) < 0.01 or (sg[1] as Vector3).distance_squared_to(e) < 0.01:
+			continue
+		if _on_road(q.x, q.z, [sg], 1.05):
+			return false
+	return true
 
 
 ## Footpath strips: paver top, a skirt down the outer edge into the ground, and the kerb on the road side
@@ -3456,8 +3559,10 @@ func _landmark_lot(c: Vector2) -> bool:
 ## The ground under a landmark levelled to its floor ("pad": [x0, x1, y0, y1] of the design, Blender metres), easing
 ## back to the land around over LEVEL_EASE metres: real buildings stand on levelled lots, not on the DEM's slopes.
 const LEVEL_EASE := 6.0
-func _level(x0: float, z0: float, n: int, step: float, h: PackedFloat32Array) -> PackedFloat32Array:
-	var out := h
+## The ground under a road, and the grid points round it that shape it there, is never raised: a plot's level ran on
+## over the road as grass (at Raghavan's gate: the user, 2026-12-24, "road and land connect also missing").
+func _level(x0: float, z0: float, n: int, step: float, h: PackedFloat32Array, segs: Array) -> PackedFloat32Array:
+	var out := h.duplicate()
 	for lm in landmarks:
 		if not lm.has("pad"):
 			continue
@@ -3479,8 +3584,33 @@ func _level(x0: float, z0: float, n: int, step: float, h: PackedFloat32Array) ->
 				if d >= LEVEL_EASE:
 					continue
 				var t := smoothstep(0.0, 1.0, d / LEVEL_EASE)
-				out[i * n + j] = lerpf(float(lm["y"]) - 0.05, out[i * n + j], t)
+				var to := lerpf(float(lm["y"]) - 0.05, out[i * n + j], t)
+				if to > h[i * n + j] and not _oldlevel and _on_road(x0 + j * step, z0 + i * step, segs, step * 1.05):
+					to = h[i * n + j]
+				out[i * n + j] = to
 	return out
+
+
+var _oldbends := "--oldbends" in OS.get_cmdline_user_args()
+var _oldlevel := "--oldlevel" in OS.get_cmdline_user_args()   # (testing: as before)
+
+
+## The roads that matter in a tile: its own, and the next tiles' that reach into it.
+func _segs_here(k: Vector2i, out: Dictionary) -> Array:
+	var segs: Array = (out.get("road_segs", []) as Array).duplicate()
+	var nr: PackedFloat32Array = near_roads.get(k, PackedFloat32Array())
+	for q in range(0, nr.size(), 5):
+		segs.append([Vector3(nr[q], 0, nr[q + 1]), Vector3(nr[q + 2], 0, nr[q + 3]), nr[q + 4]])
+	return segs
+
+
+static func _in_junction(x: float, z: float, tris: Array) -> bool:
+	var q := Vector2(x, z)
+	for t in tris:
+		var a: Vector2 = t[0]
+		if absf(a.x - x) < 60.0 and absf(a.y - z) < 60.0 and Geometry2D.point_is_inside_triangle(q, a, t[1], t[2]):
+			return true
+	return false
 
 
 func _forest_setup() -> void:
@@ -3809,7 +3939,8 @@ func _forest(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 	if mine.is_empty() and fill.is_empty():
 		return
 	var step: float = float(index["hstep"])
-	var hl := _level(x0, z0, n, step, h)
+	var segs := _segs_here(k, out)
+	var hl := _level(x0, z0, n, step, h, segs)
 	var gh := func(x: float, z: float) -> float:        # (the tile's own levelled ground, as its mesh is drawn)
 		var fx := clampf((x - x0) / step, 0.0, n - 1.001)
 		var fz := clampf((z - z0) / step, 0.0, n - 1.001)
@@ -3822,6 +3953,8 @@ func _forest(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 		return lerpf(a, b, tz)
 	var groups := {}
 	var placed := 0
+	var jtris: Array = out.get("junc_tris", [])
+	var notree := "--treesinroad" in OS.get_cmdline_user_args()     # (testing: as before)
 	for layer in [["canopy", FOREST_GRID], ["under", UNDER_GRID]]:
 		var g: float = layer[1]
 		var gx0 := floori(x0 / g)
@@ -3846,6 +3979,9 @@ func _forest(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 				var dens: float = float(mix["canopy" if layer[0] == "canopy" else "under"]) * g * g / 100.0
 				if _hash2(gi, gj, 3.0) > dens:
 					continue
+				if not notree and _on_road(px, pz, segs, 1.8 if layer[0] == "canopy" else 1.2) \
+						or not notree and _in_junction(px, pz, jtris):   # (no tree or bush in a road:
+					continue                                  #  the user, 2026-12-24; the pockets' outlines run over them)
 				var mi := -1
 				var sc := 1.0
 				if layer[0] == "canopy":
@@ -3915,6 +4051,104 @@ func _forest(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 			if c == 0:
 				free += 1
 		print("FILL tile %s: %d of %d cells free (%.0f%%), %d planted, pockets %d" % [str(k), free, fill.size(), 100.0 * free / maxi(fill.size(), 1), placed, mine.size()])
+
+
+## (testing) --roadaudit: once the tiles round the start are in, every road in them checked: plants standing on a
+## carriageway (forest, yards), and places across it where the land shows instead of asphalt (a ray down every 2 m,
+## five across). "ROADAUDIT ..." with the worst places, then it quits.
+var _ra_on := " ".join(OS.get_cmdline_user_args()).contains("--roadaudit")
+var _ra := {}                                    # tile → [road segments, plants [x, z]]
+var _ra_mx := Mutex.new()
+
+
+func _ra_keep(k: Vector2i, out: Dictionary, life: Array) -> void:
+	var pl := []                                 # [kind, x, z]
+	for tr in out.get("forest", []):
+		if int(tr[1]) == 0:
+			for t in tr[0].xforms:
+				pl.append(["forest", t.origin.x, t.origin.z])
+	for tr in out.get("trees", []):
+		for t in (tr[0] if tr is Array else tr).xforms:
+			pl.append(["yard tree", t.origin.x, t.origin.z])
+	if out.has("sep_plants"):
+		for t in out["sep_plants"].xforms:
+			pl.append(["separator shrub", t.origin.x, t.origin.z])
+	if out.has("median_plants"):
+		for t in out["median_plants"].xforms:
+			pl.append(["median shrub", t.origin.x, t.origin.z])
+	for rec in life:
+		var nm: String = life_names[rec[0]] if rec[0] < life_names.size() else ""
+		if nm.begins_with("veg_") or nm.begins_with("city_palm"):
+			if not _on_road(rec[1][0], rec[1][2], out.get("road_segs", []), 0.6):
+				pl.append(["street tree", rec[1][0], rec[1][2]])
+	var js: Array = out["junc_tris"]
+	_ra_mx.lock()
+	var gs: HeightMapShape3D = out["ground_shape"]
+	_ra[k] = [out.get("road_segs", []), pl, js, [k, gs.map_width, gs.map_data, float(index["hstep"]), tile]]
+	_ra_mx.unlock()
+
+
+func _ra_ground(k: Vector2i, at: Vector3) -> bool:       # (is what's seen there the land, not asphalt laid lower)
+	return absf(_ground_at(_ra[k][3], at.x, at.z) - at.y) < 0.004
+
+
+func _road_audit() -> void:
+	var all := []
+	for k in _ra:
+		all.append_array(_ra[k][0])
+	var alljs := []
+	for k in _ra:
+		alljs.append_array(_ra[k][2])
+	var n := {}
+	var on := {}
+	var inj := {}
+	for k in _ra:
+		var rect := Rect2(k.x * tile - 12.0, k.y * tile - 12.0, tile + 24.0, tile + 24.0)
+		var near := []
+		for sg in all:
+			if Rect2(minf(sg[0].x, sg[1].x), minf(sg[0].z, sg[1].z), absf(sg[0].x - sg[1].x), absf(sg[0].z - sg[1].z)).grow(0.1).intersects(rect):
+				near.append(sg)
+		for q in _ra[k][1]:
+			n[q[0]] = int(n.get(q[0], 0)) + 1
+			if _on_road(q[1], q[2], near, -1.0 if str(q[0]).contains("shrub") else 0.0):
+				on[q[0]] = on.get(q[0], []) + ["%.0f,%.0f" % [q[1], q[2]]]
+			for jp in _ra[k][2]:
+				if Geometry2D.is_point_in_polygon(Vector2(q[1], q[2]), jp):
+					inj[q[0]] = inj.get(q[0], []) + ["%.0f,%.0f" % [q[1], q[2]]]
+					break
+	for kd in n:
+		print("ROADAUDIT %s: %d, on a road %d %s, in a junction %d %s" % [kd, n[kd], on.get(kd, []).size(), str(on.get(kd, []).slice(0, 7)), inj.get(kd, []).size(), str(inj.get(kd, []).slice(0, 7))])
+	var space := get_world_3d().direct_space_state
+	var bad := {}
+	var tot := 0
+	var holes := 0
+	for k in _ra:
+		if not loaded.has(k):
+			continue
+		for sg in _ra[k][0]:
+			var a: Vector3 = sg[0]
+			var b: Vector3 = sg[1]
+			var L := Vector2(b.x - a.x, b.z - a.z).length()
+			if L < 0.1:
+				continue
+			var side := Vector3((b.z - a.z) / L, 0, -(b.x - a.x) / L)
+			for i in ceili(L / 2.0):
+				var c := a.lerp(b, minf((i + 0.5) * 2.0 / L, 1.0))
+				for f in [-0.88, -0.5, 0.0, 0.5, 0.88]:
+					var q: Vector3 = c + side * (float(sg[2]) * float(f))
+					var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3.UP * 1.2, q + Vector3.DOWN * 3.0))
+					tot += 1
+					if hit.is_empty() or hit["position"].y < q.y + 0.045 and not hit["collider"] is AnimatableBody3D and _ra_ground(k, hit["position"]):
+						holes += 1
+						var key := Vector2i(roundi(q.x / 6.0), roundi(q.z / 6.0))
+						if not bad.has(key):
+							bad[key] = [0, q, -9.0 if hit.is_empty() else hit["position"].y - q.y, f]
+						bad[key][0] += 1
+	var l := bad.values()
+	l.sort_custom(func(x, y): return x[0] > y[0])
+	print("ROADAUDIT land where road should be: %d of %d points (%.2f%%), %d places" % [holes, tot, 100.0 * holes / maxf(tot, 1), l.size()])
+	for e in l.slice(0, 25):
+		print("ROADAUDIT   %d at %.1f,%.1f  %.2f under the line, across %.2f" % [e[0], e[1].x, e[1].z, e[2], e[3]])
 
 
 func _far_ground_follow() -> void:

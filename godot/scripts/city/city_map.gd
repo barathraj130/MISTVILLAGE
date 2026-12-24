@@ -180,7 +180,7 @@ func _process_timed(_dt: float) -> void:
 	if pin == null:
 		route = PackedVector2Array()
 		_route_pin = null
-	elif target and _g_ready and not _g_busy and (_route_t <= 0.0 or _route_pin != pin):
+	elif target and _g_ready and not _g_busy and (_route_t <= 0.0 or _pin_moved()):
 		_route_t = 3.0                               # (again every few seconds: from where he is now)
 		_route_pin = pin
 		_g_busy = true
@@ -210,6 +210,11 @@ func _process_timed(_dt: float) -> void:
 	if target and not full_open:
 		mini.queue_redraw()
 		mini_show.queue_redraw()
+
+
+## The destination is somewhere else than the route was made for (not just someone walking about: that waits its turn).
+func _pin_moved() -> bool:
+	return _route_pin == null or (_route_pin as Vector2).distance_to(pin) > 60.0
 
 
 ## The way to the destination along the map's own roads, every one (the traffic's graph has only the streets
@@ -302,43 +307,75 @@ func _build_graph() -> void:
 	set_deferred("_g_ready", true)
 
 
-func _g_nearest(p: Vector2) -> int:
-	var best := -1
+## The piece of road nearest a point: [its two ends' nodes, the point on it, how dear it is per metre], or [].
+func _g_nearest(p: Vector2) -> Array:
+	var bi := -1
+	var bj := -1
 	var bd := INF
 	for i in _g_pos.size():
-		var d := _g_pos[i].distance_squared_to(p)
-		if d < bd:
-			bd = d
-			best = i
-	return best
+		var a := _g_pos[i]
+		for j in (_g_adj[i] as PackedInt32Array):
+			if j < i:
+				continue
+			var b := _g_pos[j]
+			var reach := sqrt(bd) if bd < INF else INF       # (too far off whichever way it runs: not measured)
+			if minf(a.x, b.x) - p.x > reach or p.x - maxf(a.x, b.x) > reach \
+					or minf(a.y, b.y) - p.y > reach or p.y - maxf(a.y, b.y) > reach:
+				continue
+			var d := Geometry2D.get_closest_point_to_segment(p, a, b).distance_squared_to(p)
+			if d < bd:
+				bd = d
+				bi = i
+				bj = j
+	if bi < 0:
+		return []
+	var w: float = _g_w[bi][(_g_adj[bi] as PackedInt32Array).find(bj)]
+	return [bi, bj, Geometry2D.get_closest_point_to_segment(p, _g_pos[bi], _g_pos[bj]),
+		w / maxf(_g_pos[bi].distance_to(_g_pos[bj]), 0.01)]
 
 
+## The route starts where he is on his piece of road, either way along it, and ends so at the destination. (It went
+## from the nearest corner of the roads, as often behind him as ahead: the line flipped about every few seconds as he
+## drove. The user, 2026-12-23: "sometimes map is glitching".)
 func _route_job(from: Vector2, to: Vector2) -> void:
 	var t0 := Time.get_ticks_msec()
 	var a := _g_nearest(from)
 	var b := _g_nearest(to)
 	var out := PackedVector2Array()
-	if a >= 0 and b >= 0:
-		var n := _g_pos.size()
+	if not a.is_empty() and not b.is_empty():
+		var n := _g_pos.size()                           # (n itself: the destination, on its piece of road)
+		var goal: Vector2 = b[2]
 		var g := PackedFloat32Array()
-		g.resize(n)
+		g.resize(n + 1)
 		g.fill(INF)
 		var came := PackedInt32Array()
-		came.resize(n)
+		came.resize(n + 1)
 		came.fill(-1)
 		var done := PackedByteArray()
-		done.resize(n)
-		g[a] = 0.0
-		var heap: Array = [[_g_pos[a].distance_to(_g_pos[b]), a]]
-		var found := a == b
-		while not heap.is_empty() and not found:
+		done.resize(n + 1)
+		var heap: Array = []
+		for e in 2:
+			var s: int = a[e]
+			g[s] = _g_pos[s].distance_to(a[2]) * float(a[3])
+			_heap_push(heap, [g[s] + _g_pos[s].distance_to(goal), s])
+		if (a[0] == b[0] and a[1] == b[1]) or (a[0] == b[1] and a[1] == b[0]):   # (both on the one piece)
+			g[n] = (a[2] as Vector2).distance_to(goal) * float(a[3])
+			_heap_push(heap, [g[n], n])
+		var found := false
+		while not heap.is_empty():
 			var k: int = _heap_pop(heap)[1]
 			if done[k]:
 				continue
 			done[k] = 1
-			if k == b:
+			if k == n:
 				found = true
 				break
+			if k == b[0] or k == b[1]:
+				var last := g[k] + _g_pos[k].distance_to(goal) * float(b[3])
+				if last < g[n]:
+					g[n] = last
+					came[n] = k
+					_heap_push(heap, [last, n])
 			var nb: PackedInt32Array = _g_adj[k]
 			var cw: PackedFloat32Array = _g_w[k]
 			for j in nb.size():
@@ -349,13 +386,14 @@ func _route_job(from: Vector2, to: Vector2) -> void:
 				if ng < g[m]:
 					g[m] = ng
 					came[m] = k
-					_heap_push(heap, [ng + _g_pos[m].distance_to(_g_pos[b]), m])
+					_heap_push(heap, [ng + _g_pos[m].distance_to(goal), m])
 		if found:
-			var k := b
+			out.append(goal)
+			var k := came[n]
 			while k >= 0:
 				out.append(_g_pos[k])
 				k = came[k]
-			out.append(from)
+			out.append(a[2])
 			out.reverse()
 			out.append(to)
 	if OS.is_debug_build() and "--maproute" in OS.get_cmdline_user_args():
@@ -365,11 +403,44 @@ func _route_job(from: Vector2, to: Vector2) -> void:
 
 func _route_done(r: PackedVector2Array, to: Vector2) -> void:
 	_g_busy = false
-	if pin == null or (pin as Vector2) != to:
+	if pin == null or (pin as Vector2).distance_to(to) > 60.0:   # (a pin on someone walking: still the way there)
 		return
 	route = r
 	if full_open:
 		full.queue_redraw()
+
+
+## What's left of the route: from him on, without the part he has driven since it was worked out.
+func _route_ahead(me: Vector2) -> PackedVector2Array:
+	var best := -1
+	var at := Vector2.ZERO
+	var bd := 40.0
+	var along := 0.0
+	for i in route.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(me, route[i], route[i + 1])
+		var d := q.distance_to(me)
+		if d < bd - 0.5:
+			bd = d
+			best = i
+			at = q
+		along += route[i].distance_to(route[i + 1])
+		if along > 400.0:                                # (only the start of it: not where it passes by again later)
+			break
+	if best < 0:
+		return route
+	var out := PackedVector2Array([at])
+	out.append_array(route.slice(best + 1))
+	return out
+
+
+## Where he is drawn this frame (between two physics steps, as the world shows him): not a step ahead of it, in jerks.
+func _me() -> Vector2:
+	var o := _shown().origin
+	return Vector2(o.x, o.z)
+
+
+func _shown() -> Transform3D:
+	return target.get_global_transform_interpolated() if target.is_inside_tree() else target.global_transform
 
 
 static func _heap_push(h: Array, item: Array) -> void:
@@ -615,6 +686,7 @@ func _go(i: int) -> void:
 func _heading() -> float:
 	"""the direction the target faces, as an angle on the map (x east, y = world z south)"""
 	var f: Vector3 = target.call("forward") if target.has_method("forward") else -target.global_transform.basis.z
+	f = _shown().basis * (target.global_basis.inverse() * f)
 	return atan2(f.z, f.x)
 
 
@@ -655,7 +727,7 @@ func _draw_mini_timed() -> void:
 	mini.draw_rect(Rect2(Vector2.ZERO, sz), BG)
 	if target == null:
 		return
-	var me := Vector2(target.global_position.x, target.global_position.z)
+	var me := _me()
 	var face := _heading()
 	var head := -PI * 0.5 if north_up else face
 	var ppm := sz.x / 600.0
@@ -678,7 +750,7 @@ func _draw_mini_timed() -> void:
 			mini.draw_colored_polygon(poly, WATER)
 	_draw_roads(mini, near, ppm)
 	if route.size() > 1:
-		mini.draw_polyline(route, Color(ROUTE, 0.9), 6.0 * k / ppm, true)
+		mini.draw_polyline(_route_ahead(me), Color(ROUTE, 0.9), 6.0 * k / ppm, true)
 	if pin != null:
 		mini.draw_circle(pin, 10.0 / ppm, Color(DEST, 0.35))
 		mini.draw_circle(pin, 5.5 / ppm, DEST)
@@ -786,7 +858,7 @@ func _draw_full() -> void:
 	_draw_places(sz)
 	if route.size() > 1:
 		var sr := PackedVector2Array()
-		for q in route:
+		for q in (_route_ahead(_me()) if target else route):
 			sr.append(_w2s(q))
 		full.draw_polyline(sr, Color(ROUTE, 0.9), 5.0, true)
 	if pin != null:

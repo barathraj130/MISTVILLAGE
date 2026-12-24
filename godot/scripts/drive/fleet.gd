@@ -75,9 +75,7 @@ static func paint_for(kind: String, rng: RandomNumberGenerator) -> Color:
 	match kind:
 		"taxi":
 			return Color(0.9, 0.72, 0.05) if rng.randf() < 0.5 else Color(0.88, 0.88, 0.86)
-		"auto":
-			return Color(0.1, 0.33, 0.12) if rng.randf() < 0.7 else Color(0.08, 0.08, 0.08)
-		"bus", "lorry":                          # (the AI-made ones wear their own painted texture: one key, one copy)
+		"auto", "bus", "lorry":                          # (the AI-made ones wear their own painted texture: one key, one copy)
 			return Color.WHITE
 	var total := 0
 	for p in CAR_PAINT:
@@ -94,8 +92,8 @@ static func paint_for(kind: String, rng: RandomNumberGenerator) -> Color:
 static func model(kind: String, paint: Color, model_name := "") -> Node3D:
 	if model_name != "":
 		return model_named(model_name, paint)
-	if kind == "auto" and ResourceLoader.exists(DIR % "auto2"):
-		return model_named("auto2", paint)     # the Sketchfab three-wheeler (tools/sketchfab_vehicles.py), its own paint
+	if kind == "auto" and "--oldauto" in OS.get_cmdline_user_args() and ResourceLoader.exists(DIR % "auto2"):
+		return model_named("auto2", paint)     # (testing: the Sketchfab three-wheeler it was till 2026-12-23)
 	return model_named(MODEL[kind], paint)
 
 
@@ -123,12 +121,19 @@ static func _variant(mat: Material, paint: Color) -> Material:
 	if bm == null:
 		return null
 	var nm := bm.resource_name
-	if nm == "AIPaint":                          # (an AI-made one, tools/cars/ai_finish.py: its glass is painted in the
-		var l := clampf(paint.get_luminance() * 1.1, 0.3, 1.0)   #  body's texture, so it takes only a shade: white,
-		var key := "ai%.2f" % l                                   #  silver, grey; never a colour)
+	if nm in ["AIPaint", "AutoPaint", "Material_0"]:
+		# An AI-made one (tools/cars, tools/heavy): its glass is painted in the body's texture, so a car takes only a
+		# shade (white, silver, grey; never a colour), and the others their texture as it is. Their files say nothing
+		# of metal, which glTF reads as all metal: black wherever there's nothing bright to mirror (the user,
+		# 2026-12-24: "change that black car"). Paint, not metal.
+		var l := clampf(paint.get_luminance() * 1.1, 0.3, 1.0) if nm == "AIPaint" else 1.0
+		var key := "ai%.2f_%d" % [l, bm.albedo_texture.get_instance_id() if bm.albedo_texture else 0]
 		if not _mats.has(key):
 			var p := bm.duplicate() as BaseMaterial3D
-			p.albedo_color = Color(l, l, l * 1.01)
+			p.albedo_color = Color(l, l, minf(l * 1.01, 1.0))
+			if not "--metalcars" in OS.get_cmdline_user_args():      # (testing: as it was)
+				p.metallic = 0.0
+				p.roughness = 0.4 if nm == "AIPaint" else 0.55
 			_mats[key] = p
 		return _mats[key]
 	if nm == "Paint":
@@ -191,6 +196,10 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 		var src := model(kind, paint, model_name)
 		var by_mat := {}                         # material → SurfaceTool
 		var kept: Array = []                     # [mesh with materials baked, xf, name, parent name]
+		var rolls := {}                          # a wheel's node → [material → SurfaceTool, AABB in the model's space]
+		var hubs := {}                           # a wheel's node → where its axle is, for loose hubcaps
+		for nd in src.find_children("Wheel_*", "Node3D", true, false):
+			hubs[nd] = _in(nd, src).origin
 		for mi in src.find_children("*", "MeshInstance3D", true, false):
 			var inst := mi as MeshInstance3D
 			var xf := Transform3D()
@@ -208,24 +217,31 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 						mesh.surface_set_material(s, o)
 				kept.append([mesh, xf, String(inst.name), String(inst.get_parent().name)])
 				continue
+			var by := by_mat
+			var wn := _wheel_of(inst, src, xf, hubs)
+			if wn:
+				if not rolls.has(wn):
+					rolls[wn] = [{}, xf * inst.mesh.get_aabb()]
+				rolls[wn][1] = (rolls[wn][1] as AABB).merge(xf * inst.mesh.get_aabb())
+				by = rolls[wn][0]
 			for s in inst.mesh.get_surface_count():
 				var mat: Material = inst.get_surface_override_material(s)
 				if mat == null:
 					mat = inst.mesh.surface_get_material(s)
 				if inst.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
-				if not by_mat.has(mat):
+				if not by.has(mat):
 					var st := SurfaceTool.new()
 					st.begin(Mesh.PRIMITIVE_TRIANGLES)
-					by_mat[mat] = st
-				(by_mat[mat] as SurfaceTool).append_from(inst.mesh, s, xf)
+					by[mat] = st
+				(by[mat] as SurfaceTool).append_from(inst.mesh, s, xf)
 		var am := ArrayMesh.new()
 		for mat in by_mat:
 			var st: SurfaceTool = by_mat[mat]
 			am = st.commit(am)
 			am.surface_set_material(am.get_surface_count() - 1, mat)
 		src.free()
-		_merged[key] = [am, kept]
+		_merged[key] = [am, kept, _axles(rolls)]
 	var root := Node3D.new()
 	var body := MeshInstance3D.new()
 	body.name = "Merged"
@@ -240,5 +256,73 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 		lamp.mesh = k[0]
 		lamp.transform = k[1]
 		holder.add_child(lamp)
+	var wheels := []
+	for w in _merged[key][2]:
+		var wm := MeshInstance3D.new()
+		wm.name = "Roll%d" % wheels.size()
+		wm.mesh = w[0]
+		wm.position = w[1]
+		root.add_child(wm)
+		wheels.append([wm, w[1], w[2], w[3]])
+	root.set_meta("wheels", wheels)
 	return root
+
+
+static func _in(n: Node, root: Node) -> Transform3D:
+	var xf := Transform3D()
+	while n and n != root:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
+
+
+## The wheel a part belongs to (its own "Wheel_*" node, or for a loose hubcap the wheel it sits on), or null.
+static func _wheel_of(inst: Node, src: Node, xf: Transform3D, hubs: Dictionary) -> Node:
+	var n := inst
+	while n and n != src:
+		if String(n.name).begins_with("Wheel_"):
+			return n
+		n = n.get_parent()
+	if String(inst.name).begins_with("Hubcap"):
+		for h in hubs:
+			if (hubs[h] as Vector3).distance_to(xf.origin) < 0.3:
+				return h
+	return null
+
+
+## The wheels as they're drawn: [mesh about its axle, where the axle is, radius, steers]. The front ones each their
+## own (they steer); a back pair as one, turning together (one draw, not two).
+static func _axles(rolls: Dictionary) -> Array:
+	var sets := []                               # [centre, radius, [[material → SurfaceTool], ...]]
+	for wn in rolls:
+		var bb: AABB = rolls[wn][1]
+		var c := bb.get_center()
+		var r := bb.size.y * 0.5
+		var pair = null
+		if c.z < 0.0:
+			for q in sets:
+				if absf((q[0] as Vector3).z - c.z) < 0.12 and (q[0] as Vector3).x * c.x < 0.0:
+					pair = q
+		if pair:
+			pair[0] = Vector3(0, (float(pair[0].y) + c.y) * 0.5, (float(pair[0].z) + c.z) * 0.5)
+			(pair[2] as Array).append(rolls[wn][0])
+		else:
+			sets.append([c, r, [rolls[wn][0]]])
+	var out := []
+	for q in sets:
+		var c: Vector3 = q[0]
+		var by := {}
+		for part in q[2]:
+			for mat in part:
+				if not by.has(mat):
+					by[mat] = SurfaceTool.new()
+					(by[mat] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+				(by[mat] as SurfaceTool).append_from((part[mat] as SurfaceTool).commit(), 0, Transform3D(Basis(), -c))
+		var am := ArrayMesh.new()
+		for mat in by:
+			am = (by[mat] as SurfaceTool).commit(am)
+			am.surface_set_material(am.get_surface_count() - 1, mat)
+		out.append([am, c, q[1], c.z > 0.0])
+	return out
 
