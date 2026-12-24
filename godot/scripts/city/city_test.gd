@@ -2606,7 +2606,7 @@ func _camera_cfg(dt: float) -> Dictionary:
 	_cam_cfg_t -= dt
 	if _cam_cfg.is_empty() or _cam_cfg_t <= 0.0:
 		_cam_cfg_t = 0.5
-		_cam_cfg = {"fov": float(Settings.get_value("camera", "fov", 72.0)), "fov_chase": float(Settings.get_value("camera", "fov_chase", 64.0)),
+		_cam_cfg = {"fov_driver": float(Settings.get_value("camera", "fov_driver", 62.0)), "fov": float(Settings.get_value("camera", "fov", 72.0)), "fov_chase": float(Settings.get_value("camera", "fov_chase", 64.0)),
 			"follow": float(Settings.get_value("camera", "follow", 1.0)), "height": float(Settings.get_value("camera", "height", 1.0)),
 			"smooth": maxf(float(Settings.get_value("camera", "smooth", 1.0)), 0.3), "head": float(Settings.get_value("camera", "head", 1.0)),
 			"shake": float(Settings.get_value("camera", "shake", 1.0)), "invert": bool(Settings.get_value("camera", "invert", false))}
@@ -2631,11 +2631,12 @@ func _clear_view(pivot: Vector3, at: Vector3) -> Vector3:
 	return at
 
 
-## The next camera for V (or the pad's Y): chase, bonnet, cinematic. (The driver's-seat views, 1 and 2, are left out
-## of play, the user's call 2026-12-16; they stay for the test flags.)
+## The next camera for V (or the pad's Y): chase, driver's seat, bonnet, cinematic. (The driver's views were left out
+## of play 2026-12-16, the cabins too crude; the user 2026-12-24: "add driver view more realstic": the steady one, 1,
+## is back with the cabins redone; 2, the head view, stays for the test flags.)
 func _next_cam(m: int) -> int:
 	m = (m + 1) % CAM_MODES.size()
-	while m == 1 or m == 2:
+	while m == 2:
 		m = (m + 1) % CAM_MODES.size()
 	return m
 
@@ -2694,7 +2695,9 @@ func _drive_camera(dt: float) -> void:
 			cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.85) + h * (6.0 if cam_mode == 0 else 0.0))   # (past the vehicle: the road ahead)
 			cam.fov = lerpf(cam.fov, float(cfg["fov_chase"]) + clampf(absf(car.speed) / 30.0, 0.0, 1.0) * 10.0, 1.0 - exp(-dt * 1.5))
 		1, 2:
-			cam.fov = float(cfg["fov"])
+			# (a driver's eye: ~62 deg tall, ~95 across at 16:9; the 72 the other views use was ~104 across, a fish-eye
+			#  from the seat; the user 2026-12-24 "add driver view more realstic")
+			cam.fov = float(cfg.get("fov_driver", 62.0))
 			var k: float = float(cfg["head"])
 			var give := Vector3.ZERO
 			if cam_mode == 1:                                 # his eyes: steady, the faintest give
@@ -2712,7 +2715,8 @@ func _drive_camera(dt: float) -> void:
 			var look := face * Basis(Vector3.UP, _orbit.x * 1.6 + _look_yaw + into_turn) * Basis(Vector3.RIGHT, deg_to_rad(-float(Jeep.SPECS.get(car.vehicle, {}).get("eye_pitch", 16.0 if Jeep.SPECS.get(car.vehicle, {}).get("own_cabin", false) else 5.0))) + _orbit.y * inv) \
 				* Basis(Vector3.BACK, roll)
 			# (the car's frame: x left, y up, z ahead; give's x is to his right)
-			var off := Vector3(-give.x, give.y, give.z)
+			var off := Vector3(-give.x, give.y, give.z - 0.07)   # (his head back against the rest, as one sits to drive:
+			#  from his eyes' forward lean the windscreen pillar filled a third of the view and the wheel was under it)
 			cam.global_transform = Transform3D(look, jt * (car.eye_point() + off))
 		3:
 			cam.fov = float(cfg["fov"]) - 2.0

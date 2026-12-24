@@ -79,6 +79,30 @@ static func apply(root: Node3D, stage: int, keep: Dictionary, skip: Array = []) 
 			mi.set_surface_override_material(i, _look(base, kind, stage))
 
 
+## From the driver's seat (the user 2026-12-24: "add driver view more realstic"): the scuffs and scratches are for the
+## outside of the panels, but the shell's inside faces carried them too (white streaks over the dash and pillars):
+## off while he's in the seat view, back as they were after.
+static func set_inside(root: Node3D, on: bool) -> void:
+	if _scuff_sh == null:
+		return
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(i)
+			if m == null or not (m.next_pass is ShaderMaterial) or (m.next_pass as ShaderMaterial).shader != _scuff_sh:
+				continue
+			var o := m.next_pass as ShaderMaterial
+			if on:
+				if not o.has_meta("amount_out"):
+					o.set_meta("amount_out", o.get_shader_parameter("amount"))
+				o.set_shader_parameter("amount", 0.0)
+			elif o.has_meta("amount_out"):
+				o.set_shader_parameter("amount", o.get_meta("amount_out"))
+				o.remove_meta("amount_out")
+
+
 static func _skipped(n: Node, skip: Array) -> bool:
 	for s in skip:
 		if s != null and is_instance_valid(s) and (n == s or (s as Node).is_ancestor_of(n)):

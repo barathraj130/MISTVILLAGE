@@ -272,6 +272,9 @@ func update(delta: float, night: float, fuel_frac: float) -> void:
 	var sweep := sin(_wipe_phase * PI) * deg_to_rad(95.0)
 	for w in _wipers:
 		w.rotation.z = deg_to_rad(80.0) - sweep
+		# (from his seat a parked kit wiper stood up in the view, a black bar across the screen in the cars with
+		#  their own cabins: their glass is not where WIPERS puts them; seen only while they wipe)
+		(w as Node3D).visible = not active or wiping or _wipe_phase > 0.0
 	if not active:
 		return
 	_update_mirrors()
