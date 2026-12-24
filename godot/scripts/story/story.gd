@@ -716,6 +716,7 @@ func _next() -> void:
 			if cur.has("start_at"):                      # (another vehicle waiting at a place of its own: sir's SUV in
 				_park_copy()                             #  his porch; the scooter stays where he left it, the user
 			car.configure(want, _owned_paint(want))      #  2026-12-20: "my scooter changed to car")
+			_sir_suv()                                   # (the porch's still copy gone before the real one comes down)
 			if cur.has("start_at"):
 				_start_at(cur["start_at"])
 			elif not back.is_empty():                    # (onto it where he left it, not where the SUV stands)
@@ -2842,7 +2843,8 @@ func _sir_suv() -> void:
 	var h: Dictionary = (data.get("places", {}) as Dictionary).get("raghavan_house", {})
 	var want: bool = h.has("suv") and car.vehicle != "luxury_suv" and step < int(h.get("suv_until", 1 << 30))
 	if not want:
-		if is_instance_valid(_suv):
+		if is_instance_valid(_suv):                      # (out of the world now, not at the frame's end: the real one
+			remove_child(_suv)                           #  is set down where it stood, not on its box)
 			_suv.queue_free()
 		_suv = null
 		return
@@ -4765,7 +4767,10 @@ func _story_save(mid_day := false) -> void:
 			var c: Dictionary = (arr[i] as Dictionary).duplicate()
 			if c.get("tex") is Texture2D:
 				var path := pdir.path_join("%s_%d.png" % [what, i])
-				(c["tex"] as Texture2D).get_image().save_png(ProjectSettings.globalize_path(path))
+				var tx := c["tex"] as Texture2D            # (written already, as this file: not again at every drive)
+				if str(tx.get_meta("saved_as", "")) != path or not FileAccess.file_exists(path):
+					tx.get_image().save_png(ProjectSettings.globalize_path(path))
+					tx.set_meta("saved_as", path)
 				c["tex_path"] = path
 			c.erase("tex")
 			out.append(c)
@@ -4783,18 +4788,22 @@ func _story_save(mid_day := false) -> void:
 		"photos": strip.call(city.phone.photos, "photo"),
 		"standing": standing.save(), "moved": moved, "version": 3,
 		"chapter": chapter_path, "garage": city.fines._save_data.get("garage", {})}
+	d["challans"] = fines.challans
+	if city.life:
+		d["energy"] = city.life.energy
+		d["tiredness"] = city.life.tiredness
 	if mid_day:
 		d["checkpoint"] = true
 		d["car"] = {"kind": str(car.vehicle), "at": [car.global_position.x, car.global_position.z, car.forward().x, car.forward().z]}
+		if city.walker:                                 # (on foot by it, as he was: walking up to sir's SUV)
+			var w: Vector3 = city.walker.global_position
+			var lk: Vector3 = w - city.walker.global_basis.z * 5.0
+			d["car"]["foot"] = [w.x, w.y, w.z, lk.x, lk.z]
 		if _parked_copy and is_instance_valid(_parked_copy) and not _copy_at.is_empty():
 			d["parked"] = {"kind": _copy_kind, "at": _copy_at}
 		d["weather"] = str(city.weather.story_weather) if city.get("weather") else "clear"
-		d["challans"] = fines.challans
 		d["day_top"] = day_top
 		d["outfit"] = _outfit
-		if city.life:
-			d["energy"] = city.life.energy
-			d["tiredness"] = city.life.tiredness
 	var text := JSON.stringify(d)
 	for path in ([SAVE] if mid_day else [SAVE, MORNING]):
 		var f := FileAccess.open(path, FileAccess.WRITE)
@@ -4828,16 +4837,18 @@ func _load_checkpoint(d: Dictionary) -> void:
 		_copy_parked(str(pk["kind"]), pk["at"])
 	if d.has("weather") and city.get("weather"):
 		city.weather.set_weather(str(d["weather"]))
-	if d.get("challans") is Array:
-		fines.challans = d["challans"]
 	day_top = str(d.get("day_top", ""))
 	_outfit = d.get("outfit", {}) if d.get("outfit") is Dictionary else {}
 	if city.life:
-		city.life.energy = float(d.get("energy", city.life.energy))
-		city.life.tiredness = float(d.get("tiredness", city.life.tiredness))
 		city.life._clock = city.life._clock_now()          # (the load isn't hours awake)
+	if c.get("foot") is Array and city.has_method("leave_on_foot"):   # (he'd got off: on foot beside it again)
+		var ft: Array = c["foot"]
+		var gy: float = city.streamer.height_at(float(ft[0]), float(ft[2]))   # (on the ground there, now it's loaded)
+		var y := maxf(gy, float(ft[1]) - 0.4) if not is_nan(gy) else float(ft[1])
+		city.leave_on_foot(Vector3(float(ft[0]), y, float(ft[2])), Vector3(float(ft[3]), y, float(ft[4])))
 	_sir_suv()
-	print("STORY checkpoint: on the %s, parked %s, %s" % [str(car.vehicle), str(pk.get("kind", "nothing")), str(d.get("weather", ""))])
+	print("STORY checkpoint: %s the %s, parked %s, %s" % ["on foot by" if city.walker else "on", str(car.vehicle), str(pk.get("kind", "nothing")),
+		str(d.get("weather", ""))])
 
 
 ## His other vehicle, standing where he left it (a checkpoint continued: the scooter at sir's gate while he drives
@@ -4959,8 +4970,20 @@ func _story_load() -> void:
 	wall.state["threads"] = d.get("threads", [])
 	standing.city = city
 	standing.load(d.get("standing", {}), flags)             # (a save from before standing: rebuilt from its flags)
+	if d.get("challans") is Array:                      # (the fines unpaid, as fines.gd loads them)
+		fines.challans = (d["challans"] as Array).filter(func(c): return c is Dictionary)
+	if city.life:
+		city.life.energy = float(d.get("energy", city.life.energy))
+		city.life.tiredness = float(d.get("tiredness", city.life.tiredness))
 	if d.get("checkpoint", false):
 		_load_checkpoint(d)
+	elif not (_skip and not "--storysave" in OS.get_cmdline_user_args()):   # a morning: the latest and the morning
+		var text := FileAccess.get_file_as_string(path)                     # both (a save from before MORNING; after a
+		for p in [SAVE, MORNING]:                                           # retry, not the court's door again)
+			if p != path:
+				var fw := FileAccess.open(p, FileAccess.WRITE)
+				if fw:
+					fw.store_string(text)
 	print("STORY continued at step %d (day %d)%s" % [int(d["step"]), fines.sim.day, " from a checkpoint" if d.get("checkpoint", false) else ""])
 	if "--savecheck" in OS.get_cmdline_user_args():
 		print("SAVECHECK loaded " + _fingerprint())
