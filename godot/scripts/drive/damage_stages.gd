@@ -77,30 +77,10 @@ static func apply(root: Node3D, stage: int, keep: Dictionary, skip: Array = []) 
 			if kind == "body" and mi.name.to_lower().contains("glass"):
 				kind = "glass"
 			mi.set_surface_override_material(i, _look(base, kind, stage))
-
-
-## From the driver's seat (the user 2026-12-24: "add driver view more realstic"): the scuffs and scratches are for the
-## outside of the panels, but the shell's inside faces carried them too (white streaks over the dash and pillars):
-## off while he's in the seat view, back as they were after.
-static func set_inside(root: Node3D, on: bool) -> void:
-	if _scuff_sh == null:
-		return
-	for n in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := n as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for i in mi.mesh.get_surface_count():
-			var m := mi.get_surface_override_material(i)
-			if m == null or not (m.next_pass is ShaderMaterial) or (m.next_pass as ShaderMaterial).shader != _scuff_sh:
-				continue
-			var o := m.next_pass as ShaderMaterial
-			if on:
-				if not o.has_meta("amount_out"):
-					o.set_meta("amount_out", o.get_shader_parameter("amount"))
-				o.set_shader_parameter("amount", 0.0)
-			elif o.has_meta("amount_out"):
-				o.set_shader_parameter("amount", o.get_meta("amount_out"))
-				o.remove_meta("amount_out")
+		# (the car's middle, in this mesh's own frame: the scratches go only on faces that look away from it, the
+		#  outside of the panels; the user 2026-12-24 "scratches should be only exterior no interior")
+		var c := mi.global_transform.affine_inverse() * (root.global_transform * Vector3(0, 0.9, 0))
+		mi.set_instance_shader_parameter("centre", c)
 
 
 static func _skipped(n: Node, skip: Array) -> bool:
@@ -149,6 +129,7 @@ static func _shaders() -> void:
 render_mode blend_mix, depth_draw_never, cull_back;
 uniform float amount = 0.5;
 uniform float rust = 0.0;
+instance uniform vec3 centre = vec3(0.0, 0.9, 0.0);
 varying vec3 wp;
 varying vec3 lp;
 varying vec3 ln;
@@ -196,6 +177,9 @@ void fragment() {
 	a = max(a, grime * 0.85);
 	col = mix(col, vec3(0.42, 0.18, 0.07), r);
 	a = max(a, r * 0.9);
+	// only the outside: a face that looks in toward the car's middle (a pillar's, a door's or the roof's inside) has none
+	float outward = dot(normalize(ln), normalize(lp - centre));
+	a *= smoothstep(-0.05, 0.25, outward);
 	ALBEDO = col;
 	ROUGHNESS = 0.85;
 	ALPHA = clamp(a, 0.0, 1.0);

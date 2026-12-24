@@ -1811,7 +1811,6 @@ func set_delivery_bag(on: bool) -> void:
 
 func set_cockpit(on: bool) -> void:
 	cockpit = on
-	DamageStages.set_inside(self, on)
 	if _glass_tint:                                          # (the tint's for outside: from his seat he sees the street)
 		_glass_tint.albedo_color.a = GLASS_IN if on else 0.86
 	if _driver:
@@ -2444,9 +2443,8 @@ func _apply_damage() -> void:
 		if _glass and st >= 3 and _glass.material_override != null:   # (the stages' own glass shows: not an override)
 			_glass_mat = _glass.material_override
 			_glass.material_override = null
-		DamageStages.apply(self, st, _stage_keep, _wheels_keep_for(st) + _cab_parts + [_rider, find_child("Cabin", false, false)])   # (not the fitted cabin: inside)
-		if cockpit:
-			DamageStages.set_inside(self, true)
+		DamageStages.apply(self, st, _stage_keep, _wheels_keep_for(st) + _cab_parts + [_rider, find_child("Cabin", false, false),
+				find_child("Interior", true, false)])   # (never the cabin: scratches are for the outside)
 		print("DAMAGE stage %d (%s)" % [st, DamageStages.STAGE_NAMES[st]])
 	# a bent front pulls to the side that was hit; a hit square on the nose, or a two-wheeler's, doesn't pull at all
 	# (the user, 2026-12-19: it pulled him left after a head-on knock, left and right both undamaged)
