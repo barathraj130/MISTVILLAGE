@@ -113,9 +113,11 @@ var _gig_earned := 0                 # and what they paid
 var _q_down := false
 var _peek := -1                     # (testing) the house visit the walker was set down near
 var _beam: MeshInstance3D
-const SAVE := "user://story_save.json"
-const PHOTO_DIR := "user://story_photos"   # (the save's pictures: his phone's, the wall's, as PNGs)   # the story's own save: each morning (menu: Continue the story)
+const SAVE := "user://story_save.json"      # the story's own save (menu: Continue): each morning, and at each checkpoint
+const MORNING := "user://story_morning.json"  # (the last morning alone: a conviction goes back to it, not to the court's door)
+const PHOTO_DIR := "user://story_photos"   # (the save's pictures: his phone's, the wall's, as PNGs)
 var _slept := false                  # (a night's sleep just ended: the next step is a morning, saved)
+var _just_loaded := false            # (the step a save was continued at: not saved again on entering it)
 var standing := Standing.new()      # where he stands: suspicion, reputation, each witness's trust (standing.gd)
 var evidence := {}                  # tag → {title, body, paid}: what he can put before the court (court.gd)
 var flags := {}                     # what the player did in tasks (short_found, signed, ...)
@@ -286,8 +288,16 @@ func playing() -> bool:
 	return step >= 0 and step < data["steps"].size() and str(cur.get("do", "")) != "free"
 
 
-## Where the car starts (the first scene's place), for the city scene to load the world there.
+## Where the car starts (the first scene's place), for the city scene to load the world there; continuing from a
+## checkpoint, where his vehicle was then.
 func spawn_point() -> Vector3:
+	if Engine.has_meta("story_continue") or "--storycontinue" in OS.get_cmdline_user_args():
+		var path := _save_path()
+		if FileAccess.file_exists(path):
+			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if d is Dictionary and d.get("car") is Dictionary and (d["car"] as Dictionary).has("at"):
+				var at: Array = d["car"]["at"]
+				return Vector3(float(at[0]), 0.0, float(at[1]))
 	var p: Dictionary = data["places"][data["spawn"]]
 	return Vector3(p["x"], 0.0, p["z"])
 
@@ -637,6 +647,10 @@ func _next() -> void:
 	if _slept and _chapters == 0:
 		_slept = false
 		_story_save()
+	elif _just_loaded:                                  # (continued here: the save already is this step)
+		_just_loaded = false
+	elif _chapters == 0 and _back.is_empty() and _checkpoint():   # a checkpoint mid-day: Continue resumes here
+		_story_save(true)
 	if cur.has("clock") and fines:
 		var hm: PackedStringArray = str(cur["clock"]).split(":")
 		var to := float(hm[0]) * 60.0 + float(hm[1])
@@ -934,8 +948,9 @@ func _next() -> void:
 			table.life = city.life
 			table.start(cur, lang, _skip, pick)
 		"retry":                                         # convicted: never a game over: back to the last morning saved
-			print("STORY convicted: back to the save (day %d)" % fines.sim.day)
+			print("STORY convicted: back to the morning saved (day %d)" % fines.sim.day)
 			Engine.set_meta("story_continue", true)
+			Engine.set_meta("story_retry", true)        # (the morning's save, not the last checkpoint: the court's door)
 			get_tree().reload_current_scene.call_deferred()
 			return
 		"finale":                                        # Part 1 done: the ride up the ghat, in the mountain world
@@ -2815,6 +2830,7 @@ func _breakdown(dt: float) -> void:
 ## takes it again (the next change of vehicle frees it).
 var _parked_copy: Node3D = null
 var _copy_at := []                                       # [x, z, fx, fz]
+var _copy_kind := ""                                     # (which of his it is: saved with a checkpoint)
 
 
 ## Raghavan sir's SUV in his car porch whenever Karthik isn't driving it (the user, 2026-12-24: "place this car inside
@@ -2869,6 +2885,7 @@ func _park_copy() -> void:
 		return
 	var at: Vector3 = car.global_position
 	_copy_at = [at.x, at.z, car.forward().x, car.forward().z]
+	_copy_kind = str(car.vehicle)
 	var g: float = city.streamer.height_at(at.x, at.z)
 	var model := car.get_node_or_null("Model") as Node3D   # (jeep.gd: the glb under the body, turned a quarter)
 	_parked_copy = ps.instantiate() as Node3D
@@ -4710,22 +4727,44 @@ func _doorbell_closed() -> void:
 	_next()
 
 
-## The story's own save, each morning: where it is, what he found, his money and his bail (story mode doesn't touch
-## the free roam's save file).
-func _story_save() -> void:
+## A checkpoint: a step Continue can start from in the middle of a day (the user, 2026-12-24: after picking up
+## Raghavan, after a task, go on from there). By rule: every drive and delivery shift (he's at the wheel, nothing
+## half done, the room left), and a room scene straight after a drive (arrived: the bank, the office, the station,
+## home). A step's own "checkpoint": true / false says otherwise.
+func _checkpoint() -> bool:
+	if cur.has("checkpoint"):
+		return bool(cur["checkpoint"])
+	var what := str(cur.get("do", ""))
+	if what in ["drive", "gigs"]:
+		return true
+	if not (what in ["home", "dealer"] and cur.has("room")):
+		return false
+	var i := step - 1                                   # (the passenger's or customer's word on the ride in between)
+	while i > 0 and str(data["steps"][i].get("do", "")) in ["comfort_verdict", "deliver_verdict"]:
+		i -= 1
+	return i >= 0 and str(data["steps"][i].get("do", "")) == "drive"
+
+
+## The story's own save, each morning and at each checkpoint (mid_day): where it is, what he found, his money and
+## his bail (story mode doesn't touch the free roam's save file); at a checkpoint also what he's on and where, what
+## he left parked, the weather, how worn he is. A morning is kept apart too (MORNING), its pictures beside it.
+func _story_save(mid_day := false) -> void:
 	if _skip and not "--storysave" in OS.get_cmdline_user_args():
 		return
 	if city.money:
 		city.money._save()
 	if city.bail:
 		city.bail._save()
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(PHOTO_DIR))
+	if city.get("garage") != null:                     # (what he owns, as it is now: into the save data first)
+		city.garage.save()
+	var pdir := PHOTO_DIR if mid_day else PHOTO_DIR.path_join("morning")   # (a checkpoint's don't overwrite a morning's)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(pdir))
 	var strip := func(arr: Array, what: String) -> Array:   # (pictures don't go in a text file: each beside it, as a
 		var out := []                                       #  PNG, its path in the save)
 		for i in arr.size():
 			var c: Dictionary = (arr[i] as Dictionary).duplicate()
 			if c.get("tex") is Texture2D:
-				var path := PHOTO_DIR.path_join("%s_%d.png" % [what, i])
+				var path := pdir.path_join("%s_%d.png" % [what, i])
 				(c["tex"] as Texture2D).get_image().save_png(ProjectSettings.globalize_path(path))
 				c["tex_path"] = path
 			c.erase("tex")
@@ -4744,12 +4783,83 @@ func _story_save() -> void:
 		"photos": strip.call(city.phone.photos, "photo"),
 		"standing": standing.save(), "moved": moved, "version": 3,
 		"chapter": chapter_path, "garage": city.fines._save_data.get("garage", {})}
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(d))
-		print("STORY saved at step %d (day %d)" % [step, fines.sim.day])
-		if "--savecheck" in OS.get_cmdline_user_args():
-			print("SAVECHECK saved  " + _fingerprint())
+	if mid_day:
+		d["checkpoint"] = true
+		d["car"] = {"kind": str(car.vehicle), "at": [car.global_position.x, car.global_position.z, car.forward().x, car.forward().z]}
+		if _parked_copy and is_instance_valid(_parked_copy) and not _copy_at.is_empty():
+			d["parked"] = {"kind": _copy_kind, "at": _copy_at}
+		d["weather"] = str(city.weather.story_weather) if city.get("weather") else "clear"
+		d["challans"] = fines.challans
+		d["day_top"] = day_top
+		d["outfit"] = _outfit
+		if city.life:
+			d["energy"] = city.life.energy
+			d["tiredness"] = city.life.tiredness
+	var text := JSON.stringify(d)
+	for path in ([SAVE] if mid_day else [SAVE, MORNING]):
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f:
+			f.store_string(text)
+	print("STORY saved at step %d (day %d)%s" % [step, fines.sim.day, " checkpoint: %s, %s" % [str(cur.get("do", "")),
+		str(car.vehicle)] if mid_day else ""])
+	if "--savecheck" in OS.get_cmdline_user_args():
+		print("SAVECHECK saved  " + _fingerprint())
+
+
+## The save Continue reads: the last morning's after a conviction (the "retry" step), else the latest.
+## (testing: --storyretry, as a conviction would)
+func _save_path() -> String:
+	if (Engine.has_meta("story_retry") or "--storyretry" in OS.get_cmdline_user_args()) and FileAccess.file_exists(MORNING):
+		return MORNING
+	return SAVE
+
+
+## The middle of a day, as a checkpoint left it: on what he was riding, where it stood (the city loaded the world
+## there: spawn_point), what he'd left parked, the sky, how worn he was, the fines unpaid. He's at the wheel: the step
+## itself then puts him where it begins (sir's SUV in the porch, a room he walks into).
+func _load_checkpoint(d: Dictionary) -> void:
+	var c: Dictionary = d.get("car", {})
+	if c.has("kind") and str(c["kind"]) != "" and car.vehicle != str(c["kind"]):
+		car.configure(str(c["kind"]), _owned_paint(str(c["kind"])))
+	if c.has("at"):
+		_start_at(c["at"])
+	var pk: Dictionary = d.get("parked", {})
+	if pk.has("kind") and pk.has("at"):
+		_copy_parked(str(pk["kind"]), pk["at"])
+	if d.has("weather") and city.get("weather"):
+		city.weather.set_weather(str(d["weather"]))
+	if d.get("challans") is Array:
+		fines.challans = d["challans"]
+	day_top = str(d.get("day_top", ""))
+	_outfit = d.get("outfit", {}) if d.get("outfit") is Dictionary else {}
+	if city.life:
+		city.life.energy = float(d.get("energy", city.life.energy))
+		city.life.tiredness = float(d.get("tiredness", city.life.tiredness))
+		city.life._clock = city.life._clock_now()          # (the load isn't hours awake)
+	_sir_suv()
+	print("STORY checkpoint: on the %s, parked %s, %s" % [str(car.vehicle), str(pk.get("kind", "nothing")), str(d.get("weather", ""))])
+
+
+## His other vehicle, standing where he left it (a checkpoint continued: the scooter at sir's gate while he drives
+## the SUV), as _park_copy leaves one.
+func _copy_parked(kind: String, at: Array) -> void:
+	var spec: Dictionary = car.SPECS.get(kind, {})
+	var ps := load(str(spec.get("glb", ""))) as PackedScene if spec.has("glb") else null
+	if ps == null:
+		return
+	if _parked_copy and is_instance_valid(_parked_copy):
+		_parked_copy.queue_free()
+	var x := float(at[0])
+	var z := float(at[1])
+	var g: float = city.streamer.height_at(x, z)
+	_parked_copy = ps.instantiate() as Node3D
+	add_child(_parked_copy)
+	var f := Vector3(float(at[2]), 0.0, float(at[3])).normalized()
+	var body := Basis.looking_at(-f, Vector3.UP)          # (the body along +Z; its glb's nose +X, turned a quarter)
+	_parked_copy.global_transform = Transform3D(body * Basis(Vector3.UP, -PI / 2.0), Vector3(x, g if not is_nan(g) else 0.0, z))
+	_copy_at = at
+	_copy_kind = kind
+	print("STORY parked %s at %.1f, %.1f (continued)" % [kind, x, z])
 
 
 ## A step's fingerprint (its contents), saved with its number: when steps are added or taken out before it, a save
@@ -4784,15 +4894,22 @@ func _fingerprint() -> String:
 		fines.sim.day, fines.sim.minute, fines.sim.money, fl.size(), str(fl).hash() % 100000, str(ev), wp.size(), str(wp).hash() % 100000,
 		wall.state["pins"].size(), wall.state["threads"].size(), city.phone.contacts.size(), city.phone.pins.size(),
 		city.phone.notes.size(), city.hands.items.size(), city.phone.photos.size(), str(gv),
-		int(city.money.owes_bala) if city.money else -1, city.life.stress if city.life else -1.0]
+		int(city.money.owes_bala) if city.money else -1, city.life.stress if city.life else -1.0] \
+		+ " · on %s at %.0f,%.0f · weather %s · energy %.0f tired %.0f · challans %d" % [str(car.vehicle), car.global_position.x,
+		car.global_position.z, str(city.weather.story_weather) if city.get("weather") else "-", city.life.energy if city.life else -1.0,
+		city.life.tiredness if city.life else -1.0, fines.challans.size()]
 
 
 func _story_load() -> void:
-	if not FileAccess.file_exists(SAVE):
+	var path := _save_path()
+	if Engine.has_meta("story_retry"):
+		Engine.remove_meta("story_retry")
+	if not FileAccess.file_exists(path):
 		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not d is Dictionary:
 		return
+	_just_loaded = true
 	var ch := str(d.get("chapter", CHAPTER))             # (version 3: the chapter it was in; older saves: the slice)
 	if ch != chapter_path and FileAccess.file_exists(ch):
 		load_chapter(ch)
@@ -4842,7 +4959,9 @@ func _story_load() -> void:
 	wall.state["threads"] = d.get("threads", [])
 	standing.city = city
 	standing.load(d.get("standing", {}), flags)             # (a save from before standing: rebuilt from its flags)
-	print("STORY continued at step %d (day %d)" % [int(d["step"]), fines.sim.day])
+	if d.get("checkpoint", false):
+		_load_checkpoint(d)
+	print("STORY continued at step %d (day %d)%s" % [int(d["step"]), fines.sim.day, " from a checkpoint" if d.get("checkpoint", false) else ""])
 	if "--savecheck" in OS.get_cmdline_user_args():
 		print("SAVECHECK loaded " + _fingerprint())
 

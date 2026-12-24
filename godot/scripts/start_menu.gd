@@ -65,7 +65,7 @@ func _ready() -> void:
 	_box = box
 	var story_save := FileAccess.file_exists("user://story_save.json")
 	if story_save:
-		_button(box, "Continue", "From the morning it was last saved (every morning, after a night's sleep)",
+		_button(box, "Continue", "From where you left off: each morning, each drive, each place you arrive at",
 			func():
 				Engine.set_meta("story", true)
 				Engine.set_meta("story_continue", true)
