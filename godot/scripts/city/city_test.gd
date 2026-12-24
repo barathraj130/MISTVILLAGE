@@ -1190,7 +1190,38 @@ func _park_shots() -> void:
 		n += 1
 	var st0: int = story.step
 	var suv: bool = car.get("two_wheeler") != true
-	if suv:
+	for m in ["hatchback", "hatch2", "sedan", "auto", "bus", "bus_private", "lorry", "minitruck", "tanker", "kovira_sereno",
+			"kovira_heritage", "zyren_meridian", "zyren_solenne", "zyren_vanta"]:
+		var fm: Node3D = preload("res://scripts/drive/fleet.gd").merged("car", Color.WHITE, m)
+		print("PARKSHOTS wheels of %s: %d" % [m, (fm.get_meta("wheels", []) as Array).size()])
+		fm.free()
+	if "--parkdrive" in OS.get_cmdline_user_args():      # (driven in with the pedals from along the road, not set down)
+		story._start_at([964.0, 1995.0, 0.0, -1.0])
+		await get_tree().create_timer(1.5).timeout
+		var way := [Vector2(963.5, 1986.0), Vector2(959.0, 1981.0), Vector2(954.0, 1980.4), Vector2(947.75, 1980.4)]
+		var wi := 0
+		var td := 0.0
+		while td < 45.0 and story.step == st0:
+			await get_tree().physics_frame
+			td += 1.0 / 60.0
+			var at := Vector2(car.global_position.x, car.global_position.z)
+			while wi < way.size() - 1 and at.distance_to(way[wi]) < 3.0:
+				wi += 1
+			var to: Vector2 = way[wi] - at
+			var fw := Vector2(car.forward().x, car.forward().z)
+			var off: float = fw.angle_to(to)                     # (+: to his right)
+			var stop: bool = wi == way.size() - 1 and to.length() < 1.5
+			for q in [["accelerate", car.speed < 2.6 and not stop], ["brake", stop and car.speed > 0.3], ["steer_right", off > 0.06], ["steer_left", off < -0.06]]:
+				if q[1]:
+					Input.action_press(q[0])
+				else:
+					Input.action_release(q[0])
+			if int(td * 60.0) % 90 == 0:
+				print("PARKDRIVE %.1f s at %.1f, %.1f (h %.2f) speed %.1f, to point %d" % [td, at.x, at.y, car.global_position.y, car.speed, wi])
+		for q in ["accelerate", "brake", "steer_right", "steer_left"]:
+			Input.action_release(q)
+		print("PARKDRIVE %s in %.1f s at %s" % ["parked, the story goes on" if story.step != st0 else "NOT PARKED", td, str(car.global_position)])
+	elif suv:
 		story._start_at([949.5, 1980.4, -1.0, 0.0])
 	else:
 		story._start_at([960.9, 1988.4, 0.0, -1.0])

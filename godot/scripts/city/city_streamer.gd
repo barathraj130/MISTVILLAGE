@@ -1551,7 +1551,10 @@ func _half_median(r: Dictionary, t: Array, faces: PackedVector3Array, plants: Ar
 		if fw.x + fw.z * 0.01 > 0.0:                          # (the shrubs, every 3 m down the middle: one road plants them)
 			for i in range(ceili(a0 / 3.0), ceili(along / 3.0)):
 				var f := (i * 3.0 - a0) / (along - a0)
-				plants.append(Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * 0.28), ma.lerp(mb, f) + up - Vector3(0, 0.08, 0)))
+				var pl := ma.lerp(mb, f)
+				if _in_junction(pl.x, pl.z, jtris):                 # (a long piece reaching out into one)
+					continue
+				plants.append(Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * 0.28), pl + up - Vector3(0, 0.08, 0)))
 
 
 ## Facade blocks for every footprint (into "near" or, for designed buildings, "far"), designed buildings as
@@ -4113,7 +4116,8 @@ func _road_audit() -> void:
 			if _on_road(q[1], q[2], near, -1.0 if str(q[0]).contains("shrub") else 0.0):
 				on[q[0]] = on.get(q[0], []) + ["%.0f,%.0f" % [q[1], q[2]]]
 			for jp in _ra[k][2]:
-				if Geometry2D.is_point_in_polygon(Vector2(q[1], q[2]), jp):
+				if Geometry2D.point_is_inside_triangle(Vector2(q[1], q[2]), jp[0], jp[1], jp[2]) \
+						and absf((jp[1] - jp[0]).cross(jp[2] - jp[0])) > 0.01:     # (a sliver of no size holds nothing)
 					inj[q[0]] = inj.get(q[0], []) + ["%.0f,%.0f" % [q[1], q[2]]]
 					break
 	for kd in n:
