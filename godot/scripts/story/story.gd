@@ -1855,7 +1855,9 @@ func _meet() -> void:
 	var e := Input.is_key_pressed(KEY_E)
 	if near and e and not _e_down:
 		map.pin = null
+		_e_down = e
 		_next()
+		return                                           # (the next step is cur now: its goal isn't ours to show)
 	_e_down = e
 	var hint := ""
 	if city.walker == null:
