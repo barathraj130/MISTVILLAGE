@@ -277,8 +277,10 @@ func _out_from(e: Vector3, o: Vector3, cls: String) -> void:
 		var w := e + o * float(f)
 		if not _top(w.x, w.z, e.y):
 			break
-		if _l & (ASPHALT | FLY | MEDIAN):
-			return                                         # (another road there: its own edge is checked with it)
+		if _l & (FLY | MEDIAN):
+			return
+		if _l & ASPHALT:                                   # (another road there: a strip of land between the two, its
+			break                                          #  step up to this one still counts)
 		if _l == GROUND and float(f) < 0.4 and was - _y > 0.05:
 			bare = true
 		elif bare and _l != GROUND and float(f) <= 0.5 and _y - was > 0.05:

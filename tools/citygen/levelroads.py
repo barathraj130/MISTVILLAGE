@@ -9,7 +9,8 @@ ran on over a road or a junction stops at it.
 
     .venv/bin/python tools/citygen/levelroads.py [OUT_DIR] [--src=DIR] [--box=x0,z0,x1,z1]     # after overlaps.py and fitground.py, then fitground.py once more
 
-Heights and the footpaths are written, in place (or to OUT_DIR). Run again, it changes next to nothing.
+Heights and the footpaths are written, in place (or to OUT_DIR). It needs the tiles as
+fitground.py first left them (--src=DIR, a copy), not its own output.
 """
 import math
 import multiprocessing
