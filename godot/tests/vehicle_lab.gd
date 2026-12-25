@@ -318,7 +318,7 @@ func _crash(kind: String, kmh: float, fresh := true) -> void:
 	for h in car._headlights:
 		lit = lit or (h as Node3D).visible
 	_report(kind, "crash%d" % int(kmh), {"hits": hits, "front": snappedf(car.damage["front"], 0.01), "headlights_broken": car.damage["front"] >= 0.45,
-		"glass_cracked": car.damage["front"] >= 0.65, "pull": snappedf(car._pull, 0.003), "limp": car.torque_mul < float(car.DRIVE_OF.get(kind, ["", 1.0])[1]) - 0.01,
+		"glass_cracked": car.damage["front"] >= 0.65, "limp": car.torque_mul < float(car.DRIVE_OF.get(kind, ["", 1.0])[1]) - 0.01,
 		"dented_meshes": car._dents.size()})
 	for a in OS.get_cmdline_user_args():                  # (--labshots=DIR, not headless: a picture of the front)
 		if a.begins_with("--labshots="):

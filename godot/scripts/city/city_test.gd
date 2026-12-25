@@ -495,7 +495,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -2803,6 +2803,12 @@ func _process(dt: float) -> void:
 			if a == "--pedcheck" and not _sfv_started:
 				_sfv_started = true
 				_ped_check.call_deferred()
+			if a.begins_with("--keydrive=") and not _sfv_started:   # (=kind,x,z,to_x,to_z: tests/key_drive.gd)
+				_sfv_started = true
+				var kd: Node = load("res://tests/key_drive.gd").new()
+				kd.set("city", self)
+				kd.set("spec", a.get_slice("=", 1).split(","))
+				add_child(kd)
 			if a.begins_with("--camtest") and not _sfv_started:
 				_sfv_started = true
 				_cam_test.call_deferred(a.get_slice("=", 1) if a.contains("=") else "sedan")

@@ -388,3 +388,21 @@ off the road (as the two-wheelers' bars already did).
 
 A handbrake pulled at 40 km/h with the wheel half turned now swings a car's tail out (sedan 123°), as it does; the
 turning circle at a crawl is a little tighter (sedan 4.8 m radius, was 5.6).
+
+## In the player's hands, 2026-12-25 (godot/tests/car_handling.gd, key_drive.gd)
+
+The lab drives by autopilot, so it never showed what the keys felt like. `scenes/car_handling.tscn` presses the real
+keys on flat ground; `--keydrive=kind,x,z,to_x,to_z,kmh` on `scenes/city_test.tscn` drives the city's streets with them.
+
+| | SUV before | SUV now | sedan before | sedan now | Karthik's scooter (unchanged) |
+|---|---|---|---|---|---|
+| key held 3 s at 60 km/h: turned | 15° | 48° | 18° | 50° | 50° |
+| first degree of turn at 60 km/h | 0.82 s | 0.28 s | 0.75 s | 0.28 s | 0.47 s |
+| 20 s of throttle, no steering, front and right side damaged: off its line | 122 m, 104° | 0 m, 0° | 47 m, 65° | 0 m, 0° | 0 m, 0° |
+
+- A bent front used to pull the steering, more than full opposite lock could hold at speed. Gone.
+- A car's steering has its own ramp (`CAR_STEER_IN`, `CAR_STEER_BACK`) and turns as far as its tyres hold (`CAR_LAT`),
+  not by the highway curve the two-wheelers share.
+- Stability control holds a car to the line its front wheels ask for (`CAR_YAW`), by its own wheelbase and inertia.
+- The handbrake's slide is capped at about 60°/s, and the rear tyres grip again over 0.7 s.
+- A car on fire or burnt out stays dead; a second contact in the same crash doesn't set it on fire.

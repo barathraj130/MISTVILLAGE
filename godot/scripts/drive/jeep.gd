@@ -28,6 +28,10 @@ const FWD := 1.0                   # VehicleBody3D drives along +Z with positive
 const BRAKE := 55.0
 const MAX_STEER := 0.6             # at a crawl; shrinks with speed
 const HIGH_SPEED_STEER := 0.045    # at ~110 km/h
+const CAR_STEER_IN := 1.35         # a car's wheel from straight to full, per second (0.75 s), at town speeds
+const CAR_STEER_BACK := 3.2        # and back to straight, or across to the other side
+const CAR_LAT := 0.88              # how much of the tyres' grip the full key asks for: a margin is kept for braking
+const CAR_YAW := 5.0               # how firmly a car is held to the line its front wheels ask for (1/s)
 ## Steering sensitivity, 0.4 (very calm) … 1.5 (quick). [ and ] change it in the game; it's saved.
 static var steer_sens := 0.7
 const TOP_SPEED := 44.0            # m/s ≈ 160 km/h, governed
@@ -167,7 +171,9 @@ const GLASS_IN := 0.12
 var _share := Vector4.ZERO         # a crash with something kinematic: (normal, speed along it) to set next step
 var _crash := 0.0                  # (the crunch, sounding)
 var _crash_phase := 0.0
-var _pull := 0.0                   # (the steering's pull from a bent front, rad)
+var _wb := 0.0                        # (_wheelbase(), once worked out)
+var _hb_t := 0.0                      # (s the rear tyres still take to grip again, the handbrake let go)
+var _hit_ms := -10000               # (when it was last hit, ms)
 var two_wheeler := false           # a scooter or a motorbike: two wheels in line, balanced and leaning (_balance)
 var lean := 0.0                    # its lean now (rad, + to its left) and the lean the turn asks for
 var lean_target := 0.0
@@ -2118,6 +2124,11 @@ func _physics_process_body(delta: float) -> void:
 		# gentle in (slower still at speed), quicker back to centre
 		var calm := lerpf(1.0, 0.55, smoothstep(5.0, 25.0, absf(speed)))
 		var rate := (0.6 * steer_sens * calm) if (turning_in or _steer_in == 0.0) else 1.8
+		if not two_wheeler:
+			# a car's wheel turns as fast as hands turn it: at 60 km/h the two-wheelers' gentle ramp took over three
+			# seconds to full, and a car in traffic went straight on into what it was steered round (the user,
+			# 2026-12-25). Quicker still back to straight and across to the other side.
+			rate = CAR_STEER_IN * steer_sens / 0.7 * lerpf(1.0, 0.6, smoothstep(8.0, 32.0, absf(speed))) if turning_in or _steer_in == 0.0 else CAR_STEER_BACK
 		_steer_in = move_toward(_steer_in, target_steer, rate * delta)
 	else:
 		_thr = in_throttle
@@ -2222,9 +2233,15 @@ func _physics_process_body(delta: float) -> void:
 			if vw.position.z < 0.0 and absf(speed) > 3.0:
 				vw.wheel_friction_slip = 0.35 * _wet_grip() * _surface_grip     # (locked: a fixed low grip, not a share of a grippy tyre)
 		_hb_on = true
-	elif _hb_on:
-		_hb_on = false
+	elif _hb_on:                                         # (let go: the rear tyres find their grip again over 0.7 s: all
+		_hb_t -= delta                                   #  at once, sideways, it threw the car round and up on two wheels)
+		_hb_on = _hb_t > 0.0
 		_apply_grip()
+		if _hb_on:
+			for w in _wheels:
+				var rw := w as VehicleWheel3D
+				if rw.position.z < 0.0:
+					rw.wheel_friction_slip = lerpf(rw.wheel_friction_slip, 0.35 * _wet_grip() * _surface_grip, sqrt(clampf(_hb_t / 0.7, 0.0, 1.0)))
 	if two_wheeler:
 		_balance(delta, on_ground)
 	elif on_ground:
@@ -2233,11 +2250,18 @@ func _physics_process_body(delta: float) -> void:
 		var roll := asin(clampf(global_transform.basis.x.y, -1.0, 1.0))
 		var roll_rate := angular_velocity.dot(fwd_axis)
 		apply_torque(-fwd_axis * (roll * mass * 5.5 + roll_rate * mass * 0.8))
-		# yaw stability at speed (a gentle hand, like ESP), off with the handbrake
-		if not in_handbrake and absf(speed) > 8.0:
-			var yaw_rate := angular_velocity.dot(global_transform.basis.y)
-			var expect := steering * speed / 2.7
-			apply_torque(global_transform.basis.y * (expect - yaw_rate) * mass * 0.35 * smoothstep(8.0, 25.0, absf(speed)))
+		# held to the line its front wheels ask for, as stability control does it: this car's own wheelbase, no more
+		# turn than the tyres hold, its real inertia; off with the handbrake
+		var up_axis := global_transform.basis.y
+		var yaw_rate := angular_velocity.dot(up_axis)
+		if in_handbrake:                                # (the tail comes round, but as a slide, not a top's spin)
+			_hb_t = 0.7
+			if absf(yaw_rate) > 1.0:
+				_turn_by(up_axis * (signf(yaw_rate) - yaw_rate) * minf(9.0 * delta, 1.0))
+		elif absf(speed) > 3.0:
+			var hold := float(DRIVE.get(drive_kind, {}).get("lat_g", 0.8)) * mu * 9.81 / absf(speed)
+			var expect := clampf(speed * tan(steering) / _wheelbase(), -hold, hold)
+			_turn_by(up_axis * (expect - yaw_rate) * minf(CAR_YAW * smoothstep(3.0, 9.0, absf(speed)) * delta, 1.0))
 	# bumps: vertical shock, for the camera and the suspension thud
 	var vy := linear_velocity.y
 	jolt = absf(vy - _vy_prev) / maxf(delta, 0.001)
@@ -2257,14 +2281,33 @@ func _physics_process_body(delta: float) -> void:
 	var lock := deg_to_rad(float(SPECS[vehicle]["steer_max"])) if SPECS[vehicle].has("steer_max") else MAX_STEER
 	var max_s := lerpf(lock, HIGH_SPEED_STEER, pow(s, 0.75)) * (lerpf(1.0, steer_sens, s) if not autopilot else 1.0)
 	var lat_g := float(DRIVE.get(drive_kind, {}).get("lat_g", 0.0)) if not two_wheeler else 0.0
-	if lat_g > 0.0 and _wheels.size() >= 2 and absf(speed) > 3.0:   # (the wheel turned no further than the tyres hold)
-		var wbc := maxf(absf((_wheels[0] as Node3D).position.z - (_wheels[_wheels.size() - 1] as Node3D).position.z), 1.0)
-		max_s = minf(max_s, atan(wbc * lat_g * _wet_grip() * _surface_grip * 9.81 / maxf(speed * speed, 1.0)))
+	if lat_g > 0.0 and _wheels.size() >= 2:              # (a car: its full lock, but no further than the tyres hold)
+		max_s = minf(lock, atan(_wheelbase() * lat_g * CAR_LAT * _wet_grip() * _surface_grip * 9.81 / maxf(speed * speed, 1.0)))
 	if two_wheeler and _wheels.size() >= 2:              # (a rider's bars ask no more turn than the tyres hold: ~0.95 g)
 		var wb := maxf(absf((_wheels[0] as Node3D).position.z - (_wheels[_wheels.size() - 1] as Node3D).position.z), 0.8)
 		var gg := float(SPECS[vehicle].get("grip_g", 0.95))   # (small scooter tyres hold less than a motorcycle's)
 		max_s = minf(max_s, atan(wb * gg * _wet_grip() * _surface_grip * 9.81 / maxf(speed * speed, 1.0)))
-	steering = move_toward(steering, _steer_in * max_s + _pull, delta * (1.0 if not autopilot else 2.5))
+	steering = move_toward(steering, _steer_in * max_s, delta * (1.0 if not autopilot else 2.5))
+
+
+## A nudge of exactly that much turning (rad/s), whatever the body's inertia.
+func _turn_by(dw: Vector3) -> void:
+	var body := PhysicsServer3D.body_get_direct_state(get_rid())
+	if body:
+		apply_torque_impulse(body.inverse_inertia_tensor.inverse() * dw)
+
+
+func _wheelbase() -> float:
+	if _wheels.size() < 2:
+		return 2.6
+	if _wb <= 0.0:                                       # (furthest front to furthest back: a bus's wheels are in no order)
+		var lo := INF
+		var hi := -INF
+		for w in _wheels:
+			lo = minf(lo, (w as Node3D).position.z)
+			hi = maxf(hi, (w as Node3D).position.z)
+		_wb = maxf(hi - lo, 1.0)
+	return _wb
 
 
 ## A crash is a change of velocity no brake makes (over 3 m/s in one step) while touching something that isn't the
@@ -2415,14 +2458,17 @@ func _wheels_keep_for(st: int) -> Array:
 
 
 func _hit(zone: String, severity: float, other: Object) -> void:
-	if damage_stage >= 4 and severity > 0.45 and _fire_t < 0.0 and not burnt and not two_wheeler:
+	var again := Time.get_ticks_msec() - _hit_ms > 2500      # (not the same crash's next contact)
+	_hit_ms = Time.get_ticks_msec()
+	if damage_stage >= 4 and severity > 0.45 and again and _fire_t < 0.0 and not burnt and not two_wheeler:
 		_fire_t = 0.0                                      # (a wreck hit hard again: it catches fire)
 		print("DAMAGE fire")
 	damage[zone] = minf(1.0, float(damage[zone]) + severity * 0.6)
 	_crash = maxf(_crash, 0.4 + severity * 0.6)
 	jolt = maxf(jolt, 30.0 + severity * 90.0)          # (the camera feels it)
 	_apply_damage()
-	print("CRASH %s %.2f (front %.2f rear %.2f left %.2f right %.2f)" % [zone, severity, damage["front"], damage["rear"], damage["left"], damage["right"]])
+	print("CRASH %s %.2f (front %.2f rear %.2f left %.2f right %.2f) into %s" % [zone, severity, damage["front"], damage["rear"], damage["left"], damage["right"],
+		str((other as Node).name) if other is Node else "?"])
 	if hit_point != Vector3.ZERO:
 		# the dent: centred where the panels are (a wall's contact can be at the floor's edge), as wide and deep
 		# as the hit was hard: a 50 km/h crash crumples the whole nose by a hand's width or more
@@ -2457,19 +2503,16 @@ func _apply_damage() -> void:
 		DamageStages.apply(self, st, _stage_keep, _wheels_keep_for(st) + _cab_parts + [_rider, find_child("Cabin", false, false),
 				find_child("Interior", true, false)])   # (never the cabin: scratches are for the outside)
 		print("DAMAGE stage %d (%s)" % [st, DamageStages.STAGE_NAMES[st]])
-	# a bent front pulls to the side that was hit; a hit square on the nose, or a two-wheeler's, doesn't pull at all
-	# (the user, 2026-12-19: it pulled him left after a head-on knock, left and right both undamaged)
-	var side := float(damage["left"]) - float(damage["right"])
-	_pull = 0.0 if two_wheeler or absf(side) < 0.15 else clampf(front - 0.5, 0.0, 0.5) * 0.06 * signf(side)
+	# (no pull on the steering from a bent front: at speed it was more than full opposite lock could hold, 120 m off
+	#  his line in 20 s with nothing pressed; the user, 2026-12-19 and 2026-12-25: "the car goes out of control")
 	var total: float = damage["front"] + damage["rear"] + damage["left"] + damage["right"]
-	torque_mul = float(DRIVE_OF.get(vehicle, ["", 1.0])[1]) * (0.6 if total > 2.5 else 1.0)
+	torque_mul = float(DRIVE_OF.get(vehicle, ["", 1.0])[1]) * (0.6 if total > 2.5 else 1.0) * (0.0 if burnt or _fire_t >= 0.0 else 1.0)   # (on fire or burnt out: dead, another knock doesn't start it again)
 
 
 ## Mended (a garage, a new day's car): no damage, the lamps and the glass as they were.
 func repair() -> void:
 	for k in damage:
 		damage[k] = 0.0
-	_pull = 0.0
 	torque_mul = float(DRIVE_OF.get(vehicle, ["", 1.0])[1])
 	Dents.mend(_dents)
 	burnt = false
