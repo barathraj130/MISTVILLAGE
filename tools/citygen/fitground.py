@@ -9,7 +9,8 @@ junction, footpath and yard over it. The ground along a tile's edge is made the 
 
     .venv/bin/python tools/citygen/fitground.py [OUT_DIR]     # after chunk.py (or rewater.py); about a minute
 
-Only the height block of each tile is written; run again, it changes nothing more. With OUT_DIR the tiles go there
+Only the height block of each tile is written; run again, it only brings the ground down where something has been put
+under it since (levelroads.py). With OUT_DIR the tiles go there
 and the game's are left as they are.
 """
 import math
@@ -86,7 +87,7 @@ def sunk_points(job):
         for q, y in enumerate((p[:, 1] - 0.3).tolist()):
             s = B[i0[q]:i1[q] + 1, j0[q]:j1[q] + 1]
             np.minimum(s, y, out=s)
-    return (cx, cz), np.array(t["H"]), np.abs(t["H"] - B) < 0.002
+    return (cx, cz), np.array(t["H"]), np.abs(t["H"] - B) < 0.002, np.isfinite(B)
 
 
 def too_high(job):
@@ -143,19 +144,24 @@ def main():
     X0, Z0 = kx * TILE, kz * TILE
     shape = ((max(k[1] for k, _ in jobs) - kz + 1) * n + 1, (max(k[0] for k, _ in jobs) - kx + 1) * n + 1)
     G = np.full(shape, np.inf, np.float32)              # the whole city's ground, a point shared by the tiles meeting there
-    sunk = np.zeros(shape, bool)
+    sunk, near = np.zeros(shape, bool), np.zeros(shape, bool)
     mp = multiprocessing.get_context("fork")
     with mp.Pool(4) as pool:
-        for (cx, cz), H, S in pool.imap_unordered(sunk_points, jobs, chunksize=32):
+        for (cx, cz), H, S, N in pool.imap_unordered(sunk_points, jobs, chunksize=32):
             zi, xi = (cz - kz) * n, (cx - kx) * n
             s = G[zi:zi + HN, xi:xi + HN]
             np.minimum(s, H, out=s)
             sunk[zi:zi + HN, xi:xi + HN] |= S
+            near[zi:zi + HN, xi:xi + HN] |= N
     print("  %d tiles read, %d ground points sunk under roads (%ds)" % (len(jobs), sunk.sum(), time.time() - t0), flush=True)
-    at = np.flatnonzero(sunk)
+    again = sunk.sum() < 0.05 * near.sum()              # (raised already: only brought under what's been moved, levelroads.py)
+    at = np.flatnonzero(near if again else sunk)
     iz, ix = np.divmod(at, shape[1])
     low = G.ravel()[at]                                 # (never lower than it was)
-    G.ravel()[at] = np.maximum(low, road_surface(load("city.yaml"))(np.column_stack([X0 + ix * HSTEP, Z0 + iz * HSTEP])))
+    if again:
+        low = low - 0.3
+    else:
+        G.ravel()[at] = np.maximum(low, road_surface(load("city.yaml"))(np.column_stack([X0 + ix * HSTEP, Z0 + iz * HSTEP])))
     with mp.Pool(4) as pool:                            # (forked now: the workers see the raised ground)
         got = [r for r in pool.imap_unordered(too_high, jobs, chunksize=32) if r]
     total = sum(r[3] for r in got)

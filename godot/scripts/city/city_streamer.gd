@@ -494,8 +494,19 @@ static func _s32(v: int) -> int:
 	return v - 4294967296 if v >= 2147483648 else v
 
 
+## (testing: --chunks=DIR/ the tiles from another folder, to compare)
+static var _chunks: String = _chunks_dir()
+
+
+static func _chunks_dir() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--chunks="):
+			return a.get_slice("=", 1)
+	return DIR + "chunks/"
+
+
 func _build(k: Vector2i) -> void:
-	var path := DIR + "chunks/CBE_%d_%d.bin" % [k.x, k.y]
+	var path := _chunks + "CBE_%d_%d.bin" % [k.x, k.y]
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		_mutex.lock()
@@ -601,11 +612,12 @@ func _build(k: Vector2i) -> void:
 	_roads(roads, out, k)
 	_buildings(blds, out)
 	walks = _clear_separators(walks, roads)
-	_walks(walks + _end_walks(roads, walks, k, out), out, [k, hn, h, float(index["hstep"]), tile])
+	var land := [k, hn, h, float(index["hstep"]), tile, _asphalt_cells(_segs_here(k, out), jt)]
+	_walks(walks + _end_walks(roads, walks, k, out), out, land)
 	out["walks_raw"] = walks                                  # (the footpaths' lines, for the people walking them)
 	_junctions(juncs, out)
 	_props(props, out)
-	_yards(yards, out, [k, hn, h, float(index["hstep"]), tile], roads)
+	_yards(yards, out, land, roads)
 	_forest(k, hn, h, out, fill)
 	_life(life, out, roads)
 	if _ra_on:
@@ -1093,7 +1105,9 @@ const FLY_RAMP := 140.0                    # ramp length at each end
 
 
 static func _fly_elev(along: float, len: float) -> float:
-	return FLY_H * smoothstep(0.0, FLY_RAMP, along) * smoothstep(0.0, FLY_RAMP, len - along)
+	return FLY_H * smoothstep(0.0, FLY_RAMP, along) * smoothstep(0.0, FLY_RAMP, len - along) \
+		+ 0.045 * smoothstep(0.0, 4.0, along) * smoothstep(0.0, 4.0, len - along)   # (its foot stays just over a junction's
+		                                                                          #  asphalt: its stop line and crossing lay under it)
 
 
 ## Long bridge ways in the city are flyovers (the map draws them over the road below): lift them up on
@@ -1759,8 +1773,10 @@ const EARTH := Color(0.42, 0.36, 0.27)
 
 
 ## A bank from an edge (p0–p1, a footpath's back, a strip's end) down or up to the ground beyond it, out along
-## o0/o1, no steeper than about 30° (a person walks it; a slot behind a raised footpath trapped him), part of the
-## collision. Its width follows the drop (0.3–2.5 m); "lift" keeps its low end that far above the drawn ground
+## o0/o1, no steeper than about 30° (a person walks it; a slot behind a raised footpath trapped him), a low one no
+## more than 15° (a tired scooter pulls up it from a stop: the user, 2026-12-24, "can't able to ride to road from
+## land"), part of the collision, and never out over a road's or a junction's asphalt (it lay on it like a slab).
+## Its width follows the drop (0.3–2.5 m); "lift" keeps its low end that far above the drawn ground
 ## (a junction ramp ends at the road, a touch over the ground there).
 func _apron(kb: Array, faces: PackedVector3Array, g: Array, p0: Vector3, p1: Vector3, o0: Vector3, o1: Vector3,
 		col: Color, lift := 0.02) -> void:
@@ -1770,14 +1786,62 @@ func _apron(kb: Array, faces: PackedVector3Array, g: Array, p0: Vector3, p1: Vec
 		var o: Vector3 = (e[1] as Vector3).normalized()
 		var probe := p + o * 1.0
 		var drop := p.y - (_ground_at(g, probe.x, probe.z) + lift)
-		var w := clampf(absf(drop) / 0.55, 0.3, 2.5)
+		var w := clampf(absf(drop) / (0.55 if absf(drop) > 0.45 or _oldbanks else 0.27), 0.3, 2.5)
+		if g.size() > 5 and not _oldbanks:
+			while w > 0.0 and _on_asphalt(p + o * w, g):
+				w -= 0.25
+			w = maxf(w, 0.0)
 		var end := p + o * w
 		end.y = _ground_at(g, end.x, end.z) + lift
 		q.append(end)
-	if absf(p0.y - q[0].y) < 0.06 and absf(p1.y - q[1].y) < 0.06:
+	if absf(p0.y - q[0].y) < 0.04 and absf(p1.y - q[1].y) < 0.04:
 		return                                          # (level with the ground already)
+	if p0.distance_squared_to(q[0]) < 0.01 or p1.distance_squared_to(q[1]) < 0.01:
+		return                                          # (no room for one before the asphalt)
 	_quad(kb, p0, p1, q[1], q[0], Vector3.UP, col, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 	faces.append_array([p0, p1, q[1], p0, q[1], q[0]])
+
+
+## Is p over asphalt? (g: a tile's ground, then its asphalt in cells of 8 m, _asphalt_cells)
+static func _on_asphalt(p: Vector3, g: Array) -> bool:
+	var c: Array = (g[5] as Dictionary).get(Vector2i(floori(p.x / 8.0), floori(p.z / 8.0)), [])
+	if c.is_empty():
+		return false
+	var q := Vector2(p.x, p.z)
+	for sg in c[0]:                                       # (its ends square, as it's laid: _on_road rounds them)
+		var s0 := Vector2(sg[0].x, sg[0].z)
+		var e := Vector2(sg[1].x, sg[1].z) - s0
+		var ln := e.length()
+		if ln < 0.01:
+			continue
+		var t := (q - s0).dot(e) / ln
+		if t > -0.02 and t < ln + 0.02 and absf((q - s0).cross(e)) / ln < float(sg[2]) + 0.02:
+			return true
+	return _in_junction(p.x, p.z, c[1])
+
+
+## A tile's asphalt by cells of 8 m: cell → [road pieces, junction triangles] that reach into it.
+static func _asphalt_cells(segs: Array, tris: Array) -> Dictionary:
+	var out := {}
+	for i in segs.size() + tris.size():
+		var r: Rect2
+		var tri := i >= segs.size()
+		if tri:
+			var t: PackedVector2Array = tris[i - segs.size()]
+			r = Rect2(t[0], Vector2.ZERO).expand(t[1]).expand(t[2])
+		else:
+			var s: Array = segs[i]
+			r = Rect2(Vector2(s[0].x, s[0].z), Vector2.ZERO).expand(Vector2(s[1].x, s[1].z)).grow(float(s[2]) + 0.1)
+		for x in range(floori(r.position.x / 8.0), floori(r.end.x / 8.0) + 1):
+			for z in range(floori(r.position.y / 8.0), floori(r.end.y / 8.0) + 1):
+				var k := Vector2i(x, z)
+				if not out.has(k):
+					out[k] = [[], []]
+				out[k][1 if tri else 0].append(tris[i - segs.size()] if tri else segs[i])
+	return out
+
+
+static var _oldbanks := "--oldbanks" in OS.get_cmdline_user_args()   # (testing: as before 2026-12-24)
 
 
 ## Where a road simply stops and a footpath runs up beside it, the footpath goes on across the end of it (it stopped too,
@@ -1981,19 +2045,19 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 		_apron(kb, faces, g, e[0], e[1], e[2], e[2], EARTH)
 		_apron(kb, faces, g, e[1], e[0], e[2], e[2], EARTH)   # (both windings: seen from either side)
 	var esegs: Array = out.get("road_segs", [])
-	var no_faces := PackedVector3Array()                  # (too low a step to need solid ground: looks only)
+	var no_faces := PackedVector3Array()                  # (--oldbanks: a low one was looks only, a hard step to a wheel)
 	for e in out.get("road_edges", []) if not "--noverges" in OS.get_cmdline_user_args() else []:
 		var dip := Vector3(0, -0.015, 0)                  # (a hair under the asphalt: a footpath's kerb or a road there hides it)
 		var a: Vector3 = e[0] + dip
 		var b: Vector3 = e[1] + dip
 		var w: Vector3 = e[2]
 		var high := maxf(a.y - _ground_at(g, a.x + w.x * 0.4, a.z + w.z * 0.4), b.y - _ground_at(g, b.x + w.x * 0.4, b.z + w.z * 0.4))
-		if high < 0.06 or _on_road((a.x + b.x) * 0.5 + w.x * 0.7, (a.z + b.z) * 0.5 + w.z * 0.7, esegs, 0.0):
+		if high < (0.06 if _oldbanks else 0.04) or _on_road((a.x + b.x) * 0.5 + w.x * 0.7, (a.z + b.z) * 0.5 + w.z * 0.7, esegs, 0.0):
 			continue                                      # (level already, or another road beside it)
 		if w.dot(Vector3(b.z - a.z, 0, a.x - b.x)) > 0.0:  # (facing up whichever side of the road it's on)
-			_apron(kb, faces if high > 0.15 else no_faces, g, a, b, w, w, EARTH)
+			_apron(kb, faces if high > 0.15 or not _oldbanks else no_faces, g, a, b, w, w, EARTH)
 		else:
-			_apron(kb, faces if high > 0.15 else no_faces, g, b, a, w, w, EARTH)
+			_apron(kb, faces if high > 0.15 or not _oldbanks else no_faces, g, b, a, w, w, EARTH)
 	for pair in [["walk_mesh", top], ["kerb_mesh", kb]]:
 		var t2: Array = pair[1]
 		if (t2[0] as PackedVector3Array).is_empty():
@@ -2744,6 +2808,12 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 				if ((a2 + b2) * 0.5 - cen).dot(o) < 0.0:
 					o = -o
 				_apron(skirt, faces, g, a2, b2, o, o, EARTH)    # a bank off its edge, not a drop
+				if kind == 106 and not _oldbanks and _on_asphalt((a2 + b2) * 0.5 + o * 0.32, g):
+					var dk := o * 0.3 - Vector3(0, 0.18, 0)     # (a corner at a junction: its kerb slopes to the asphalt;
+					var kc := Color(0.62, 0.61, 0.58)           #  a slot of bare land lay open between them)
+					_quad(skirt, a2, b2, b2 + dk, a2 + dk, Vector3.UP, kc, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+					_quad(skirt, b2, a2, a2 + dk, b2 + dk, Vector3.UP, kc, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+					faces.append_array([a2, b2, b2 + dk, a2, b2 + dk, a2 + dk])
 			for i in n - 1:
 				var a := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
 				var b := Vector3(p[i * 3 + 3], p[i * 3 + 4], p[i * 3 + 5])

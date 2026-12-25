@@ -5559,7 +5559,20 @@ func _advance_line() -> void:
 		_shot()
 
 
+## Where he's to ride, and the key back on when he's off it. (Written only as the step began, "F: back on the scooter"
+## stayed up the whole ride: the user's pictures, 2026-12-24.)
+func _drive_goal() -> void:
+	_goal_foot = city.walker != null
+	print("STORY drive goal, %s" % ("on foot: the key back on shows" if _goal_foot else "riding: no key"))
+	goal.text = tr_(cur["goal"]) + "\n" + tr_(data["places"][cur["to"]]) + ("\n" + _on_key() if _goal_foot else "")
+
+
+var _goal_foot := false
+
+
 func _drive(dt: float) -> void:
+	if _goal_foot != (city.walker != null):
+		_drive_goal()
 	_tick_clock(dt)
 	_tail_tick()
 	var p := place_pos(cur["to"])
@@ -6111,10 +6124,7 @@ func _refresh() -> void:
 			if _f2f and kind == "talk":                  # face to face: he talks when it's his line, listens to Karthik's
 				_f2f.play("Talk" if str(cur["lines"][line_i]["who"]) == str(_f2f.get("who")) else "Idle")
 		"drive":
-			var to: Dictionary = data["places"][cur["to"]]
-			goal.text = tr_(cur["goal"]) + "\n" + tr_(to)
-			if city.walker:
-				goal.text += "\n" + _on_key()
+			_drive_goal()
 			if cur.has("ride_talk") and _ride_i >= 0 and _ride_i < cur["ride_talk"]["lines"].size():
 				_say(cur["ride_talk"]["lines"][_ride_i], false)
 		"free":

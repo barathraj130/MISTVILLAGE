@@ -1157,13 +1157,21 @@ func _wheel(pos: Vector3, front: bool, sp: Dictionary) -> VehicleWheel3D:
 	return w
 
 
+var feet_push := 2.0                   # how hard the rider pushes with his feet, pulling away (m/s²)
+const BELLY := 0.36                    # a two-wheeler's body starts this high: its wheels meet what's lower
+
+
 func _add_boxes(boxes: Array) -> void:
 	for b in boxes:
 		var shape := CollisionShape3D.new()
 		var bx := BoxShape3D.new()
 		bx.size = b[0]
-		shape.shape = bx
 		shape.position = b[1]
+		if two_wheeler:                                     # (its belly was a flat plate 17 cm over the ground: it sat
+			var top: float = b[1].y + b[0].y * 0.5          #  down on a road's edge or a kerb between the wheels and
+			bx.size.y = top - BELLY                         #  held him there, the engine pulling — the user, 2026-12-24:
+			shape.position.y = (top + BELLY) * 0.5          #  "can't able to ride to road from land")
+		shape.shape = bx
 		add_child(shape)
 
 
@@ -2170,6 +2178,9 @@ func _physics_process_body(delta: float) -> void:
 			drive_force = -mass * 1.6 if speed > -1.0 else 0.0
 	else:
 		_paddle_t = 0.0
+		if two_wheeler and pedal > 0.3 and gear != 0 and not engine_off and torque_mul > 0.001 and not out_of_fuel:
+			drive_force += mass * feet_push * (1.0 - smoothstep(0.6, 1.6, absf(speed)))   # (pulling away: his feet push too, up
+			                                                                      #  a road's edge an old engine can't alone)
 	# the road's grip caps what the tyres can do (VehicleWheel3D's friction doesn't limit the brakes or the drive by
 	# itself): about 1 g on dry tarmac, 0.7 wet, less off the road. Braking past it is lost, as ABS loses it (he
 	# keeps steering), and the tyres squeal; the drive past it spins them.

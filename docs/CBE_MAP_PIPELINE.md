@@ -420,3 +420,16 @@ The tiles are not in git, so after any rebuild (chunk.py, or rewater.py) run, in
     .venv/bin/python tools/citygen/divided.py      # medians between a main road's two carriageways → divided.json
     .venv/bin/python tools/citygen/overlaps.py     # a road running over a wider one beside it, trimmed → overlaps.json
     .venv/bin/python tools/citygen/fitground.py    # the ground raised to the roads' level, in the tiles themselves
+    .venv/bin/python tools/citygen/levelroads.py   # roads that touch brought to one height; about 15 minutes
+    .venv/bin/python tools/citygen/fitground.py    # once more: the ground kept under what levelroads.py moved
+
+levelroads.py needs the tiles as fitground.py left them the first time (keep a copy: `--src=DIR`), not its own output.
+
+## Testing every road (2026-12-24)
+
+    .venv/bin/python tools/citygen/road_test.py NAME              # the whole map, about 15 minutes; --box for a part
+    .venv/bin/python tools/citygen/road_test.py --compare A B     # places with a fault, one run against another
+
+It checks each road every 8 m and each junction as the game builds them: steps, overlaps, holes, footpaths on the asphalt,
+hard edges to the land. `godot/tests/edge_ride.gd` then rides real vehicles from the land onto the road at those places.
+Game flags after `--` compare with how it was: `--chunks=DIR/` (other tiles), `--oldbanks` (the verges before 2026-12-24).
