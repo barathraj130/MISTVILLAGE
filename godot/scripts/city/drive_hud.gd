@@ -186,7 +186,7 @@ func _draw_status(k: float, at: Vector2) -> void:
 	if car.in_handbrake:
 		chips.append(["P", UI.AMBER, "text"])
 	if car.lights_on:
-		chips.append(["LIGHTS", UI.GREEN, "text"])
+		chips.append(["1 LIGHT OUT", UI.AMBER, "text"] if car.one_lamp() else ["LIGHTS", UI.GREEN, "text"])
 	var blink := fmod(_t, 0.8) < 0.45
 	if car.indicator == 2:
 		chips.append(["HAZARDS", UI.AMBER if blink else UI.FAINT, "text"])

@@ -10,6 +10,6 @@ void fragment() {
 	vec2 c = UV * 2.0 - 1.0;
 	float d = length(c);
 	float fall = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
-	ALBEDO = tint * pow(fall, 1.3) * night * 0.6;
+	ALBEDO = tint * pow(fall, 1.3) * night * 0.35;
 	ALPHA = 1.0;
 }

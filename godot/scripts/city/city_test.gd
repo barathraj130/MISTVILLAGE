@@ -456,6 +456,10 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--survey=") or a.begins_with("--view=") or a.begins_with("--flyover="):
 			play = false
+	var sl: Node3D = preload("res://scripts/city/street_lights.gd").new()   # the street lamps' real light
+	sl.name = "StreetLights"
+	sl.city = self
+	add_child(sl)
 	if play:
 		for pair in [["accelerate", [KEY_W, KEY_UP]], ["brake", [KEY_S, KEY_DOWN]], ["steer_left", [KEY_A, KEY_LEFT]],
 				["steer_right", [KEY_D, KEY_RIGHT]], ["handbrake", [KEY_SPACE]], ["horn", [KEY_H]], ["headlights", [KEY_L]],
@@ -588,6 +592,10 @@ func _ready() -> void:
 		bunks.name = "FuelBunks"
 		bunks.city = self
 		add_child(bunks)
+		var mech: Node = preload("res://scripts/city/mechanic.gd").new()   # a badly damaged vehicle: a mechanic called, for a fee
+		mech.name = "Mechanic"
+		mech.city = self
+		add_child(mech)
 		food_shops = FoodShops.new()                 # stalls and shops selling food, tables to eat at (food_shops.gd)
 		food_shops.name = "FoodShops"
 		food_shops.city = self
@@ -744,7 +752,7 @@ func _daylight() -> void:
 	var sd: Vector3 = sim.sun_dir()
 	var day: float = sim.daylight()
 	_city_lights(clampf((0.55 - day) / 0.45, 0.0, 1.0))
-	env.background_energy_multiplier = lerpf(0.1, 1.0, day)
+	env.background_energy_multiplier = lerpf(0.4, 1.0, day)       # (0.1 was a black sky: the user, 2026-12-26)
 	# The light from the sky stays through twilight (the sun to ~9° under the horizon), not falling with the sun:
 	# at dusk the walls away from the sun are lit by the glowing sky, not black against it. After that a city's
 	# night: its shops, lamps and their glow on the haze keep the street readable (a cool grey floor, blended in
@@ -753,7 +761,7 @@ func _daylight() -> void:
 	var lit := maxf(day, tw)
 	env.ambient_light_color = Color(0.3, 0.32, 0.4)
 	env.ambient_light_sky_contribution = smoothstep(0.0, 0.35, lit)
-	env.ambient_light_energy = lerpf(0.75, 0.45, lit) * lerpf(1.0, 1.5, tw * (1.0 - day))   # (twilight: the sky's glow up)
+	env.ambient_light_energy = lerpf(1.7, 0.45, lit) * lerpf(1.0, 1.5, tw * (1.0 - day))   # (twilight: the sky's glow up)
 	if not bool(Graphics.value("ssil")) and not indoors:   # (Low and Medium: no SSIL bouncing sunlit walls' light into the
 		env.ambient_light_energy *= lerpf(1.0, 1.4, day)   #  shade, so the sky's fill does more of it, or the shade goes black)
 	env.fog_light_color = Color(0.74, 0.76, 0.8) * lerpf(0.05, 1.0, day)
@@ -764,8 +772,8 @@ func _daylight() -> void:
 	var cloud: float = float(fines.sim.wx.get("cloud", 0.0))
 	var sm := env.sky.sky_material as ProceduralSkyMaterial if env.sky else null
 	if sm:
-		var top := Color(0.32, 0.5, 0.78).lerp(Color(0.27, 0.34, 0.56), dusk).lerp(Color(0.02, 0.035, 0.08), night)
-		var hor := Color(0.72, 0.78, 0.85).lerp(Color(0.98, 0.58, 0.32), dusk).lerp(Color(0.12, 0.095, 0.085), night)   # (night: the city's own glow on the haze)
+		var top := Color(0.32, 0.5, 0.78).lerp(Color(0.27, 0.34, 0.56), dusk).lerp(Color(0.1, 0.14, 0.27), night)
+		var hor := Color(0.72, 0.78, 0.85).lerp(Color(0.98, 0.58, 0.32), dusk).lerp(Color(0.42, 0.34, 0.3), night)   # (night: the city's own glow on the haze)
 		var grey := Color(0.5, 0.52, 0.55) * lerpf(1.0, 0.15, night)
 		sm.sky_top_color = top.lerp(grey * 0.9, cloud * 0.85)
 		sm.sky_horizon_color = hor.lerp(grey, cloud * 0.85)
@@ -780,7 +788,7 @@ func _daylight() -> void:
 		sun.light_energy = 2.6 * smoothstep(-0.04, 0.15, sd.y)
 	else:
 		sun.light_color = Color(0.55, 0.65, 1.0)
-		sun.light_energy = 0.07                      # (a city's moon: the street lamps light the street, not it)
+		sun.light_energy = 0.2                       # (a city's moon: the street lamps light the street, not it)
 	if "--grade" in OS.get_cmdline_user_args():      # the look by the hour (grade.gd; on trial, waiting for approval)
 		Grade.apply(env, sun, sd, day, dusk, night, cloud, fmod(sim.minute / 60.0, 24.0))
 	sun.shadow_enabled = sun.light_energy > 0.2 and not "--noshadow" in OS.get_cmdline_user_args()

@@ -22,7 +22,7 @@ const KIT_RANGE := 900.0                   # far versions out to here at most; b
 const KERB := 0.2
 static var SEP_LIFT := 0.0 if "--oldsep" in OS.get_cmdline_user_args() else 0.3                                  # a separator strip's top above where the city data has it (_strips)
 const EDGE_W := {4: 1.25, 5: 1.05, 6: 1.6, 7: 1.2}     # street-edge strips' widths by street type (_street_edge)
-const LAMP_STEP := 32.0
+const LAMP_STEP := 28.0
 const LANDMARKS := "res://assets/landmarks/landmarks.json"   # designed buildings of their own (tools/hotel_grand.py...)
 const MARK := {"motorway": 3, "trunk": 3, "primary": 2, "secondary": 2, "tertiary": 1, "unclassified": 1, "residential": 1}
 
@@ -351,6 +351,37 @@ func set_yard_materials(yard: Material, wall: Material) -> void:
 	wall_mat = wall
 
 
+## The few residential lanes that are dark at night, always (city_threats.gd _index picks them, by the same rule): no lamp
+## along the middle of them.
+static func _dark_lanes(roads: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for r in roads:
+		if str(r["c"]) != "residential" and str(r["c"]) != "living_street":
+			continue
+		var p: PackedFloat32Array = r["p"]
+		if p.size() < 6 or absi(hash(Vector2i(roundi(p[0]), roundi(p[2])))) % 30 != 0:
+			continue
+		var mid := p.size() / 3 / 2
+		out.append(Vector2(p[mid * 3], p[mid * 3 + 2]))
+	return out
+
+
+static func _on_dark_lane(q: Vector3, lanes: PackedVector2Array) -> bool:
+	for d in lanes:
+		if d.distance_to(Vector2(q.x, q.z)) < 45.0:
+			return true
+	return false
+
+
+## Where a tile's lamps throw their light, for the real ones (street_lights.gd).
+func _pool_spots(pools: MultiMeshInstance3D, tile_node: Node3D) -> void:
+	var at := PackedVector3Array()
+	for i in pools.multimesh.instance_count:
+		at.append(tile_node.position + pools.multimesh.get_instance_transform(i).origin)
+	pools.set_meta("at", at)
+	pools.add_to_group("lamp_pools")
+
+
 ## A streetlight: an 8 m galvanised pole with an arm reaching over the road (+z) and a lamp head.
 func _lamp() -> ArrayMesh:
 	var am := ArrayMesh.new()
@@ -624,7 +655,7 @@ func _build(k: Vector2i) -> void:
 	_buildings(blds, out)
 	walks = _clear_separators(walks, roads)
 	var land := [k, hn, h, float(index["hstep"]), tile, _asphalt_cells(_segs_here(k, out), jt)]
-	_walks(walks + _end_walks(roads, walks, k, out), out, land)
+	_walks(walks + _end_walks(roads, walks, k, out), out, land, _dark_lanes(roads))
 	out["walks_raw"] = walks                                  # (the footpaths' lines, for the people walking them)
 	_junctions(juncs, out)
 	_props(props, out)
@@ -2014,7 +2045,7 @@ static func _only_road(q: Vector3, segs: Array, e: Vector3) -> bool:
 
 ## Footpath strips: paver top, a skirt down the outer edge into the ground, and the kerb on the road side
 ## (painted black and white on the main roads); streetlights every LAMP_STEP metres on the bigger streets.
-func _walks(walks: Array, out: Dictionary, g: Array) -> void:
+func _walks(walks: Array, out: Dictionary, g: Array, dark_lanes := PackedVector2Array()) -> void:
 	var top := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
 	var kb := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
 	var faces := PackedVector3Array()
@@ -2064,6 +2095,12 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 			var styp := (fl >> 4) & 7                   # street type (tools/citygen/life.py TYPES)
 			if styp >= 4 and (fl & 8) == 0:
 				_street_edge(kb, faces, a, b, rws[i], rws[i + 1], hw, styp, along, L, g)
+				if not road_right:                       # (a lamp on one side of the small streets too: they were black
+					while next_lamp <= along + L:        #  at night, the user, 2026-12-26; not on the few dark lanes)
+						var q := a + seg * ((next_lamp - along) / L) + rw * (hw - 0.3)
+						if not _on_dark_lane(q, dark_lanes):
+							lamps.append(Transform3D(Basis(Vector3.UP.cross(rw).normalized(), Vector3.UP, rw), q))
+						next_lamp += LAMP_STEP + 6.0
 				along += L
 				continue
 			var sep := (fl & 8) != 0                     # a separator / median: planted, kerbed both sides
@@ -2189,7 +2226,7 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 		pm.instance_count = lamps.size()
 		for i in lamps.size():
 			var lx: Transform3D = lamps[i]
-			pm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(7.5, 1.0, 7.5)), lx * Vector3(0, 0.13, 2.6)))   # (the road is drawn 9 cm over its centreline)
+			pm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(9.5, 1.0, 9.5)), lx * Vector3(0, 0.13, 2.6)))   # (the road is drawn 9 cm over its centreline)
 		out["lamp_pools"] = pm
 
 
@@ -3552,6 +3589,8 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 			fpi.visibility_range_end = 900.0 if fk != "fly_pools" else 300.0
 			fpi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if fk == "fly_pools" else fpi.cast_shadow
 			node.add_child(fpi)
+			if fk == "fly_pools":
+				_pool_spots(fpi, node)
 	if d.has("sep_plants"):
 		var spi := MultiMeshInstance3D.new()
 		spi.multimesh = _real(d["sep_plants"])
@@ -3691,6 +3730,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 		lpi.multimesh = _real(d["lamp_pools"])
 		lpi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(lpi)
+		_pool_spots(lpi, node)
 	if d.has("lamps"):
 		var lmi := MultiMeshInstance3D.new()
 		lmi.multimesh = _real(d["lamps"])

@@ -154,6 +154,7 @@ const BASE_CONTACTS := [
 			"கண்ணா, காய்கறிக் கடையில இருக்கேன். எல்லாம் சரி தானே? அப்புறம் கூப்பிடு டா."]},
 	{"id": "divya", "name": {"en": "Divya", "ta": "திவ்யா"}, "number": "97890 •••••", "where": {"en": "Sister", "ta": "தங்கச்சி"},
 		"reply": ["Divya", "Anna, I'm in class! Message me. Bye!", "அண்ணா, கிளாஸ்ல இருக்கேன்! மெசேஜ் பண்ணு. பை!"]},
+	{"id": "road_mechanic", "name": {"en": "Roadside mechanic", "ta": "ரோட்சைட் மெக்கானிக்"}, "number": "98940 •••••", "where": {"en": "Comes to you", "ta": "நேரில் வருவார்"}},
 	{"id": "raghavan", "name": {"en": "Raghavan sir", "ta": "ராகவன் சார்"}, "number": "98422 •••••", "where": {"en": "Work", "ta": "வேலை"},
 		"reply": ["", "(It rings and rings. No answer.)", "(அடிக்குது, அடிக்குது. யாரும் எடுக்கல.)"]},
 ]

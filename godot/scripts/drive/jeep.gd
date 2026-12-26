@@ -2195,10 +2195,23 @@ func _update_lamps(delta: float) -> void:
 
 func set_lights(on: bool) -> void:
 	lights_on = on
-	var broken: bool = float(damage.get("front", 0.0)) >= 0.45
-	for s in _headlights:
-		s.visible = on and not broken
-	_lamp_mat.emission_energy_multiplier = 0.0 if broken else (5.0 if on else (0.6 if is_coupe else 2.5))
+	_beams()
+
+
+## What the lamps throw: both of them; one broken in a crash (the front past 0.45), the other and the low beam's spread
+## still lighting the road, weaker; none on a burnt-out one. (Both went out at 0.45 and he drove on in the dark with
+## LIGHTS lit on the cluster: the user, 2026-12-26.)
+func one_lamp() -> bool:
+	return float(damage.get("front", 0.0)) >= 0.45
+
+
+func _beams() -> void:
+	var on := lights_on and not burnt
+	for i in _headlights.size():
+		var s := _headlights[i] as SpotLight3D
+		s.visible = on and not (one_lamp() and i == 0)
+	if _lamp_mat:
+		_lamp_mat.emission_energy_multiplier = 0.0 if burnt else ((2.0 if one_lamp() else 5.0) if on else (0.6 if is_coupe else 2.5))
 
 
 func honk() -> void:
@@ -2700,11 +2713,8 @@ func _hit(zone: String, severity: float, other: Object) -> void:
 ## What the damage shows and does: broken headlights, a cracked windscreen, a pull, a limping engine.
 func _apply_damage() -> void:
 	var front: float = damage["front"]
-	if front >= 0.45:
-		for h in _headlights:
-			(h as Node3D).visible = false
-		if _lamp_mat:
-			_lamp_mat.emission_energy_multiplier = 0.0
+	if front >= 0.45 or burnt:
+		_beams()
 	var st := DamageStages.stage_of(damage, burnt)          # (scuffed … wrecked, burnt-out: damage_stages.gd)
 	if st != damage_stage:
 		damage_stage = st
