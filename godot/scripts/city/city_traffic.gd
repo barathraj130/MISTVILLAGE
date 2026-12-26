@@ -2514,6 +2514,20 @@ func is_vehicle(body: Object) -> bool:
 
 
 ## After a hit: the shove slides out (tyres, about 0.7 g sideways), then the offset eases back.
+## Is his car (driven, or left where he got out) up against this vehicle?
+func _against_him(v: Dictionary) -> bool:
+	var c: Node3D = player if _player_car() else _left_car(false)
+	if c == null or "--oldsink" in OS.get_cmdline_user_args():
+		return false
+	var body: Node3D = v["body"]
+	var rel := body.global_basis.inverse() * (c.global_position - body.global_position)
+	var turn := absf(body.global_basis.z.dot(c.global_basis.z))        # (1: the same way, 0: across)
+	var half := _mine_half(c)
+	var wide := 1.0
+	return absf(rel.z) < float(v["half"]) + lerpf(wide, half, turn) + 0.3 \
+		and absf(rel.x) < float(v["w"]) + lerpf(half, wide, turn) + 0.3 and absf(rel.y) < 3.0
+
+
 func _knocked(v: Dictionary, delta: float) -> bool:
 	var push: Vector3 = v["push"]
 	var off: Vector3 = v["off"]
@@ -2543,6 +2557,10 @@ func _knocked(v: Dictionary, delta: float) -> bool:
 			var seat := (v["body"] as Node).find_child("Driver", true, false) as Node3D
 			if seat:
 				seat.visible = true
+		return true
+	if (off.length() > 0.01 or absf(float(v["yaw"])) > 0.01) and _against_him(v):   # (his car beside it, in the way: it
+		v["speed"] = 0.0                                                    #  waits; it went back through his car and
+		_place(v)                                                           #  pressed it into the road, 2026-12-26)
 		return true
 	if off.length() > 0.01 or absf(float(v["yaw"])) > 0.01:              # back into the lane as it moves off
 		var k := minf(1.0, delta * 0.6)

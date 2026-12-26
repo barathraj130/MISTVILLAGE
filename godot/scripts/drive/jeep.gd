@@ -2256,8 +2256,58 @@ func _physics_process(delta: float) -> void:
 	Prof.add("car_physics", _p0)
 
 
+## Pressed down into the road: the road (or land) is a skin, and a car whose floor has been forced through it stays
+## under. Traffic can't be pushed back, so one pinned between it and a wall went down there (the user, 2026-12-26: "car
+## gone inside"; tests/sink_test.gd). Fifteen times a second: is there ground inside the car, between its floor and its
+## roof, at three or more of five places? Then up onto it, at once. --oldsink: as before.
+var _oldsink := "--oldsink" in OS.get_cmdline_user_args()
+var _rise_n := 0
+func _rise() -> void:
+	_rise_n += 1
+	if _rise_n % 4 != 0 or freeze or global_basis.y.y < 0.6 or _oldsink:
+		return
+	var up := sunk_by()
+	if up > 0.1:
+		global_position.y += up + 0.04
+		linear_velocity.y = maxf(linear_velocity.y, 0.0)
+		angular_velocity *= 0.3
+		print("RISE %.2f m, back up onto the road at %s" % [up, str(global_position.snapped(Vector3.ONE * 0.1))])
+
+
+## How far the ground stands over the car's floor, inside its body (0: it's on it, as it should be).
+func sunk_by() -> float:
+	var box := AABB()
+	for c in get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
+			var sz: Vector3 = ((c as CollisionShape3D).shape as BoxShape3D).size
+			var one := AABB((c as CollisionShape3D).position - sz * 0.5, sz)
+			box = one if box.size == Vector3.ZERO else box.merge(one)
+	if box.size == Vector3.ZERO:
+		return 0.0
+	var space := get_world_3d().direct_space_state
+	var mid := box.get_center()
+	var found := 0
+	var most := 0.0
+	for at in [Vector2.ZERO, Vector2(0.35, 0.35), Vector2(-0.35, 0.35), Vector2(0.35, -0.35), Vector2(-0.35, -0.35)]:
+		var x: float = mid.x + at.x * box.size.x
+		var z: float = mid.z + at.y * box.size.z
+		var floor_at := to_global(Vector3(x, box.position.y, z))
+		var q := PhysicsRayQueryParameters3D.create(to_global(Vector3(x, box.end.y - 0.05, z)), floor_at, collision_mask, [get_rid()])
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (hit["normal"] as Vector3).y < 0.7:
+			continue
+		var o = hit["collider"]
+		if o is AnimatableBody3D or o is RigidBody3D or o is CollisionObject3D and (o as CollisionObject3D).get_shape_owners().is_empty():
+			continue                                          # (a vehicle's bonnet, moving or parked, isn't ground)
+		found += 1
+		most = maxf(most, float((hit["position"] as Vector3).y) - floor_at.y)
+	return most if found >= 3 else 0.0
+
+
 func _physics_process_body(delta: float) -> void:
 	speed = linear_velocity.dot(forward())
+	if not two_wheeler:
+		_rise()
 	_feel_t -= delta
 	if _feel_t <= 0.0:                                  # the road under it: the city's collision says what it is
 		_feel_t = 0.1

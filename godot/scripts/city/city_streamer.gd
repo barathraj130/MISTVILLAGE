@@ -583,6 +583,9 @@ func _build(k: Vector2i) -> void:
 	for _j in _s32(f.get_32()):
 		var jn := f.get_16()
 		juncs.append(f.get_buffer(jn * 12).to_float32_array())
+	for se in (stubs.get("ends", {}) as Dictionary).get("%d,%d" % [k.x, k.y], []):   # (as drawn: _roads)
+		if int(se[0]) < roads.size():
+			roads[int(se[0])]["pull%d" % int(se[1])] = float(se[2])
 	if stubs.has("%d,%d" % [k.x, k.y]):
 		juncs = _cut_stubs(juncs, stubs["%d,%d" % [k.x, k.y]])
 	var props: Array = []
@@ -750,14 +753,33 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 			var pts := PackedVector3Array()
 			for q in cnt:
 				pts.append(Vector3(p[q * 3], p[q * 3 + 1] + lift, p[q * 3 + 2]))
+			for se in 2:                                    # (its end was hidden under a junction cut back there: stubs)
+				var back := float(r.get("pull%d" % se, 0.0))
+				var qi := 0 if se == 0 else cnt - 1
+				var go := 1 if se == 0 else -1
+				while back > 0.0 and qi + go >= 0 and qi + go < cnt:
+					var step := pts[qi].distance_to(pts[qi + go])
+					if step > back + 0.05:
+						var way := pts[qi].direction_to(pts[qi + go])
+						var from := pts[qi] + way * back
+						for q in range(0 if se == 0 else cnt - 1, qi + go, go):   # (those passed: a hair apart behind it)
+							pts[q] = from - way * 0.01 * absi(qi - q)
+						break
+					back -= step
+					qi += go
 			var miter: Dictionary = joins["miter"].get(ri, {})          # {0 or cnt-1: [tangent, width scale]}
 			var code: int = MARK.get(r["c"], 0)
 			if code > 0 and half >= 6.0:
 				code = 3
 			if r.get("under", false):
 				code = 0                                # runs inside a wider road: that road's paint is the one you see
-			var med := _has_median(r)
-			var col := Color(minf(half, 9.0) / 10.0, (code + 4 * int(r["o"])) / 8.0, 1.0 if med else 0.0)
+			var ring := _is_ring(r)                      # (round a roundabout, plain asphalt: the junctions cover most of
+			var bare := ring or not "--oldrings" in OS.get_cmdline_user_args() and float(r["c0"]) > 0.0 and float(r["c1"]) > 0.0 \
+					and float(r["len"]) - float(r["c0"]) - float(r["c1"]) < 21.0    # it, and what was left of its lines
+			if bare:
+				code = 0                                #  stood about as odd dashes; and a few metres between two
+			var med := _has_median(r)                   #  junctions, the same: the user, 2026-12-26, "correct these road")
+			var col := Color(minf(half, 9.0) / 10.0, (code + (0 if bare else 4 * int(r["o"]))) / 8.0, 1.0 if med else 0.0)
 			var along: float = r["a0"]
 			var wl := Vector2(r["len"], roundf(float(r["c1"]) * 10.0) * 1000.0 + roundf(float(r["c0"]) * 10.0))
 			var base := v.size()
@@ -819,6 +841,9 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 				if r.has("open"):                               #  (with a median down it: 0.7 for 1)
 					cl_l.b = (0.7 if med else 0.4) if int(r["open"][q]) & 2 else (1.0 if med else 0.0)
 					cl_r.b = (0.7 if med else 0.4) if int(r["open"][q]) & 1 else (1.0 if med else 0.0)
+				if ring:
+					cl_l.b = 0.4
+					cl_r.b = 0.4
 				if r.get("fly", false) and not med and float(p[q * 3 + 1]) - float(r["ground"][q]) < 0.5:
 					cl_l.b = 0.4                                 # (the foot of a flyover's ramp, level with the roads it
 					cl_r.b = 0.4                                 #  comes down among)
@@ -933,6 +958,24 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 				out["rural"] = []
 			out["rural"].append([surf, rm, shape])
 	_medians(roads, out)
+
+
+## Is it a roundabout's own road: one-way, short, going round in a ring (or the part of one in this tile)?
+static func _is_ring(r: Dictionary) -> bool:
+	var p: PackedFloat32Array = r["p"]
+	var n := p.size() / 3
+	if int(r["o"]) == 0 or r.get("fly", false) or float(r["len"]) > 260.0 or n < 4 or "--oldrings" in OS.get_cmdline_user_args():
+		return false
+	if float(r["c0"]) > 0.0 or float(r["c1"]) > 0.0:
+		return false
+	var turn := 0.0
+	var run := 0.0
+	for i in n - 1:
+		var a := Vector2(p[i * 3 + 3] - p[i * 3], p[i * 3 + 5] - p[i * 3 + 2])
+		run += a.length()
+		if i < n - 2:
+			turn += a.angle_to(Vector2(p[i * 3 + 6] - p[i * 3 + 3], p[i * 3 + 8] - p[i * 3 + 5]))
+	return run > 8.0 and absf(turn) > TAU * 0.6 * run / float(r["len"])
 
 
 ## Which ends of which roads meet a road of another surface (asphalt going on as earth, earth leaving a main
@@ -1112,8 +1155,18 @@ const FLY_H := 8.6                         # flyover deck height above the road 
 const FLY_RAMP := 140.0                    # ramp length at each end
 
 
+## The one place on the map where two flyovers cross (Gandhipuram): both decks were at one height and their walls ran
+## across each other's lanes (the user, 2026-12-26: "correct these road"). The narrower goes over the other there:
+## its length (which way it is) → [where along it, how much higher, level this far either side, the slopes' length].
+const FLY_OVER := {1586: [1152.0, 7.4, 34.0, 170.0]}
+
+
 static func _fly_elev(along: float, len: float) -> float:
-	return FLY_H * smoothstep(0.0, FLY_RAMP, along) * smoothstep(0.0, FLY_RAMP, len - along) \
+	var over := 0.0
+	if FLY_OVER.has(roundi(len)) and not "--oldfly" in OS.get_cmdline_user_args():
+		var o: Array = FLY_OVER[roundi(len)]
+		over = float(o[1]) * (1.0 - smoothstep(0.0, float(o[3]), absf(along - float(o[0])) - float(o[2])))
+	return over + FLY_H * smoothstep(0.0, FLY_RAMP, along) * smoothstep(0.0, FLY_RAMP, len - along) \
 		+ 0.045 * smoothstep(0.0, 4.0, along) * smoothstep(0.0, 4.0, len - along)   # (its foot stays just over a junction's
 		                                                                          #  asphalt: its stop line and crossing lay under it)
 
@@ -1158,6 +1211,12 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 	var piers: Array = []
 	var lamps2: Array = []
 	var pools2: Array = []                          # (the light each flyover lamp throws on the deck: lamp_pool)
+	var decks: Array = []                           # (the flyovers' own decks: [a, b, half width, road], for a crossing)
+	for r in roads:
+		if r.get("fly", false):
+			var dp: PackedFloat32Array = r["p"]
+			for i in dp.size() / 3 - 1:
+				decks.append([Vector3(dp[i * 3], dp[i * 3 + 1], dp[i * 3 + 2]), Vector3(dp[i * 3 + 3], dp[i * 3 + 4], dp[i * 3 + 5]), float(r["w"]) * 0.5, r])
 	for r in roads:
 		if not r.get("fly", false):
 			continue
@@ -1204,12 +1263,21 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 					var b0 := b + nb * (hb + p0.x) + Vector3(0, p0.y, 0)
 					var b1 := b + nb * (hb + p1.x) + Vector3(0, p1.y, 0)
 					var nrm := (b0 - a0).cross(a1 - a0).normalized()
-					if nrm.dot(-side + Vector3.UP * 0.01) < 0.0 and k < 3:
-						nrm = -nrm
+					var out_way := -side + Vector3.UP * 0.01 if k < 4 else (Vector3.UP if k == 4 else side)
+					if nrm.dot(out_way) < 0.0:             # (its flat top faced down: seen from above, one looked through
+						nrm = -nrm                         #  the wall at the grass far below)
 					_quad(t, a0, b0, b1, a1, nrm, barrier, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 				var ia := a + na * ha
 				var ib := b + nb * hb
 				faces.append_array([ia, ib, ib + Vector3(0, 0.9, 0), ia, ib + Vector3(0, 0.9, 0), ia + Vector3(0, 0.9, 0)])
+				# between the two carriageways' decks: a concrete top from wall to wall, not a slot with grass at the bottom
+				if s < 0.0 and r.has("edge") and not "--oldfly" in OS.get_cmdline_user_args():
+					var wa := absf(r["edge"][i].z)              # (the half of the middle on this side)
+					var wb := absf(r["edge"][i + 1].z)
+					if maxf(wa, wb) > 0.38 and maxf(wa, wb) < 3.0:
+						_quad(t, a + na * (ha + 0.36) + Vector3(0, 0.88, 0), b + nb * (hb + 0.36) + Vector3(0, 0.88, 0),
+							b + nb * (hb + wb + 0.05) + Vector3(0, 0.88, 0), a + na * (ha + wa + 0.05) + Vector3(0, 0.88, 0), Vector3.UP, barrier,
+							Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 				# outer face: girder edge in the air, a panel wall on the ramps
 				var oa := a + na * (ha + 0.38)
 				var ob := b + nb * (hb + 0.38)
@@ -1253,6 +1321,9 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 						next_pier += 30.0
 						continue
 					c += sd * off
+					if _deck_near(decks, r, c, 1.8) < -3.0:    # (it would stand through the flyover below)
+						next_pier += 30.0
+						continue
 					var gy := c.y - lift - e
 					var sy := (e + lift - 1.6) / PIER_CAP_TOP
 					var sz := (dl + dr + 0.76) / PIER_DECK_W
@@ -1269,7 +1340,9 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 				var c := a.lerp(b, f)
 				var right := Vector3(-dir.z, 0, dir.x)          # the driver's right: the median side of a divided road
 				var lr := lerpf(hrs[i], hrs[i + 1], f)
-				if not r.has("edge") or r["edge"][i].z == 0.0 or dir.x + dir.z * 0.01 > 0.0:   # (one row for the two carriageways)
+				if _deck_near(decks, r, c + right * lr, 3.0) > 3.0:   # (under the flyover above: its post went up through it)
+					pass
+				elif not r.has("edge") or r["edge"][i].z == 0.0 or dir.x + dir.z * 0.01 > 0.0:   # (one row for the two carriageways)
 					lamps2.append(Transform3D(Basis(basis_x, Vector3.UP, basis_z), c + right * (lr + 0.19) + Vector3(0, 0.9, 0)))
 				pools2.append(Transform3D(Basis().scaled(Vector3(7.5, 1.0, 7.5)), c + right * (lr - 2.4) + Vector3(0, 0.12, 0)))   # (its light on the deck)
 				next_lamp += 30.0
@@ -1302,6 +1375,23 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 		out[pair[0]] = mm
 
 
+## How much higher (+) or lower (−) another flyover's deck is where it passes over or under c, within `more` metres of
+## its edge; 0 where none does.
+static func _deck_near(decks: Array, r: Dictionary, c: Vector3, more: float) -> float:
+	for d in decks:
+		if is_same(d[3], r):
+			continue
+		var a := Vector2(d[0].x, d[0].z)
+		var b := Vector2(d[1].x, d[1].z)
+		var q := Vector2(c.x, c.z)
+		var on := Geometry2D.get_closest_point_to_segment(q, a, b)
+		if on.distance_to(q) < float(d[2]) + more:
+			var y := lerpf(d[0].y, d[1].y, a.distance_to(on) / maxf(a.distance_to(b), 0.01))
+			if absf(y - c.y) > 3.0:
+				return y - c.y
+	return 0.0
+
+
 ## Two-way main roads get a raised centre median, as on Indian city roads (trunk / primary, or 11 m and wider).
 static func _has_median(r: Dictionary) -> bool:
 	return int(r["o"]) == 0 and (r["c"] in ["trunk", "motorway", "primary"] or float(r["w"]) >= 11.0)
@@ -1324,12 +1414,12 @@ static func _median_gaps(roads: Array) -> Dictionary:
 		for i in cnt - 1:
 			var a := Vector2(p[i * 3], p[i * 3 + 2])
 			var b := Vector2(p[i * 3 + 3], p[i * 3 + 5])
-			segs.append([ri, a, b])
+			segs.append([ri, a, b, p[i * 3 + 1], p[i * 3 + 4]])
 			plen += a.distance_to(b)
 		if float(r["c0"]) > 0.0 and float(r["a0"]) < 0.05:
-			ends.append([ri, Vector2(p[0], p[2]), float(r["w"]) * 0.5])
+			ends.append([ri, Vector2(p[0], p[2]), float(r["w"]) * 0.5, p[1]])
 		if float(r["c1"]) > 0.0 and float(r["a0"]) + plen > float(r["len"]) - 0.05:
-			ends.append([ri, Vector2(p[(cnt - 1) * 3], p[(cnt - 1) * 3 + 2]), float(r["w"]) * 0.5])
+			ends.append([ri, Vector2(p[(cnt - 1) * 3], p[(cnt - 1) * 3 + 2]), float(r["w"]) * 0.5, p[(cnt - 1) * 3 + 1]])
 	for ri in roads.size():
 		var r: Dictionary = roads[ri]
 		if not _has_median(r):
@@ -1341,8 +1431,9 @@ static func _median_gaps(roads: Array) -> Dictionary:
 				continue
 			var a: Vector2 = s[1]
 			var b: Vector2 = s[2]
+			var high := (float(s[3]) + float(s[4])) * 0.5    # (a road passing over or under this one does not meet it)
 			for e in ends:                               # a road ending on this one (a side street, a T)
-				if int(e[0]) == ri:
+				if int(e[0]) == ri or absf(float(e[3]) - high) > 3.0:
 					continue
 				var q: Vector2 = e[1]
 				if Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q) < hw + 2.0:
@@ -1351,7 +1442,7 @@ static func _median_gaps(roads: Array) -> Dictionary:
 				if int(o[0]) == ri or _has_same_line(roads[int(o[0])], r):
 					continue
 				var x = Geometry2D.segment_intersects_segment(a, b, o[1], o[2])
-				if x != null:
+				if x != null and absf((float(o[3]) + float(o[4])) * 0.5 - high) < 3.0:
 					list.append([x as Vector2, float(roads[int(o[0])]["w"]) * 0.5 + 4.0])
 		if not list.is_empty():
 			out[ri] = list
@@ -1476,7 +1567,8 @@ func _medians(roads: Array, out: Dictionary) -> void:
 				if Geometry2D.get_closest_point_to_segment(gp, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(gp) < float(g[1]):
 					shut = true
 					break
-			if not shut and _in_junction((a.x + b.x) * 0.5, (a.z + b.z) * 0.5, jtris):   # (none out in a junction)
+			var above: bool = r.get("fly", false) and a.y - lift - float(r["ground"][i]) > 3.0   # (a flyover, over the junction)
+			if not shut and not above and _in_junction((a.x + b.x) * 0.5, (a.z + b.z) * 0.5, jtris):   # (none out in a junction)
 				shut = true
 			if shut:
 				_gap_n += 1
