@@ -5221,6 +5221,26 @@ func _save_path() -> String:
 	return SAVE
 
 
+## A drive that begins at his house (the steps before it, past the talk, a morning at home): its vehicle stands by
+## the house. If it's elsewhere, there it is put (and whatever was left parked elsewhere is his own again).
+func _from_home_drive(i: int) -> bool:
+	if i < 0 or i >= data["steps"].size() or str(data["steps"][i].get("do", "")) != "drive":
+		return false
+	var j := i - 1
+	while j >= 0 and str(data["steps"][j].get("do", "")) in ["talk", "message", "call", "news", "card", "note", "contact", "pin", "choose"]:
+		j -= 1
+	if j < 0 or str(data["steps"][j].get("do", "")) != "home" or str(data["steps"][j].get("room", "")) != "home":
+		return false
+	var hk := str(data["steps"][j].get("at", data["spawn"]))
+	if not data["places"].has(hk) or not data["places"][hk].has("park"):
+		return false
+	var h := place_pos(hk)
+	if Vector2(car.global_position.x - h.x, car.global_position.z - h.z).length() > 90.0:
+		_start_at(data["places"][hk]["park"])
+		print("STORY continued: the %s brought home for the ride from the house" % str(car.vehicle))
+	return true
+
+
 ## The middle of a day, as a checkpoint left it: on what he was riding, where it stood (the city loaded the world
 ## there: spawn_point), what he'd left parked, the sky, how worn he was, the fines unpaid. He's at the wheel: the step
 ## itself then puts him where it begins (sir's SUV in the porch, a room he walks into).
@@ -5231,7 +5251,9 @@ func _load_checkpoint(d: Dictionary) -> void:
 	if c.has("at"):
 		_start_at(c["at"])
 	var pk: Dictionary = d.get("parked", {})
-	if pk.has("kind") and pk.has("at"):
+	if _from_home_drive(int(d.get("step", -1))):         # (a ride from the house: his vehicle by the house, whatever an
+		pk = {}                                          #  older save had — the office, the user 2026-12-26: Day 25 began
+	elif pk.has("kind") and pk.has("at"):                #  at Raghavan sir's office)
 		_copy_parked(str(pk["kind"]), pk["at"])
 	if d.has("weather") and city.get("weather"):
 		city.weather.set_weather(str(d["weather"]))
