@@ -4751,8 +4751,12 @@ func _checkpoint() -> bool:
 ## his bail (story mode doesn't touch the free roam's save file); at a checkpoint also what he's on and where, what
 ## he left parked, the weather, how worn he is. A morning is kept apart too (MORNING), its pictures beside it.
 func _story_save(mid_day := false) -> void:
-	if _skip and not "--storysave" in OS.get_cmdline_user_args():
-		return
+	if not "--storysave" in OS.get_cmdline_user_args():
+		if _skip:
+			return
+		for a in OS.get_cmdline_user_args():             # (a test begun at some step, or of the mechanic: never over his save)
+			if a.begins_with("--storyfrom=") or a.begins_with("--mechanictest"):
+				return
 	if city.money:
 		city.money._save()
 	if city.bail:

@@ -41,8 +41,8 @@ func _ready() -> void:
 	_label.add_theme_constant_override("outline_size", 7)
 	_label.anchor_left = 0.0
 	_label.anchor_right = 1.0
-	_label.anchor_top = 0.82
-	_label.anchor_bottom = 0.86
+	_label.anchor_top = 0.7                             # (clear of the talk's box below)
+	_label.anchor_bottom = 0.74
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_label)
@@ -81,17 +81,24 @@ func fee() -> int:
 	return roundi(f / 10.0) * 10
 
 
+## The story's own breakdown: Senthil's to mend.
+func _story_has_it() -> bool:
+	if city.story and city.story.playing() and str(city.story.cur.get("do", "")) in STORY_OWN:
+		return true
+	return city.get("garage") and not str(city.garage.current).is_empty() \
+			and float(city.garage.vehicle(str(city.garage.current)).get("engine_k", 1.0)) < 0.05
+
+
 ## Can he be called now? (the vehicle his to have mended: he's in it, or standing by it)
 func _by_it() -> bool:
 	if city.car == null or city.fines == null or bool(city.indoors):
 		return false
 	if city.life and city.life.busy:
 		return false
-	if city.story and str(city.story.cur.get("do", "")) in STORY_OWN:
+	if _story_has_it():
 		return false
-	if city.get("garage") and not str(city.garage.current).is_empty() \
-			and float(city.garage.vehicle(str(city.garage.current)).get("engine_k", 1.0)) < 0.05:
-		return false                                     # (the engine the story has stopped: Senthil's to mend)
+	if city.story and city.story.said and city.story.said.is_visible_in_tree():
+		return false                                     # (someone's speaking)
 	if city.phone and (bool(city.phone.is_open) or not city.phone.ringing.is_empty()):
 		return false
 	return city.walker == null or (city.walker as Node3D).global_position.distance_to(city.car.global_position) < 8.0
@@ -132,7 +139,9 @@ func _dialled(c: Dictionary) -> void:
 	if str(c.get("id", "")) != "road_mechanic" or _state != "":
 		return
 	var who := L("Mechanic", "மெக்கானிக்")
-	if not _by_it():
+	if _story_has_it():
+		city.hud.say(who, L("I'm tied up today, sir. Try your own mechanic.", "இன்னிக்கு வேலை அதிகம் சார். உங்க மெக்கானிக்கை கேளுங்க."), 4.0)
+	elif not _by_it():
 		city.hud.say(who, L("Stand by the vehicle and call me, sir. I'll have to see it.", "வண்டி பக்கத்துல நின்னு கூப்பிடுங்க சார். பாக்கணும்ல."), 4.0)
 	elif worst() < SOME:
 		city.hud.say(who, L("A scratch? That's nothing, sir. Drive on.", "கீறல் தானே சார்? ஒண்ணும் இல்ல, ஓட்டுங்க."), 4.0)
@@ -267,7 +276,7 @@ func _pay(rs: int, how: String) -> void:
 		return
 	var paid: int = city.fines.pay(rs)
 	if paid < rs and city.money:
-		city.money.add_bill({"id": "mechanic_%d_%d" % [int(city.fines.sim.day), int(city.fines.sim.minute)], "kind": "mechanic",
+		city.money.add_bill({"id": "mechanic_%d_%d" % [int(city.fines.sim.day), int(city.fines.sim.minute)], "kind": "other",
 			"amount": rs - paid, "in_days": 7, "label": {"en": "The mechanic's work", "ta": "மெக்கானிக் வேலை"},
 			"from": {"en": "Mechanic", "ta": "மெக்கானிக்"},
 			"text": {"en": "₹%d still to pay, sir. Within the week is fine." % (rs - paid), "ta": "இன்னும் ₹%d பாக்கி சார். ஒரு வாரத்துல குடுங்க." % (rs - paid)}})
@@ -280,8 +289,12 @@ func _on_the_spot(car) -> Node3D:
 	var f: Vector3 = car.global_basis.z
 	f = Vector3(f.x, 0.0, f.z).normalized()
 	var left := Vector3.UP.cross(f)                     # (his side of the road: the kerb)
-	var half := 1.0 if car.two_wheeler else float(car.SPECS[car.vehicle].get("len", 4.6)) * 0.5
-	var at: Vector3 = car.global_position + (left * 0.75 if car.two_wheeler else left * (float(car.SPECS[car.vehicle].get("w", 1.85)) * 0.5 + 0.5) - f * half * 0.45)
+	var sp: Dictionary = car.SPECS[car.vehicle]
+	var size := Vector3(float(sp.get("w", 1.85)), 0.0, float(sp.get("len", 4.6)))
+	if sp.has("boxes"):                                  # (our own models: the body's box)
+		size = sp["boxes"][0][0]
+	var half := 1.0 if car.two_wheeler else size.z * 0.5
+	var at: Vector3 = car.global_position + (left * 0.75 if car.two_wheeler else left * (size.x * 0.5 + 0.5) - f * half * 0.45)
 	var man := (load("res://assets/people/crowd_m2.glb") as PackedScene).instantiate() as Node3D
 	root.add_child(man)
 	Clips.add(man, "m")
@@ -317,6 +330,41 @@ func _shot(n: String) -> void:
 	get_viewport().get_texture().get_image().save_jpg("user://mechanic_%s.jpg" % n, 0.88)
 
 
+func _story_test() -> void:
+	var car = city.car
+	var id := str(city.garage.current)
+	var v: Dictionary = city.garage.vehicle(id)
+	var k0 := float(v.get("engine_k", 1.0))
+	var c0 := float(v.get("condition", 100.0))
+	var step0: int = city.story.step
+	car.set_lights(true)
+	car.damage["front"] = 0.63
+	car._apply_damage()
+	city.fines.sim.money = 9000
+	for i in 40:                                         # (till he's stopped and nobody's speaking)
+		car.linear_velocity = Vector3.ZERO
+		await get_tree().create_timer(0.5).timeout
+		if not _label.text.is_empty():
+			break
+	print("MECHANICTEST story step %d %s, %s (%s), label: %s" % [step0, str(city.story.cur.get("do", "")), car.vehicle, id, _label.text])
+	var rs := fee()
+	if DisplayServer.get_name() != "headless":
+		await _shot("story_1")
+	await _key(KEY_K)
+	await get_tree().create_timer(0.5).timeout
+	if _state != "ask":
+		print("MECHANICTEST story: not asked: FAIL")
+	else:
+		await _key(KEY_ENTER)
+		await mended
+		var k1 := float(v.get("engine_k", 1.0))
+		var c1 := float(v.get("condition", 100.0))
+		var ok: bool = worst() == 0.0 and int(city.fines.sim.money) == 9000 - rs and k1 == k0 and c1 >= c0 and city.story.step == step0 and not car.freeze
+		print("MECHANICTEST story: fee %d, left %d, engine_k %.2f to %.2f, condition %.0f to %.0f, step %d, torque %.2f: %s" % [rs,
+			int(city.fines.sim.money), k0, k1, c0, c1, city.story.step, float(car.torque_mul), "ok" if ok else "FAIL"])
+	get_tree().quit()
+
+
 func _key(k: Key) -> void:
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -333,12 +381,20 @@ func _test(kind: String) -> void:
 	city.fines.persist = false                            # (his save left alone)
 	await tree.create_timer(14.0).timeout
 	var car = city.car
+	if kind == "story":                                  # (with --story --storyfrom=N: the step's own vehicle, as he has it)
+		await _story_test()
+		return
 	if str(car.vehicle) != kind:
 		car.configure(kind)
 		city._place_car(car.global_position)
 	await tree.create_timer(3.0).timeout
 	car.set_lights(true)
 	if look:
+		car.set_lights(false)
+		await tree.create_timer(0.5).timeout
+		await _shot(kind + "_0_unlit")
+		car.set_lights(true)
+		await tree.create_timer(0.5).timeout
 		await _shot(kind + "_0_whole")
 	car.damage["front"] = 1.0
 	car.damage["left"] = 0.4
@@ -374,7 +430,7 @@ func _test(kind: String) -> void:
 		await mended
 		var owed := 0
 		for b in city.money.bills:
-			if str(b["kind"]) == "mechanic":
+			if str(b["id"]).begins_with("mechanic_"):
 				owed += int(b["amount"])
 		print("MECHANICTEST fee %d, had %d, left %d, owed %d, worst now %.2f, lamps %d, moves %s: %s" % [rs, money, int(city.fines.sim.money), owed,
 			worst(), beams.call(), str(not car.freeze), "ok" if worst() == 0.0 and car.torque_mul > 0.05 and int(city.fines.sim.money) == maxi(money - rs, 0) and owed == maxi(rs - money, 0) else "FAIL"])

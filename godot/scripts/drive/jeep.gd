@@ -1135,13 +1135,13 @@ func _put_on_helmet(rider: Node3D, path: String) -> void:
 	sk.add_child(att)
 	var hel := (load(path) as PackedScene).instantiate() as Node3D
 	att.add_child(hel)
-	for mi in hel.find_children("*", "MeshInstance3D", true, false):    # the shell's gloss-black paint (its Blender
+	for mi in hel.find_children("*", "MeshInstance3D", true, false):    # the shell's gloss paint (its Blender
 		var m3 := mi as MeshInstance3D                                   # colour is a shader the export can't carry)
 		for i in m3.mesh.get_surface_count():
 			var mat := m3.mesh.surface_get_material(i) as BaseMaterial3D
 			if mat and mat.resource_name.begins_with("Helmet Paint"):
 				var paint := mat.duplicate() as BaseMaterial3D
-				paint.albedo_color = Color(0.035, 0.035, 0.04)
+				paint.albedo_color = Color(0.72, 0.73, 0.74)   # (black was lost against the night: he looked headless, 2026-12-26)
 				paint.roughness = 0.2
 				paint.clearcoat_enabled = true
 				paint.clearcoat = 1.0
@@ -2107,7 +2107,7 @@ func _build_lights() -> void:
 		s.position = Vector3(signf(sx) * lp.x, lp.y, lp.z + 0.35)   # just ahead of the lens, clear of the bonnet
 		s.rotation = Vector3(deg_to_rad(-4.0), PI, 0.0)
 		s.light_color = Color(0.95, 0.97, 1.0)                 # LED projectors
-		s.light_energy = 18.0
+		s.light_energy = 34.0                              # (18 hardly showed on dark asphalt: the user, 2026-12-26)
 		s.spot_range = 110.0
 		s.spot_angle = 30.0 if "--oldnight" in OS.get_cmdline_user_args() else 36.0   # (wide enough to light a bend's edges)
 		s.spot_attenuation = 1.1
@@ -2121,14 +2121,15 @@ func _build_lights() -> void:
 	# inside of a bend close ahead (no shadow: cheap)
 	var fill := SpotLight3D.new()
 	var fp: Vector3 = SPECS[vehicle].get("lamp", Vector3(0.72, 0.98, 2.3))
-	fill.position = Vector3(0.0, fp.y, fp.z + 0.35)
-	fill.rotation = Vector3(deg_to_rad(-12.0), PI, 0.0)
+	fill.position = Vector3(0.0, fp.y + 1.9, fp.z + 0.35)   # (cast from above the lamps: from their own height it only skims the road)
+	fill.rotation = Vector3(deg_to_rad(-13.0), PI, 0.0)
 	fill.light_color = Color(0.95, 0.97, 1.0)
-	fill.light_energy = 5.0
-	fill.spot_range = 32.0
-	fill.spot_angle = 62.0
-	fill.spot_attenuation = 1.4
-	fill.spot_angle_attenuation = 2.0
+	fill.light_energy = 26.0 if two_wheeler else 60.0
+	fill.light_volumetric_fog_energy = 0.0             # (no glowing ball of mist in the air where it hangs)
+	fill.spot_range = 58.0                             # (under 60: drive_fx.gd hangs a halo on the longer ones)
+	fill.spot_angle = 48.0 if two_wheeler else 58.0
+	fill.spot_attenuation = 1.0
+	fill.spot_angle_attenuation = 1.4
 	fill.shadow_enabled = false
 	fill.visible = false
 	if not "--oldnight" in OS.get_cmdline_user_args():
