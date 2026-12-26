@@ -1109,8 +1109,14 @@ func _next() -> void:
 			car.speed = 0.0
 			if city.has_method("toggle_on_foot"):
 				city.toggle_on_foot()
-			_lesson = -1
+			var pk: Array = data["places"].get(str(cur.get("park_at", "")), {}).get("park", [])
+			if not pk.is_empty():                        # (the new one at the showroom's kerb, in its box on the street:
+				_park_vehicle(pk)                        #  not wherever his old one was left, out on open ground, the
+			_lesson = -1                                 #  user 2026-12-26)
 			_learn_home = car.global_transform
+			if cur.has("pillion"):                       # (the salesman by it, to ride behind him and show him round)
+				_pillion_wait(str(cur["pillion"]))
+			print("STORY learn: the %s at %s" % [str(car.vehicle), str(car.global_position.snapped(Vector3.ONE * 0.1))])
 			_next_lesson()
 		"dealer":                                        # the showroom: walk round the vehicles, look, choose
 			_load_room(str(cur["room"]), str(cur.get("at", data["spawn"])))
@@ -2780,6 +2786,122 @@ func _act_pay() -> void:
 
 
 # ---- the prologue's riding lesson ----
+## "pillion": who rides behind him on the lesson (the user, 2026-12-26: "place the sales manager in back seat to guide
+## him"). He waits by the scooter while Karthik gets on, then sits behind: the cast's Sit clip, the knees apart either
+## side of him (people/pillion_legs.gd), a helmet on. On the way back he says where to turn, from the map's route.
+## At the green box he gets off and stands by it.
+const PillionLegs := preload("res://scripts/people/pillion_legs.gd")
+const PILLION_BACK := 0.42                       # m behind the rider's hips, a little higher (the back seat)
+const PILLION_UP := 0.05
+var _pillion: Node3D
+
+
+func _pillion_wait(key: String) -> void:
+	_cast({key: {}})
+	var a: Node3D = cast[key]
+	var f: Vector3 = car.forward()
+	var side := Vector3(-f.z, 0.0, f.x)                  # (the side away from where Karthik stands)
+	if city.walker and (city.walker.global_position - car.global_position).dot(side) > 0.0:
+		side = -side
+	a.floor_y = NAN
+	a.place(car.global_position + side * 1.1 - f * 0.3, car.global_position)
+	a.play("Idle")
+
+
+func _pillion_on(key: String) -> void:
+	if not cast.has(key) or car.get("two_wheeler") != true:
+		return
+	var a: Node3D = cast[key]
+	if a.get_parent() != car:
+		a.reparent(car, false)
+	a.floor_y = 0.0                                      # (not put back on the ground every half second)
+	a.transform = Transform3D.IDENTITY
+	a.play("Sit")
+	a.pose_now()
+	var sks: Array = a.model.find_children("*", "Skeleton3D", true, false) if a.model else []
+	if not sks.is_empty() and (sks[0] as Node).get_node_or_null("PillionLegs") == null:
+		var legs := PillionLegs.new()
+		legs.name = "PillionLegs"
+		(sks[0] as Node).add_child(legs)
+	var sp: Dictionary = car.SPECS.get(car.vehicle, {})
+	var hip: Vector3 = sp.get("hip", Vector3(0, 0.93, -0.17)) + Vector3(0.0, PILLION_UP, -PILLION_BACK)
+	_pillion = a
+	get_tree().create_timer(0.2).timeout.connect(func() -> void:   # (seated once the pose is on: his hips on the seat)
+		if not is_instance_valid(a) or a.get_parent() != car or sks.is_empty():
+			return
+		var sk := sks[0] as Skeleton3D
+		var l := sk.find_bone("thigh_l")
+		var r := sk.find_bone("thigh_r")
+		if l >= 0 and r >= 0:
+			var mid := (sk.get_bone_global_pose(l).origin + sk.get_bone_global_pose(r).origin) * 0.5
+			a.position += hip - car.global_transform.affine_inverse() * (sk.global_transform * mid)
+		var hel := str(sp.get("helmet", ""))
+		if hel != "" and ResourceLoader.exists(hel) and not a.has_meta("helmet"):
+			a.set_meta("helmet", true)
+			car._put_on_helmet(a.model, hel))
+	hud.say(tr_(data["people"].get(key, {"en": ""})), "Okay, I'm on. Go easy, sir." if lang == "en" else "சரி, ஏறிட்டேன். மெதுவா போங்க சார்.", 3.0)
+	print("STORY pillion: %s on the back seat" % key)
+
+
+func _pillion_off() -> void:
+	if _pillion == null or not is_instance_valid(_pillion):
+		_pillion = null
+		return
+	var a := _pillion
+	_pillion = null
+	var f: Vector3 = car.forward()
+	var at: Vector3 = car.global_position + Vector3(f.z, 0.0, -f.x) * 1.1
+	a.reparent(self, false)
+	var sk = a.model.find_child("PillionLegs", true, false) if a.model else null
+	if sk:
+		sk.queue_free()
+	for att in a.model.find_children("*", "BoneAttachment3D", true, false) if a.model else []:
+		att.queue_free()                                 # (the helmet off, back at the showroom)
+	a.remove_meta("helmet")
+	a.floor_y = NAN
+	a.play("Idle")
+	a.place(at, car.global_position)
+	print("STORY pillion: off at the showroom")
+
+
+## Back to the showroom: the salesman says the way, from the map's route a little ahead of them.
+func _pillion_guide(dt: float, box: Vector3) -> void:
+	if _pillion == null:
+		return
+	_l["guide_t"] = float(_l.get("guide_t", 0.0)) - dt
+	if float(_l["guide_t"]) > 0.0:
+		return
+	_l["guide_t"] = 7.0
+	var me := Vector2(car.global_position.x, car.global_position.z)
+	var to := Vector2(box.x, box.z)
+	var aim := to
+	var r: PackedVector2Array = map._route_ahead(me) if map.has_method("_route_ahead") and not map.route.is_empty() else PackedVector2Array()
+	if r.size() >= 2:                                    # (the route 25 m on from him)
+		var left := 25.0
+		aim = r[r.size() - 1]
+		for i in r.size() - 1:
+			var sl := r[i].distance_to(r[i + 1])
+			if sl >= left:
+				aim = r[i].lerp(r[i + 1], left / maxf(sl, 0.01))
+				break
+			left -= sl
+	var f := Vector2(car.forward().x, car.forward().z).normalized()
+	var w := (aim - me).normalized()
+	var turn := rad_to_deg(f.angle_to(w))
+	var right := f.x * w.y - f.y * w.x > 0.0             # (x east, z south: heading north (0,-1), east (1,0) gives +1)
+	var en := "Straight on, sir."
+	var ta := "நேரா போங்க சார்."
+	if me.distance_to(to) < 30.0:
+		en = "There, the green box. Stop in it and get off."
+		ta = "அதோ, பச்ச கட்டம். அதுல நிறுத்தி இறங்குங்க."
+	elif absf(turn) > 125.0:
+		en = "We'll turn round. Slowly, look behind first."
+		ta = "திரும்பிடலாம். மெதுவா, பின்னாடி பாத்துட்டு."
+	elif absf(turn) > 35.0:
+		en = "Next turn, " + ("right." if right else "left.") + " Indicator first."
+		ta = "அடுத்தது " + ("வலது." if right else "இடது.") + " முதல்ல இண்டிகேட்டர்."
+	hud.say(tr_(data["people"].get("salesman", {"en": ""})), en if lang == "en" else ta, 4.0)
+
 ## "learn": lessons in order ("lessons": [{"id", "goal", "key", "say"}]), each done by doing it:
 ##   mount     on the vehicle (F beside it); the engine's running once he's on
 ##   away      moving at "kmh" (W)
@@ -2996,9 +3118,13 @@ func _next_lesson() -> void:
 	_lesson += 1
 	var ls: Array = cur.get("lessons", [])
 	if _lesson >= ls.size():
+		_pillion_off()
+		map.pin = null
 		_next()
 		return
 	var les: Dictionary = ls[_lesson]
+	if cur.has("pillion") and _lesson > 0 and _pillion == null:   # (he's on: the salesman gets on behind him)
+		_pillion_on(str(cur["pillion"]))
 	_l = {"id": str(les["id"]), "t": 0.0, "yaw": car.global_rotation.y, "cam": int(city.get("cam_mode")) if city.get("cam_mode") != null else 0, "ind": false}
 	if les.has("say"):
 		hud.say(tr_(data["people"].get(str(les.get("who", "salesman")), {"en": ""})), tr_(les["say"]), 5.0)
@@ -3012,6 +3138,8 @@ func _next_lesson() -> void:
 		"park":
 			_l["box"] = _learn_home.origin
 			_lesson_box(_learn_home.origin, _learn_home.basis.get_euler().y, Color(0.2, 0.9, 0.4, 0.55))
+			map.pin = Vector2(_learn_home.origin.x, _learn_home.origin.z)   # (the way back on the map, the user 2026-12-26)
+			_l["guide_t"] = 2.5
 	print("STORY lesson %d: %s" % [_lesson + 1, str(les["id"])])
 
 
@@ -3120,6 +3248,7 @@ func _learn(dt: float) -> void:
 			done = city.get("cam_mode") != null and int(city.cam_mode) != int(_l["cam"])
 		"park":
 			var at2: Vector3 = _l["box"]
+			_pillion_guide(dt, at2)
 			done = not on_it and Vector2(city.walker.global_position.x - at2.x, city.walker.global_position.z - at2.z).length() < 4.0 \
 				and Vector2(car.global_position.x - at2.x, car.global_position.z - at2.z).length() < 3.5
 	if _skip and "--learnreal" in OS.get_cmdline_user_args() and str(_l["id"]) == "mount":

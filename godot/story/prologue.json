@@ -1822,6 +1822,8 @@
   {
    "do": "learn",
    "vehicle": "scooter",
+   "park_at": "dealer",
+   "pillion": "salesman",
    "unless": "finance_declined",
    "lessons": [
     {

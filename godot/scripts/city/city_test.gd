@@ -2852,6 +2852,11 @@ func _process(dt: float) -> void:
 				if a.contains("="):
 					wp.secs = float(a.get_slice("=", 1))
 				add_child(wp)
+			if a == "--pillionprobe" and not _sfv_started:   # (tests/pillion_probe.gd: the test ride's back seat)
+				_sfv_started = true
+				var pp: Node = load("res://tests/pillion_probe.gd").new()
+				pp.city = self
+				add_child(pp)
 			if a == "--signprobe" and not _sfv_started:      # (tests/sign_probe.gd: can the slip be signed)
 				_sfv_started = true
 				var sp: Node = load("res://tests/sign_probe.gd").new()
