@@ -50,7 +50,7 @@ func open(language: String) -> void:
 		_thump = AudioStreamPlayer.new()
 		_thump.volume_db = -6.0
 		add_child(_thump)
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	visible = true

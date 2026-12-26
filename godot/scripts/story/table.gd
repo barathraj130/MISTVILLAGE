@@ -53,7 +53,7 @@ func start(spec: Dictionary, language: String, testing: bool, pick: int) -> void
 	choice = pick
 	lines = spec.get("lines", [])
 	font = Hud.font(500)
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_i = -1

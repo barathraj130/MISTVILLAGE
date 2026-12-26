@@ -148,8 +148,10 @@ func start(k: String, s: Dictionary, language: String, testing := false) -> void
 	if kind == "count":
 		bundles.clear()
 		var short_i := int(spec.get("short", -1))
-		for i in int(spec.get("bundles", 8)):
-			bundles.append({"n": 99 if i == short_i else 100, "counted": -1.0})
+		var nb := int(spec.get("bundles", 8))
+		for i in nb:                                    # ("last": the loose bundle's notes, a sum not in fifty-thousands)
+			var full := int(spec.get("last", 100)) if i == nb - 1 else 100
+			bundles.append({"n": full - 1 if i == short_i else full, "full": full, "counted": -1.0})
 	visible = true
 	queue_redraw()
 
@@ -530,6 +532,14 @@ func _count_key(code: int) -> void:
 	queue_redraw()
 
 
+## What the slip says: every bundle full.
+func _expect() -> int:
+	var t := 0
+	for b in bundles:
+		t += int(b.get("full", 100)) * 500
+	return t
+
+
 func _answer(says_short: bool) -> void:
 	if _closing > 0.0:
 		return
@@ -544,7 +554,7 @@ func _answer(says_short: bool) -> void:
 	if says_short:
 		_say(L("You hand back the short bundle.", "குறைஞ்ச கட்ட திருப்பி குடுக்கறீங்க.") if found else L("You say one is short.", "ஒண்ணு குறையுதுன்னு சொல்றீங்க."), GOOD if found else DARK)
 	else:
-		_say(L("%s, taken as counted." % _rupees(bundles.size() * 50000), "%s, எண்ணினதா எடுத்துக்கிட்டீங்க." % _rupees(bundles.size() * 50000)), DARK)
+		_say(L("%s, taken as counted." % _rupees(_expect()), "%s, எண்ணினதா எடுத்துக்கிட்டீங்க." % _rupees(_expect())), DARK)
 	_closing = 0.7
 	get_tree().create_timer(0.7).timeout.connect(func():
 		_closing = 0.0
@@ -849,9 +859,12 @@ func _draw_count(_p: Rect2) -> void:
 	var r := _counter()
 	Hud.panel(self, r, k, 1.3)
 	Hud.text(self, r.position + Vector2(32.0 * k, 50.0 * k), L("Count the cash", "பணத்த எண்ணுங்க"), Kit.T_TITLE * k, Kit.INK, 700)
-	var expect := bundles.size() * 100 * 500
-	Hud.text(self, r.position + Vector2(32.0 * k, 80.0 * k), L("%d bundles · 100 notes of ₹500 in each · %s on the slip" % [bundles.size(), _rupees(expect)],
-		"%d கட்டு · ஒவ்வொண்ணுலயும் ₹500 நோட்டு 100 · சீட்டுல %s" % [bundles.size(), _rupees(expect)]), Kit.T_CAPTION * k, Kit.DIM, 500)
+	var expect := _expect()
+	var loose := int(spec.get("last", 100))
+	var each := ("100 notes of ₹500 in each" if loose == 100 else "100 notes of ₹500 in each, %d in the last" % loose)
+	var each_ta := ("ஒவ்வொண்ணுலயும் ₹500 நோட்டு 100" if loose == 100 else "ஒவ்வொண்ணுலயும் ₹500 நோட்டு 100, கடைசில %d" % loose)
+	Hud.text(self, r.position + Vector2(32.0 * k, 80.0 * k), L("%d bundles · %s · %s on the slip" % [bundles.size(), each, _rupees(expect)],
+		"%d கட்டு · %s · சீட்டுல %s" % [bundles.size(), each_ta, _rupees(expect)]), Kit.T_CAPTION * k, Kit.DIM, 500)
 	var mat := Rect2(r.position.x + 32.0 * k, r.position.y + 104.0 * k, r.size.x - 64.0 * k, r.size.y - 230.0 * k)
 	draw_style_box(_mat_box(k), mat)
 	var total := 0
@@ -920,9 +933,10 @@ func _draw_bundle(i: int, k: float) -> void:
 				_note(r.get_center() + Vector2(0, f * 0.6 * k), r.size * 0.96, (f - fan * 0.5) * 0.06 * sin(c * PI), 0.02 * f)
 		else:                                                 # counted: the band off, the stack squared, its face up
 			_bundle_face(r, k)
-		var short: bool = c >= 1.0 and int(b["n"]) < 100
+		var full := int(b.get("full", 100))
+		var short: bool = c >= 1.0 and int(b["n"]) < full
 		var col := Kit.INK if c < 1.0 else (Kit.GREEN if not short else Kit.RED)
-		var line := ("%d / 100" % n) if c < 1.0 else (L("✓  100 notes", "✓  100 நோட்டு") if not short else L("%d notes · short" % n, "%d நோட்டு · குறைவு" % n))
+		var line := ("%d / %d" % [n, full]) if c < 1.0 else (L("✓  %d notes" % full, "✓  %d நோட்டு" % full) if not short else L("%d notes · short" % n, "%d நோட்டு · குறைவு" % n))
 		Hud.text(self, Vector2(r.position.x - 20.0 * k, r.end.y + 32.0 * k), line, 17.0 * k, col, 700, HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 40.0 * k)
 		if c < 1.0:
 			Kit.progress(self, Rect2(r.position.x, r.end.y + 42.0 * k, r.size.x, 4.0 * k), c, k, Kit.AMBER)

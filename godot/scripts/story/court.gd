@@ -86,7 +86,7 @@ func start(spec: Dictionary, ev: Dictionary, language: String, testing: bool) ->
 	_t = 0.0
 	_say_who = L({"en": "Public Prosecutor", "ta": "அரசு வழக்கறிஞர்"})
 	_say = L(claims[0]["claim"]) if not claims.is_empty() else ""
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	visible = true

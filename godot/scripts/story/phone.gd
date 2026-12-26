@@ -80,7 +80,7 @@ var font: Font
 
 func _ready() -> void:
 	font = Hud.font(400)
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buzz = AudioStreamPlayer.new()
 	_buzz.stream = _tone([[180.0, 0.18], [0.0, 0.08], [180.0, 0.18]], 0.5, true)

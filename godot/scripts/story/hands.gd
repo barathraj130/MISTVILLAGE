@@ -34,7 +34,7 @@ var font: Font
 
 func _ready() -> void:
 	font = Hud.font(500)
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if "--handsshow" in OS.get_cmdline_user_args():     # (testing: the warrant in his hands after a while)
 		get_tree().create_timer(12.0).timeout.connect(func(): give({"id": "warrant", "kind": "paper", "stamp": true,

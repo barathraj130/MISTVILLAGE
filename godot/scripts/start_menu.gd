@@ -34,7 +34,7 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	if Engine.has_meta("arrived_by_jeep"):
 		Engine.remove_meta("arrived_by_jeep")
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	preload("res://scripts/audio/music.gd").play(get_tree(), "menu_theme")   # (the score: docs/MUSIC_PROMPTS.md)
 
 	var bg := TextureRect.new()

@@ -502,6 +502,51 @@
    "lines": [
     {
      "who": "clerk",
+     "en": "One lakh eighty-six thousand. Four bundles, the last one loose. Count it in front of me, please.",
+     "ta": "ஒரு லட்சத்து எண்பத்தாறாயிரம். நாலு கட்டு, கடைசி கட்டு லூஸ். என் முன்னாடியே எண்ணிக்கோங்க."
+    }
+   ]
+  },
+  {
+   "do": "task",
+   "task": "count",
+   "bundles": 4,
+   "last": 72,
+   "short": 1,
+   "tip_who": {
+    "en": "Raghavan sir's tip",
+    "ta": "ராகவன் சார் டிப்"
+   },
+   "tip": {
+    "en": "Count every bundle yourself. Banks make mistakes too, and nobody believes the man who didn't count.",
+    "ta": "ஒவ்வொரு கட்டையும் நீயே எண்ணு. வங்கியும் தப்பு பண்ணும். எண்ணாதவனை யாரும் நம்ப மாட்டாங்க."
+   }
+  },
+  {
+   "do": "talk",
+   "when": "short_reported",
+   "lines": [
+    {
+     "who": "clerk",
+     "en": "Short? Let me see... Aiyo, yes, ninety-nine in this one. Sorry, brother. Here's the note.",
+     "ta": "குறையுதா? பாக்கறேன்... ஐயோ, ஆமா, இதுல தொண்ணூத்தி ஒம்பதுதான். சாரி அண்ணா. இந்தாங்க நோட்டு.",
+     "emotion": "embarrassed",
+     "intensity": "medium"
+    },
+    {
+     "who": "karthik",
+     "en": "Thank you. One lakh eighty-six thousand exactly now.",
+     "ta": "நன்றி. இப்போ சரியா ஒரு லட்சத்து எண்பத்தாறாயிரம்.",
+     "emotion": "relaxed",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "clerk",
      "en": "Here. Every Saturday the same paper, the same slip, the same ledger. Next!",
      "ta": "இந்தாங்க. ஒவ்வொரு சனிக்கிழமையும் அதே பேப்பர், அதே ஸ்லிப், அதே லெட்ஜர். அடுத்தவங்க!"
     }

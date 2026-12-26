@@ -1898,7 +1898,7 @@ func _mount_test() -> void:
 ## Out of the house on his feet (the user 2026-12-21: "don't make me come out of home directly, make me pick the
 ## vehicle"): he stands at `at` (the footpath by his gate), the vehicle parked at the kerb with nobody on it; he walks
 ## to it and F takes it, as anywhere else.
-func leave_on_foot(at: Vector3, look: Vector3) -> void:
+func leave_on_foot(at: Vector3, look: Vector3, hint := true) -> void:
 	if walker != null:
 		return
 	_switch_gen += 1                                     # (a getting-off still playing stops: and F works again after —
@@ -1924,7 +1924,7 @@ func leave_on_foot(at: Vector3, look: Vector3) -> void:
 	map.target = walker
 	traffic.player = walker
 	get_tree().create_timer(0.5).timeout.connect(func():   # (after the next step has chosen what he rides)
-		if walker != null:
+		if walker != null and hint:
 			hud.warn("Walk to your %s · F to get on" % ("scooter" if car.get("two_wheeler") == true else ("bike" if car.get("vehicle") == "bike" else "car")), 5.0))
 
 

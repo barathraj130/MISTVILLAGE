@@ -372,7 +372,10 @@ func _process_timed(dt: float) -> void:
 		"drive":
 			_drive(dt)
 		"home":
-			_home()
+			if not _door.is_empty():
+				_door_step()
+			else:
+				_home()
 		"eat_out":
 			_eat_out()
 		"comfort_verdict", "deliver_verdict":
@@ -431,7 +434,10 @@ func _process_timed(dt: float) -> void:
 		"find_map":
 			_find_map()
 		"dealer":
-			_dealer_step()
+			if not _door.is_empty():
+				_door_step()
+			else:
+				_dealer_step()
 		"finance_desk":
 			if _skip and t_step > 1.0 and dealer.visible:
 				dealer.auto()
@@ -601,6 +607,7 @@ func _sync_lang() -> void:
 
 func _next() -> void:
 	_sync_lang()
+	_prev_do = str(cur.get("do", "")) if cur is Dictionary else ""
 	if acting:                                           # (the talk is over: everyone back to what they were doing)
 		acting.stop()
 	if step < 0 and _chapters == 0 and not _chained:
@@ -670,7 +677,9 @@ func _next() -> void:
 	_score()
 	if cur.has("day") and fines:                        # (the prologue's days, before the story's Day 1: never shown)
 		fines.sim.day = int(cur["day"])
-	if cur.has("add_days") and fines:                   # days that pass off screen (bail, a week in jail)
+	var again := _door_again                             # (the step begun again at its door: its time already passed)
+	_door_again = false
+	if cur.has("add_days") and fines and not again:     # days that pass off screen (bail, a week in jail)
 		fines.sim.day += int(cur["add_days"])
 	var life = city.life if "life" in city else null
 	if life and cur.has("life"):                        # where those days leave him (rested, fed, worn down)
@@ -685,7 +694,7 @@ func _next() -> void:
 		city.weather.set_weather(str(cur["weather"]))
 	if cur.has("set_flag"):                             # (a step that, when it plays, tells the later ones so)
 		flags[str(cur["set_flag"])] = true
-	if cur.has("add_minutes") and fines:                # time that passes off screen (a ride on the scooter)
+	if cur.has("add_minutes") and fines and not again:  # time that passes off screen (a ride on the scooter)
 		fines.sim.minute += float(cur["add_minutes"])
 	_jumped = false
 	if str(cur.get("do", "")) != "meet":
@@ -1119,6 +1128,8 @@ func _next() -> void:
 			print("STORY learn: the %s at %s" % [str(car.vehicle), str(car.global_position.snapped(Vector3.ONE * 0.1))])
 			_next_lesson()
 		"dealer":                                        # the showroom: walk round the vehicles, look, choose
+			if _door_start():                            # (come by road: off the vehicle, to its door, E: in)
+				return
 			_load_room(str(cur["room"]), str(cur.get("at", data["spawn"])))
 			_cast(cur.get("cast", {}))
 			_walk_in(str(cur.get("start", "door")))
@@ -1142,6 +1153,8 @@ func _next() -> void:
 			dealer.open_finance(items, cur["finance"], fines.sim.money if fines else 0)
 			_shot()
 		"home":
+			if _door_start():                            # (come by road: off the vehicle, to its door, E: in)
+				return
 			_load_room(str(cur["room"]), str(cur.get("at", data["spawn"])))
 			_cast(cur.get("cast", {}))
 			if str(cur["room"]) == "home":               # (Amma or Divya left as a talk posed her, the step not
@@ -1632,6 +1645,7 @@ func _unload_room() -> void:
 	room.queue_free()
 	room = null
 	city.indoors = false
+	_door_in = {}                                        # (out of it some other way: not by that door later)
 
 
 func _mark(name: String) -> Node3D:
@@ -3737,8 +3751,8 @@ func _task_done(result: Dictionary) -> void:
 				var hm: PackedStringArray = str(cur["late_after"]).split(":")
 				flags["late_morning"] = fines.sim.minute > float(hm[0]) * 60.0 + float(hm[1])
 			if not cur.get("keep", false):               # ("keep": he stays on his feet in the room for what follows)
-				if not _out_the_door():                  # (from home to the road: on his feet, to his vehicle)
-					_walk_out()
+				if not _out_the_door() and not _out_by_door():   # (from home to the road: on his feet, to his vehicle;
+					_walk_out()                          #  elsewhere out at the door he went in by)
 			elif _ring:
 				_ring.visible = false
 			_next()
@@ -3859,6 +3873,204 @@ func _park_vehicle(v: Array) -> void:
 		var side: Vector3 = car.beside_point()           #  on him and knocked him into the road — the user, 2026-12-22)
 		var out := Vector3(side.x - at.x, 0.0, side.z - at.z).normalized()
 		city.walker.spawn_at(side + out * 0.4 + Vector3.UP * 0.1, at + d * 2.0)
+
+
+## Come by road to a place with a room ("start": "door"): not put inside from the saddle. He gets off where he
+## parked, a ring stands at the building's door, he walks to it, E and he's in. After, out at that same door on foot,
+## his vehicle where he left it (the user, 2026-12-26: "make the proper process like parking, make the mark in door to
+## stand and go inside and do job; after completing he should be in door step, not automatically in vehicle").
+const DOOR_REACH := 1.4
+var _door := {}                                  # the door he's walking to: pos, out, ring
+var _door_in := {}                               # the door he went in by (out by it again)
+var _prev_do := ""
+var _door_again := false
+
+
+func _door_start() -> bool:
+	if room != null or str(cur.get("start", "")) != "door" or not _prev_do in ["drive", "learn", "gigs"] \
+			or not city.has_method("leave_on_foot") or "--nodoorwalk" in OS.get_cmdline_user_args():
+		return false
+	var d := _door_find(str(cur.get("at", data["spawn"])))
+	if d.is_empty():
+		print("STORY door: none found by %s, straight in" % str(cur.get("at", "")))
+		return false
+	_door = d
+	_door_in = {}
+	if city.walker == null:                              # (off the vehicle, beside it, as F does)
+		_walk_out()
+		var side: Vector3 = car.beside_point() if car.has_method("beside_point") else car.global_position + car.global_basis.x * 1.2
+		city.leave_on_foot(side, d["pos"], false)
+	var ring := MeshInstance3D.new()                     # the mark at the door: a ring on the step, a soft light over it
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.42
+	tm.outer_radius = 0.52
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.albedo_color = Color(1.0, 0.8, 0.25)
+	ring.material_override = rm
+	city.add_child(ring)
+	ring.global_position = d["pos"] + Vector3.UP * 0.04
+	var glow := MeshInstance3D.new()                     # (and a soft column of light over it: seen from the road, past
+	var cm := CylinderMesh.new()                         #  the car, the user 2026-12-26)
+	cm.top_radius = 0.45
+	cm.bottom_radius = 0.48
+	cm.height = 2.4
+	cm.cap_top = false
+	cm.cap_bottom = false
+	glow.mesh = cm
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	gm.albedo_color = Color(1.0, 0.8, 0.3, 0.18)
+	glow.material_override = gm
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.add_child(glow)
+	glow.position = Vector3.UP * 1.2
+	_door["ring"] = ring
+	map.pin = Vector2(d["pos"].x, d["pos"].z)
+	_beam.visible = false
+	print("STORY door: %s at %s, %.0f m from the vehicle" % [str(cur.get("room", "")), str((d["pos"] as Vector3).snapped(Vector3.ONE * 0.1)),
+		(d["pos"] as Vector3).distance_to(car.global_position)])
+	_refresh()
+	return true
+
+
+## The door of the building at a place: the wall of the building nearest where he parks (the one the place stands in,
+## first), the point on it nearest the parking, a step out from it on the ground.
+func _door_find(key: String) -> Dictionary:
+	if not data["places"].has(key) or city.get("streamer") == null:
+		return {}
+	var s = city.streamer
+	var anchor := stop_pos(key)
+	var here := Vector2(anchor.x, anchor.z)
+	if Vector2(car.global_position.x, car.global_position.z).distance_to(here) < 40.0:
+		here = Vector2(car.global_position.x, car.global_position.z)   # (where he did stop, by the box)
+	var mid := Vector2(place_pos(key).x, place_pos(key).z)
+	var polys: Array = []                                # every building near: the doors on them, and what stands between
+	var k := Vector2i(floori(here.x / s.tile), floori(here.y / s.tile))
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var node: Node3D = s.loaded.get(k + Vector2i(dx, dz))
+			if node == null or not is_instance_valid(node):
+				continue
+			for b in node.get_meta("bldinfo", []):
+				if (b[1] as Vector2).distance_squared_to(here) < 3600.0:
+					polys.append(b)
+	var cands: Array = []
+	for b in polys:
+		var centre: Vector2 = b[1]
+		var poly: PackedVector2Array = b[0]
+		var bonus := 6.0 if Geometry2D.is_point_in_polygon(mid, poly) else 0.0
+		for i in poly.size():
+			var a := poly[i]
+			var e := poly[(i + 1) % poly.size()] - a
+			if e.length() < 1.6:                         # (a sliver of wall: no door in it)
+				continue
+			var q := Geometry2D.get_closest_point_to_segment(here, a + e.normalized() * 0.6, poly[(i + 1) % poly.size()] - e.normalized() * 0.6)
+			var nrm := Vector2(e.y, -e.x).normalized()
+			if nrm.dot(q - centre) < 0.0:
+				nrm = -nrm
+			if nrm.dot((here - q).normalized()) < 0.35:   # (a wall turned away from where he parked: its back, a yard)
+				continue
+			if q.distance_to(here) < 35.0:
+				cands.append([q.distance_to(here) - bonus, q, nrm, b])
+	cands.sort_custom(func(x, y): return x[0] < y[0])
+	var best := {}
+	for c in cands:                                      # the nearest with nothing in the way: not a door behind the row
+		var q: Vector2 = c[1]                            #  of houses on the street (the user, 2026-12-26, the bank)
+		var from := q + (c[2] as Vector2) * 0.7
+		var blocked := false
+		for b in polys:
+			if b == c[3]:
+				continue
+			var poly: PackedVector2Array = b[0]
+			for i in poly.size():
+				if Geometry2D.segment_intersects_segment(here, from, poly[i], poly[(i + 1) % poly.size()]) != null:
+					blocked = true
+					break
+			if blocked:
+				break
+		if not blocked:
+			best = {"q": q, "out": Vector3(c[2].x, 0.0, c[2].y)}
+			break
+	if best.is_empty():
+		return {}
+	var q: Vector2 = best["q"]
+	var at := Vector3(q.x, 0.0, q.y) + (best["out"] as Vector3) * 0.7
+	var g: float = s.ground_near(at.x, car.global_position.y, at.z, 2.0, 4.0) if s.has_method("ground_near") else NAN
+	if is_nan(g):
+		g = s.height_at(at.x, at.z)
+	at.y = g if not is_nan(g) else car.global_position.y
+	return {"pos": at, "out": best["out"]}
+
+
+func _door_step() -> void:
+	var at: Vector3 = _door["pos"]
+	var ring: Node3D = _door.get("ring")
+	if is_instance_valid(ring):
+		ring.global_position = at + Vector3.UP * (0.04 + sin(t_step * 4.0) * 0.02)
+	var w = city.walker
+	var near: bool = w != null and Vector2(w.global_position.x - at.x, w.global_position.z - at.z).length() < DOOR_REACH
+	var place := tr_(data["places"].get(str(cur.get("at", "")), {}).duplicate()) if data["places"].has(str(cur.get("at", ""))) else ""
+	var walk := (("Walk to the door of " + place) if place != "" else "Walk to the door") if lang == "en" else \
+		((place + " வாசலுக்கு நடங்க") if place != "" else "வாசலுக்கு நடங்க")
+	if w == null:
+		goal.text = walk + "\n" + _off_key()
+	elif near:
+		goal.text = walk + "\n" + ("E: go in" if lang == "en" else "E: உள்ள போங்க")
+	else:
+		goal.text = walk
+	var e := Input.is_key_pressed(KEY_E)
+	var shots := "--doorshot" in OS.get_cmdline_user_args()   # (testing: what he sees at the door, before going in)
+	if shots and w and t_step > 2.5 and not _door.has("shot"):
+		_door["shot"] = true
+		await _door_pic("door_at_%s" % str(cur.get("room", "")))
+		var cam := Camera3D.new()                        # (and one from the street, the door before it)
+		city.add_child(cam)
+		var dp: Vector3 = _door["pos"]
+		cam.global_position = dp + (_door["out"] as Vector3) * 7.0 + (_door["out"] as Vector3).cross(Vector3.UP) * 3.0 + Vector3.UP * 2.5
+		cam.look_at(dp + Vector3.UP * 1.0)
+		cam.make_current()
+		await _door_pic("door_ring_%s" % str(cur.get("room", "")))
+		cam.queue_free()
+		if city.walker:
+			city.walker.camera.make_current()
+	if (near and e and not _e_down) or (_skip and t_step > (3.0 if shots else 1.0)):
+		if is_instance_valid(ring):
+			ring.queue_free()
+		_door_in = {"pos": at, "out": _door["out"]}
+		_door = {}
+		map.pin = null
+		_e_down = true
+		print("STORY door: in")
+		step -= 1                                        # (the step again from the top, into the room this time: with
+		_door_again = true
+		_next()                                          #  this same step before it, _door_start lets it in)
+		return
+	_e_down = e
+
+
+## Out of a room he walked into from the street: at that door, on his feet, the vehicle where he left it.
+func _out_by_door() -> bool:
+	if _door_in.is_empty() or not city.has_method("leave_on_foot"):
+		return false
+	var d := _door_in
+	_door_in = {}
+	_walk_out()
+	var at: Vector3 = d["pos"] + (d["out"] as Vector3) * 0.5
+	city.leave_on_foot(at, at + (d["out"] as Vector3) * 3.0)
+	print("STORY door: out at %s" % str(at.snapped(Vector3.ONE * 0.1)))
+	if "--doorshot" in OS.get_cmdline_user_args():
+		get_tree().create_timer(2.0).timeout.connect(_door_pic.bind("door_out"))
+	return true
+
+
+func _door_pic(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/%s.jpg" % name, 0.85)
+	print("STORY door: picture %s" % name)
 
 
 ## Out of his house with a drive next: not put straight on the road on his vehicle, he comes out of the gate onto
@@ -5507,6 +5719,8 @@ func _eat_out() -> void:
 ## Does the story use E where you stand (a room of its own, an eatery's door)? The city's doors (city_doors.gd)
 ## stay out of its way there.
 func claims_e(p: Vector3) -> bool:
+	if not _door.is_empty():                             # (walking to the story's door: its E, not the city's)
+		return true
 	match str(cur.get("do", "")):
 		"home":
 			return true

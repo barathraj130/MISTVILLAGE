@@ -83,7 +83,7 @@ func open(step: Dictionary, language: String) -> void:
 	line_i = 0
 	t = 0.0
 	t_line = 0.0
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	match medium:
