@@ -8,6 +8,8 @@ func _ready() -> void:
 	divided = JSON.parse_string(FileAccess.get_file_as_string(DIR + "divided.json"))
 	if not "--oldoverlaps" in OS.get_cmdline_user_args():
 		overlaps = JSON.parse_string(FileAccess.get_file_as_string(DIR + "overlaps.json"))
+	if not "--oldstubs" in OS.get_cmdline_user_args():
+		stubs = JSON.parse_string(FileAccess.get_file_as_string(DIR + "stubs.json"))
 	surfaces = JSON.parse_string(FileAccess.get_file_as_string(DIR + "surfaces.json"))
 	var nf := FileAccess.open(DIR + "nearroads.bin", FileAccess.READ)
 	if nf and nf.get_buffer(4).get_string_from_ascii() == "CNRD":

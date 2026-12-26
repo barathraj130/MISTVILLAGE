@@ -355,6 +355,10 @@ func _ready() -> void:
 			var cs = load("res://scripts/city/cpu_split.gd").new()
 			cs.city = self
 			add_child.call_deferred(cs)
+		if a == "--framecost":
+			var fc = load("res://tests/frame_cost.gd").new()
+			fc.city = self
+			add_child.call_deferred(fc)
 		if a == "--trafficpeople":
 			var tp = load("res://tests/traffic_people.gd").new()
 			tp.city = self
@@ -502,7 +506,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -2642,6 +2646,17 @@ func _clear_view(pivot: Vector3, at: Vector3) -> Vector3:
 ## The next camera for V (or the pad's Y): chase, driver's seat, bonnet, cinematic. (The driver's views were left out
 ## of play 2026-12-16, the cabins too crude; the user 2026-12-24: "add driver view more realstic": the steady one, 1,
 ## is back with the cabins redone; 2, the head view, stays for the test flags.)
+## A car seen from its driver's seat is set for it whichever way the view came (V, the pad, the story, another car
+## under him, back in after a walk): his head hidden, the glass clear, the mirrors live. V had left all that off, and
+## the camera was inside his head (the user, 2026-12-26). Two-wheelers as they were.
+func _seat_view() -> void:
+	if car == null or car.two_wheeler:
+		return
+	var on := driving and walker == null and (cam_mode == 1 or cam_mode == 2)
+	if car.cockpit != on:
+		car.set_cockpit(on)
+
+
 func _next_cam(m: int) -> int:
 	m = (m + 1) % CAM_MODES.size()
 	while m == 2:
@@ -2805,6 +2820,7 @@ func _viewat_step(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_viewat_step(dt)
+	_seat_view()
 	if car and car.get("_rider") != null and is_instance_valid(car._rider) and not car.mounting:
 		var own: bool = car.SPECS.get(car.vehicle, {}).get("own_cabin", false)
 		car._rider.visible = walker == null and (own or not car.cockpit)   # (on foot, he isn't also sitting in it)
@@ -3307,12 +3323,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if car and driving and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y:
 		cam_mode = _next_cam(cam_mode)
-		car.set_cockpit(false)
+		_seat_view()
 		return
 	if car and e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_V and driving:
 			cam_mode = _next_cam(cam_mode)
-			car.set_cockpit(false)
+			_seat_view()
 			if hud:
 				hud.warn("Camera: " + CAM_MODES[cam_mode], 1.5)
 			return

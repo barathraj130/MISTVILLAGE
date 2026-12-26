@@ -36,6 +36,9 @@ var divided := {}
 ## Where a road runs over a wider one beside it (tools/citygen/overlaps.py): {"cx,cz": {"road index": [right, left,
 ## sink, open, ...] per point}}, in cm: how far it is still laid each way of its line, and how much under the other.
 var overlaps := {}
+## Junction asphalt that ran out into a main road's median and stopped in the grass (tools/citygen/stubs.py):
+## {"cx,cz": [outline [x, z, ...], ...]}, left out of the junctions there (_cut_stubs). --oldstubs: as before.
+var stubs := {}
 ## The roads that aren't asphalt (tools/citygen/surfaces.py): {"cx,cz": {"x2,z2" (a piece's first point): "earth" |
 ## "gravel" | "concrete"}}. Each is its own mesh with its own material (rural_road.gdshader) and its own collision
 ## surface (jeep.gd feels earth and gravel under its wheels). --allasphalt: every road asphalt, as before.
@@ -184,6 +187,9 @@ func _ready() -> void:
 	if FileAccess.file_exists(DIR + "divided.json") and not "--olddivided" in OS.get_cmdline_user_args():
 		var dj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "divided.json"))
 		divided = dj if dj is Dictionary else {}
+	if FileAccess.file_exists(DIR + "stubs.json") and not "--oldstubs" in OS.get_cmdline_user_args():
+		var sj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "stubs.json"))
+		stubs = sj if sj is Dictionary else {}
 	if FileAccess.file_exists(DIR + "overlaps.json") and not "--oldoverlaps" in OS.get_cmdline_user_args():
 		var oj = JSON.parse_string(FileAccess.get_file_as_string(DIR + "overlaps.json"))
 		overlaps = oj if oj is Dictionary else {}
@@ -577,6 +583,8 @@ func _build(k: Vector2i) -> void:
 	for _j in _s32(f.get_32()):
 		var jn := f.get_16()
 		juncs.append(f.get_buffer(jn * 12).to_float32_array())
+	if stubs.has("%d,%d" % [k.x, k.y]):
+		juncs = _cut_stubs(juncs, stubs["%d,%d" % [k.x, k.y]])
 	var props: Array = []
 	for _p in _s32(f.get_32()):
 		var kind := f.get_8()
@@ -2093,6 +2101,45 @@ func _walks(walks: Array, out: Dictionary, g: Array) -> void:
 			var lx: Transform3D = lamps[i]
 			pm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(7.5, 1.0, 7.5)), lx * Vector3(0, 0.13, 2.6)))   # (the road is drawn 9 cm over its centreline)
 		out["lamp_pools"] = pm
+
+
+## The junctions' triangles less the stubs' outlines, each piece on its own triangle's slope.
+static func _cut_stubs(juncs: Array, outlines: Array) -> Array:
+	var out := []
+	for j in juncs:
+		var p: PackedFloat32Array = j
+		var tris: Array = []
+		for i in range(0, p.size() - 8, 9):
+			tris.append([Vector3(p[i], p[i + 1], p[i + 2]), Vector3(p[i + 3], p[i + 4], p[i + 5]), Vector3(p[i + 6], p[i + 7], p[i + 8])])
+		for o in outlines:
+			var cut := PackedVector2Array()
+			for q in (o as Array).size() / 2:
+				cut.append(Vector2(o[q * 2], o[q * 2 + 1]))
+			var next: Array = []
+			for t in tris:
+				var flat := PackedVector2Array([Vector2(t[0].x, t[0].z), Vector2(t[1].x, t[1].z), Vector2(t[2].x, t[2].z)])
+				if Geometry2D.intersect_polygons(flat, cut).is_empty():
+					next.append(t)
+					continue
+				var pl := Plane(t[0], t[1], t[2])
+				if absf(pl.normal.y) < 0.1:
+					continue
+				for piece in Geometry2D.clip_polygons(flat, cut):
+					var ix := Geometry2D.triangulate_polygon(piece)
+					for c in range(0, ix.size(), 3):
+						var tri := []
+						for c3 in 3:
+							var v: Vector2 = piece[ix[c + c3]]
+							tri.append(Vector3(v.x, (pl.d - pl.normal.x * v.x - pl.normal.z * v.y) / pl.normal.y, v.y))
+						next.append(tri)
+			tris = next
+		var flat_out := PackedFloat32Array()
+		for t in tris:
+			for v in t:
+				flat_out.append_array([v.x, v.y, v.z])
+		if not flat_out.is_empty():
+			out.append(flat_out)
+	return out
 
 
 ## Junction surfaces: flat-shaded asphalt triangles over the road ends (road shader, junction mode: no lanes).

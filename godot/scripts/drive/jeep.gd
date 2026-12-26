@@ -201,6 +201,11 @@ var _glass: MeshInstance3D
 var _steering_wheel: Node3D
 var _screen_speed: Label3D
 var _screen_info: Label3D
+## The inside mirror is a second picture of the city: drawn every frame, out to 800 m, it doubled the draws and took
+## the driver's seat from 80 to 120 ms a frame (2026-12-26). The street behind him, twelve times a second.
+const MIRROR_FAR := 160.0
+const MIRROR_EVERY := 0.08
+var _mirror_t := 0.0
 var _mirror_vp: SubViewport
 var _mirror_cam: Camera3D
 var _headlights: Array = []
@@ -532,6 +537,7 @@ func configure(kind: String, paint := Color(0, 0, 0, 0)) -> void:
 	set_lights(lights_on)
 	preload("res://scripts/drive/drive_fx.gd").attach(self)   # (smoke, dust, spray, exhaust, lamp glow, rain on it)
 	_apply_grip()
+	cockpit = false                                          # (its new parts are set for outside: city_test.gd _seat_view)
 	if sp.has("glb") and not two_wheeler and not "--nomerge" in OS.get_cmdline_user_args():
 		_merge_model()
 
@@ -1936,7 +1942,7 @@ func _build_cockpit() -> void:
 	add_child(_mirror_vp)
 	_mirror_cam = Camera3D.new()
 	_mirror_cam.fov = 38.0
-	_mirror_cam.far = 800.0
+	_mirror_cam.far = MIRROR_FAR
 	_mirror_vp.add_child(_mirror_cam)
 	var mirror := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -1994,7 +2000,7 @@ func set_cockpit(on: bool) -> void:
 		_engine.volume_db = -7.0 if on else 0.0        # muffled inside the cabin
 	if _glass:
 		_glass.visible = not on          # from inside, the tinted glass would veil the view
-	_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE if on else SubViewport.UPDATE_DISABLED
 
 
 ## Throttle actually applied (0..1), for fuel burn.
@@ -2764,6 +2770,10 @@ func _process_body(delta: float) -> void:
 	if cockpit:
 		_mirror_cam.global_transform = Transform3D(Basis.looking_at(-forward(), Vector3.UP),
 			global_transform * Vector3(-0.02, 1.62, 0.2))
+		_mirror_t -= delta
+		if _mirror_t <= 0.0:
+			_mirror_t = MIRROR_EVERY
+			_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_update_lamps(delta)
 	if kit:
 		kit.wiping = wiping
