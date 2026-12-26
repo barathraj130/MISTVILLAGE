@@ -3106,7 +3106,8 @@ func _crash(a: Dictionary, b: Dictionary, n: Vector3, at: Vector3) -> void:
 			v["hurt"] = minf(1.0, float(v.get("hurt", 0.0)) + sev * 0.6)   # (its look: scuffed … wrecked, damage_stages.gd)
 			if not v.has("stages"):
 				v["stages"] = {}
-			DamageStages.apply(v["body"], DamageStages.stage_of({"all": v["hurt"]}), v["stages"])
+			DamageStages.apply(v["body"], DamageStages.stage_of({"all": v["hurt"]}), v["stages"],
+				[(v["body"] as Node).find_child("Driver", true, false), (v["body"] as Node).find_child("Riders", true, false)])   # (never the people)
 		if level != "low":
 			_driver_out(v, at)
 	_crash_sound(at, sev)

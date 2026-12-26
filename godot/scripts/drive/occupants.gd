@@ -6,6 +6,7 @@ extends RefCounted
 
 const PEOPLE := "res://assets/people/seated_people.glb"
 const SEEN := 75.0                                   # metres: past it nobody is made out behind the glass
+const FAR := {"auto": 1.6, "bus": 2.0, "bus_private": 2.0, "lorry": 1.6, "tanker": 1.6}   # (× that: bigger windows)
 const SETS := 6                                      # different companies of people per model
 
 ## model → the tops of the heads (x to the left, y up, z ahead): the driver's (on the right), then the others';
@@ -20,12 +21,13 @@ const SEATS := {
 	"zyren_solenne": {"at": [Vector3(-0.36, 1.31, 0.0), Vector3(0.36, 1.31, -0.02), Vector3(-0.34, 1.28, -0.98), Vector3(0.34, 1.28, -0.98)], "fill": [0, 3], "sill": -0.4, "dash": 0.28},
 	"zyren_vanta": {"at": [Vector3(-0.35, 1.28, 0.0), Vector3(0.35, 1.28, -0.02), Vector3(-0.33, 1.25, -0.85), Vector3(0.33, 1.25, -0.85)], "fill": [0, 2], "sill": -0.39, "dash": 0.25},
 	"auto": {"at": [Vector3(0, 1.46, 0.1), Vector3(-0.27, 1.43, -0.72), Vector3(0.27, 1.43, -0.72)], "fill": [0, 2], "whole": true, "size": Vector3(0.88, 0.8, 0.88)},
-	"bus": {"at": [Vector3(-0.68, 2.12, 4.2), Vector3(-0.82, 2.05, 2.35), Vector3(0.82, 2.05, 2.35), Vector3(-0.82, 2.05, 0.98), Vector3(0.82, 2.05, 0.98),
+	"bus": {"at": [Vector3(-0.68, 1.9, 4.2), Vector3(-0.82, 2.05, 2.35), Vector3(0.82, 2.05, 2.35), Vector3(-0.82, 2.05, 0.98), Vector3(0.82, 2.05, 0.98),
 		Vector3(-0.82, 2.05, -0.35), Vector3(0.82, 2.05, -0.35), Vector3(-0.82, 2.05, -1.75), Vector3(0.82, 2.05, -1.75), Vector3(-0.82, 2.05, -3.3), Vector3(0.82, 2.05, -3.3)], "fill": [5, 9], "sill": -0.58, "side": 0.2, "nose": 0.3, "dash": 0.04, "shelf": 0.04, "wall": 0.6},
-	"bus_private": {"at": [Vector3(-0.6, 2.1, 4.4), Vector3(-0.86, 1.86, 1.96), Vector3(0.86, 1.86, 1.96), Vector3(-0.86, 1.86, 1.27), Vector3(0.86, 1.86, 1.27),
+	"bus_private": {"at": [Vector3(-0.6, 2.33, 4.4), Vector3(-0.86, 1.86, 1.96), Vector3(0.86, 1.86, 1.96), Vector3(-0.86, 1.86, 1.27), Vector3(0.86, 1.86, 1.27),
 		Vector3(-0.86, 1.86, 0.54), Vector3(0.86, 1.86, 0.54), Vector3(-0.86, 1.86, -0.26), Vector3(0.86, 1.86, -0.26), Vector3(-0.86, 1.86, -1.17), Vector3(0.86, 1.86, -1.17)], "fill": [5, 9], "sill": -0.58, "side": 0.2, "nose": 0.3, "dash": 0.04, "shelf": 0.04, "wall": 0.6},
 	"lorry": {"at": [Vector3(-0.55, 2.52, 3.0), Vector3(0.55, 2.52, 2.98)], "fill": [0, 1], "dash": 0.12, "shelf": 0.04, "wall": 0.4},
 	"minitruck": {"at": [Vector3(-0.31, 1.62, 0.98), Vector3(0.31, 1.62, 0.96)], "fill": [0, 1], "dash": 0.12, "shelf": 0.04, "wall": 0.4},
+	"ambulance": {"at": [Vector3(-0.42, 1.9, 1.12), Vector3(0.42, 1.9, 1.1)], "fill": [1, 1], "sill": -0.5, "dash": 0.12, "shelf": 0.04, "wall": 0.6},
 	"tanker": {"at": [Vector3(-0.5, 2.54, 2.95), Vector3(0.5, 2.54, 2.93)], "fill": [0, 1], "dash": 0.12, "shelf": 0.04, "wall": 0.4},
 }
 
@@ -50,7 +52,7 @@ static func seat(drawn: Node3D, model_name: String, rng: RandomNumberGenerator) 
 		mi.name = ["Driver", "Riders"][i]
 		mi.mesh = _made[key][i]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = SEEN * (1.6 if model_name == "auto" else 1.0)
+		mi.visibility_range_end = SEEN * float(FAR.get(model_name, 1.0))
 		drawn.add_child(mi)
 
 
@@ -74,7 +76,7 @@ static func _build(row: Dictionary, seed_: int) -> Array:
 	var driver_is := rng.randi_range(1, 6)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(_people["%sD_m%d" % [pre, driver_is]], 0, Transform3D(Basis.from_scale(size), at[0]))
+	st.append_from(_people["%sD_m%d" % ["" if row.has("nose") else pre, driver_is]], 0, Transform3D(Basis.from_scale(size), at[0]))
 	if not whole:
 		var ws := SurfaceTool.new()                           # (made apart: loose corners and people don't mix in one tool)
 		ws.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -97,12 +99,13 @@ static func _build(row: Dictionary, seed_: int) -> Array:
 	if not whole:
 		var bs := SurfaceTool.new()
 		bs.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var lo: Vector3 = at[0]
-		var hi: Vector3 = at[0]
+		var lo: Vector3 = at[1]                                # (heights by the passengers': a bus's driver sits at his own)
+		var hi: Vector3 = at[1] if row.has("nose") else at[0]
 		for s in at.size():
 			var h: Vector3 = at[s]
-			lo = lo.min(h)
-			hi = hi.max(h)
+			lo = Vector3(minf(lo.x, h.x), lo.y, minf(lo.z, h.z))
+			if s > 0 or not row.has("nose"):               # (a bus's driver sits ahead of the lining)
+				hi = hi.max(h)
 			_box(bs, h + Vector3(0, -0.52, -0.2), Vector3(0.46, 0.62, 0.1), SEAT)
 			_box(bs, h + Vector3(0, -0.11, -0.2), Vector3(0.24, 0.15, 0.08), SEAT)
 		# (the cabin lined dark to the windows' sill: the road isn't seen through its floor, nor the paint's inner side)

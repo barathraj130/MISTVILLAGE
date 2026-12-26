@@ -35,7 +35,7 @@ var up := Vector3.UP
 var wheel: Node3D
 var grip := 1.0
 var wheel_turn := 0.0                # the wheel's turn now (radians about its column): the hands go round with it to
-const HAND_TURN := 1.05              # ±60°, then hold where they are while it turns on through them (as hands shuffle)
+const HAND_TURN := 0.45              # ±26°, then hold where they are while it turns on through them (as hands shuffle)
 const PALM := 0.075                  # (from the wrist to the middle of the palm: the palm, not the wrist, on the rim)
 const FINGERS := ["index", "middle", "ring", "pinky"]
 const CURL := [0.95, 1.2, 0.75]      # (each finger's three joints, radians when fully closed)
@@ -115,6 +115,8 @@ func _hand(sk: Skeleton3D, side: String, along: Vector3, fingers: Vector3, at: V
 	# the knuckles along the line (whichever way round they already lie), then the fingers round it toward `fingers`
 	var k := sk.get_bone_global_pose(bi).origin - sk.get_bone_global_pose(bp).origin
 	var al2 := al if k.dot(al) >= 0.0 else -al
+	if wheel and is_instance_valid(wheel):                # (on a rim always the forefinger's side up from 9 and 3
+		al2 = al if side == "l" else -al                  #  o'clock: guessed, a bend turned the hand palm out)
 	var r1 := _turn(k, k.lerp(al2 * k.length(), weight))
 	g = Transform3D(r1 * g.basis, g.origin)
 	sk.set_bone_global_pose(bh, g)

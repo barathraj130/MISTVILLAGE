@@ -29,6 +29,9 @@ func _go() -> void:
 		car.in_steer = 0.5
 		await tree.create_timer(0.35).timeout
 		await _snap(k + "_turn")
+		car.in_steer = -0.5
+		await tree.create_timer(0.7).timeout
+		await _snap(k + "_turnr")
 		car.in_steer = 0.0
 		car.in_throttle = 0.0
 		car.in_brake = 1.0
@@ -39,6 +42,12 @@ func _go() -> void:
 			await tree.create_timer(0.8).timeout
 			await _snap("%s_%s" % [k, lk[0]])
 		city._look_force = 0.0
+		if "--hurt" in OS.get_cmdline_user_args():             # (badly damaged: his cabin stays clean)
+			for z in car.damage:
+				car.damage[z] = 0.6
+			car._apply_damage()
+			await tree.create_timer(0.5).timeout
+			await _snap(k + "_hurt")
 	print("COCKPIT done")
 	tree.quit()
 

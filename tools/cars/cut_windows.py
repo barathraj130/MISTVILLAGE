@@ -8,12 +8,13 @@ the shell's own inner skin behind it goes.
     Blender -b --factory-startup --python tools/cars/cut_windows.py -- SRC_DIR OUT_DIR NAME [NAME ...]
         (fleet_NAME.glb as cut_wheels.py left it; the whole ones are kept in build/fleet_whole)
 """
+import math
 import os
 import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 
@@ -53,6 +54,10 @@ WINDOWS = {
     "tanker": {
         "side": (1500, 480, [[(1285, 103), (1400, 103), (1402, 175), (1280, 168)]]),
         "front": (500, 480, [[(75, 102), (390, 102), (393, 190), (72, 188)]])},
+    # (its nose is to -Y, not +X as the fleet's: turned to be cut, then back; the patient's windows stay painted, frosted)
+    "ambulance": {
+        "side": (1500, 732, [[(978, 225), (1000, 207), (1110, 207), (1165, 262), (1205, 330), (1205, 383), (1090, 375), (1010, 345), (985, 300)]]),
+        "front": (600, 732, [[(105, 203), (493, 203), (497, 350), (110, 355)]])},
 }
 VIEW = {"side": [("y", -1.0), ("y", 1.0)], "front": [("x", 1.0)], "back": [("x", -1.0)]}
 src, out, *names = sys.argv[sys.argv.index("--") + 1:]
@@ -112,7 +117,13 @@ def cut(bm, poly, axis, sign, glass):
 
 for name in names:
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(src, "fleet_%s.glb" % name))
+    file = "%s.glb" % name if name == "ambulance" else "fleet_%s.glb" % name
+    bpy.ops.import_scene.gltf(filepath=os.path.join(src, file))
+    turn = Matrix.Rotation(math.pi / 2, 4, 'Z') if name == "ambulance" else Matrix()
+    for o in bpy.data.objects:
+        if o.parent is None:
+            o.matrix_world = turn @ o.matrix_world
+    bpy.context.view_layer.update()
     lo, hi = Vector((99, 99, 99)), Vector((-99, -99, -99))
     for o in bpy.data.objects:
         if o.type == 'MESH':
@@ -154,6 +165,9 @@ for name in names:
     bmesh.ops.delete(bm, geom=loose, context='VERTS')
     bm.to_mesh(me)
     bm.free()
-    path = os.path.join(out, "fleet_%s.glb" % name)
+    for o in bpy.data.objects:
+        if o.parent is None:
+            o.matrix_world = turn.inverted() @ o.matrix_world
+    path = os.path.join(out, file)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_image_format='AUTO')
     print("WINDOWS %s: %s, %d tris, %d KB" % (name, told, len(me.polygons), os.path.getsize(path) // 1024))

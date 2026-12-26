@@ -446,6 +446,7 @@ func configure(kind: String, paint := Color(0, 0, 0, 0)) -> void:
 	_headlights.clear()
 	_coupe_wheels.clear()
 	_cab_parts.clear()
+	eye_top = INF
 	_steer_axis = Vector3.UP
 	_needles.clear()
 	screens.clear()
@@ -549,6 +550,7 @@ func _merge_model() -> void:
 	var model := get_node_or_null("Model") as Node3D
 	if model == null:
 		return
+	var inside := model.find_child("Interior", true, false)   # (the cabin's parts apart: damage never marks them)
 	var by_mat := {}                                       # material → SurfaceTool
 	var merged: Array = []
 	var kept_under := {}                                   # node → true: something kept hangs under it
@@ -588,7 +590,7 @@ func _merge_model() -> void:
 				mat = m.get_surface_override_material(si)
 			if mat == null:
 				mat = m.mesh.surface_get_material(si)
-			var mk = [m.cast_shadow, _mat_key(mat)]        # (copies alike in every setting: one surface; and a part
+			var mk = [[m.cast_shadow, inside != null and inside.is_ancestor_of(m)], _mat_key(mat)]        # (copies alike in every setting: one surface; and a part
 			if not by_mat.has(mk):                         #  that casts no shadow, the cabin's, stays so: merged in
 				var st := SurfaceTool.new()                 #  with the rest it put the whole interior into the shadow
 				st.begin(Mesh.PRIMITIVE_TRIANGLES)          #  maps, +0.5-0.7 M triangles a frame)
@@ -597,7 +599,7 @@ func _merge_model() -> void:
 		merged.append(m)
 	if merged.size() < 8:
 		return
-	var meshes := {}                                       # shadow setting → its merged mesh
+	var meshes := {}                                       # [shadow setting, in the cabin] → its merged mesh
 	for mk in by_mat:
 		var am: ArrayMesh = meshes.get(mk[0], ArrayMesh.new())
 		am = (by_mat[mk][0] as SurfaceTool).commit(am)
@@ -606,9 +608,9 @@ func _merge_model() -> void:
 	var surfaces := 0
 	for sh in meshes:
 		var one := MeshInstance3D.new()
-		one.name = "Merged"
+		one.name = "MergedInside" if sh[1] else "Merged"
 		one.mesh = meshes[sh]
-		one.cast_shadow = sh
+		one.cast_shadow = sh[0]
 		model.add_child(one)
 		surfaces += (meshes[sh] as ArrayMesh).get_surface_count()
 	for m in merged:                                       # (a part with something kept under it stays, empty)
@@ -1312,7 +1314,9 @@ func _live_cabin(model: Node3D) -> void:
 			if mn:
 				mn.visible = false
 		var own := _rel(stem, self).origin
-		var at2 := Vector3(seat.x + 0.3, minf(own.y + 0.05, seat.y + 0.075), seat.z + 0.6)
+		var hm := model.find_child("DriverHip", true, false) as Node3D
+		var hip_z: float = _rel(hm, self).origin.z if hm else seat.z   # (no nearer than an arm from where he sits)
+		var at2 := Vector3(seat.x + 0.3, minf(own.y + 0.05, seat.y + 0.075), maxf(seat.z + 0.6, hip_z + 0.53))
 		var face := (seat - at2).normalized().lerp(Vector3(0, 0, -1), 0.5).normalized()   # (turned half to him)
 		mirror.transform = Transform3D(Basis.looking_at(-face, Vector3.UP), at2)
 		mirror.visible = true
@@ -1346,12 +1350,22 @@ func _part_box(model: Node3D, nm: String) -> AABB:
 
 ## What the body's bare paint showed round him, lined as a real cabin is: the dash's top up to the windscreen, the
 ## doors' tops up to the glass, and the roof's lining on to the windscreen's head.
+var eye_top := INF                   # (the cockpit camera no higher than this: under the roof's lining, however tall he sits)
+
 func _line_cabin(model: Node3D) -> void:
+	var into := model.find_child("Interior", true, false) as Node3D   # (under it, as the seats are: never scratched)
+	if into == null:
+		into = model
 	var dash := _part_box(model, "Dash")
 	var wiper := _part_box(model, "Wiper0")
 	var head := _part_box(model, "Headliner")
 	var visor := _part_box(model, "Visor")
 	var card := _part_box(model, "DoorCard")
+	eye_top = head.position.y - 0.09 if head.size.z > 0.1 else INF
+	for nm in ["Visor", "Visor_001"]:                       # (folded away: in a low car they hung before his eyes)
+		var vn := model.find_child(nm, true, false) as Node3D
+		if vn:
+			vn.visible = false
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var quad := func(p: Array) -> void:
@@ -1381,12 +1395,12 @@ func _line_cabin(model: Node3D) -> void:
 		mi.mesh = made
 		mi.material_override = _cabin_mat(0.23, 0.92)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		model.add_child(mi)
-		mi.transform = _rel(model, self).affine_inverse()
+		into.add_child(mi)
+		mi.transform = _rel(into, self).affine_inverse()
 	if head.size.z > 0.1 and visor.size.x > 0.01:
 		var roof := MeshInstance3D.new()
 		var from := Vector3(0, head.position.y, head.end.z - 0.05)
-		var to := Vector3(0, visor.end.y - 0.005, visor.end.z + 0.1)
+		var to := Vector3(0, maxf(visor.end.y - 0.005, head.position.y - 0.035), visor.end.z + (0.1 if visor.end.y > head.position.y - 0.08 else 0.0))
 		var hx := head.size.x * 0.5
 		var rt := SurfaceTool.new()                          # (a plain sheet facing down, over his head)
 		rt.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1396,8 +1410,8 @@ func _line_cabin(model: Node3D) -> void:
 		roof.mesh = rt.commit()
 		roof.material_override = _cabin_mat(0.5, 0.95)
 		roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		model.add_child(roof)
-		roof.transform = _rel(model, self).affine_inverse()
+		into.add_child(roof)
+		roof.transform = _rel(into, self).affine_inverse()
 
 
 ## Karthik in the driver's seat of a car with its own cabin: the sitting clip, his hips on the cushion (DriverHip),
@@ -2642,7 +2656,7 @@ func _apply_damage() -> void:
 			_glass_mat = _glass.material_override
 			_glass.material_override = null
 		DamageStages.apply(self, st, _stage_keep, _wheels_keep_for(st) + _cab_parts + [_rider, find_child("Cabin", false, false),
-				find_child("Interior", true, false)])   # (never the cabin: scratches are for the outside)
+				find_child("Interior", true, false)] + find_children("MergedInside*", "MeshInstance3D", true, false))   # (never the cabin: scratches are for the outside)
 		print("DAMAGE stage %d (%s)" % [st, DamageStages.STAGE_NAMES[st]])
 	# (no pull on the steering from a bent front: at speed it was more than full opposite lock could hold, 120 m off
 	#  his line in 20 s with nothing pressed; the user, 2026-12-19 and 2026-12-25: "the car goes out of control")

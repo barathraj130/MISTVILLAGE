@@ -275,16 +275,31 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 ## The windows of a vehicle on the road, tinted but seen through: there are people in it (occupants.gd). Parked ones
 ## keep the dark glass: nobody's in them.
 static func _clear(mat: Material) -> Material:
-	if mat == null or (mat != _mats.get("glass") and not mat.resource_name in ["GlassTint", "Windscreen"]):
+	if mat == null or not mat.resource_name in ["Glass", "GlassTint", "Windscreen"]:
 		return mat
 	if not _mats.has("clear"):
 		var g := StandardMaterial3D.new()
+		g.resource_name = "Glass"                      # (damage_stages.gd knows it by that)
 		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		g.albedo_color = Color(0.1, 0.13, 0.14, 0.3)
 		g.roughness = 0.08
 		g.metallic_specular = 0.6
 		_mats["clear"] = g
 	return _mats["clear"]
+
+
+## The same for a model that isn't merged (the ambulance): its "Glass" seen through.
+static func see_through(root: Node3D) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var mat := m.get_active_material(i)
+			if mat and mat.resource_name == "Glass":
+				m.set_surface_override_material(i, _clear(mat))
+			elif mat is BaseMaterial3D and m.name == "Body":    # (its inside drawn too: the sky showed through the roof)
+				var both := mat.duplicate() as BaseMaterial3D
+				both.cull_mode = BaseMaterial3D.CULL_DISABLED
+				m.set_surface_override_material(i, both)
 
 
 static func _in(n: Node, root: Node) -> Transform3D:

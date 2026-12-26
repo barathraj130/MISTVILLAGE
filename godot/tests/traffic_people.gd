@@ -62,6 +62,21 @@ func _go() -> void:
 		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../build/test_logs/people_%d.jpg" % i), 0.88)
 		print("PEOPLE picture %d: %s" % [i, m])
 		i += 1
+	# a wrecked one: the people in it left as they were
+	var h: Dictionary = by.values()[mini(1, by.size() - 1)]
+	var hb := h["body"] as Node3D
+	h["stunned"] = 9.0
+	h["speed"] = 0.0
+	var Dents = load("res://scripts/drive/dents.gd")
+	Dents.dent(hb, hb.global_transform * Vector3(-0.4, 0.8, float(h["half"])), -hb.global_basis.z, 1.2, 0.3, h["dents"], [])
+	h["stages"] = {}
+	load("res://scripts/drive/damage_stages.gd").apply(hb, 3, h["stages"], [hb.find_child("Driver", true, false), hb.find_child("Riders", true, false)])
+	for f in 5:
+		var hx := hb.global_transform
+		cam.global_position = hx * Vector3(-2.6, 1.8, 4.6)
+		cam.look_at(hx * Vector3(0, 0.9, 0.5))
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../build/test_logs/people_hurt.jpg"), 0.88)
 	# out of the car, and back in
 	var w: Dictionary = tr.vehicles[0]
 	w["stunned"] = 2.0

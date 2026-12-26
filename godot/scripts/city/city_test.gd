@@ -2733,7 +2733,9 @@ func _drive_camera(dt: float) -> void:
 			#  from his eyes' forward lean the windscreen pillar filled a third of the view and the wheel was under it)
 			if Jeep.SPECS.get(car.vehicle, {}).get("own_cabin", false) and car.drive_kind != "auto":
 				off.y += CAR_EYE_UP
-			cam.global_transform = Transform3D(look, jt * (car.eye_point() + off))
+			var eye: Vector3 = car.eye_point() + off
+			eye.y = minf(eye.y, car.eye_top)
+			cam.global_transform = Transform3D(look, jt * eye)
 		3:
 			cam.fov = float(cfg["fov"]) - 2.0
 			cam.global_transform = Transform3D(face * Basis(Vector3.UP, _orbit.x + _look_yaw), jt * car.bonnet)

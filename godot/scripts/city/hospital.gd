@@ -16,6 +16,8 @@ extends Node
 ##   --hospitaltest=hunger|crash   (testing) on foot, at once; pictures to --shots=DIR (down, the 108, inside)
 
 const Sim := preload("res://scripts/drive/sim.gd")
+const Fleet := preload("res://scripts/drive/fleet.gd")
+const Occupants := preload("res://scripts/drive/occupants.gd")
 const AMB := "res://assets/vehicles/ambulance.glb"
 const DRIVE := ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street"]
 const HOSPITALS := [
@@ -251,6 +253,8 @@ func _the_108(at: Vector3, eye: Camera3D = null, path: Array = []) -> void:
 		return
 	_amb = (load(AMB) as PackedScene).instantiate() as Node3D
 	add_child(_amb)
+	Fleet.see_through(_amb)
+	Occupants.seat(_amb, "ambulance", RandomNumberGenerator.new())   # (its driver and the attendant)
 	for mi in _amb.find_children("*", "MeshInstance3D", true, false):
 		var m3 := mi as MeshInstance3D
 		for i in m3.mesh.get_surface_count():

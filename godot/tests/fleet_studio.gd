@@ -7,7 +7,7 @@ const Occupants := preload("res://scripts/drive/occupants.gd")
 const Fleet := preload("res://scripts/drive/fleet.gd")
 const ALL := [["hatchback", ""], ["hatchback", "hatch2"], ["sedan", ""], ["taxi", "kovira_heritage"], ["sedan", "kovira_sereno"], ["sedan", "zyren_meridian"],
 	["sedan", "kovira_heritage"], ["sedan", "zyren_solenne"], ["hatchback", "zyren_vanta"], ["auto", ""], ["bus", ""], ["bus", "bus_private"],
-	["lorry", ""], ["lorry", "minitruck"], ["lorry", "tanker"]]
+	["lorry", ""], ["lorry", "minitruck"], ["lorry", "tanker"], ["ambulance", ""]]
 
 
 func _ready() -> void:
@@ -52,7 +52,12 @@ func _ready() -> void:
 		if not only.is_empty() and not nm in only:
 			continue
 		var parked := "--parked" in OS.get_cmdline_user_args()          # (as they stand at the kerb: dark glass, empty)
-		var car: Node3D = (Fleet.model if parked else Fleet.merged).call(e[0], Color(0.86, 0.86, 0.84) if e[0] != "taxi" else Color(0.9, 0.72, 0.05), e[1])
+		var car: Node3D
+		if nm == "ambulance":
+			car = (load("res://assets/vehicles/ambulance.glb") as PackedScene).instantiate()
+			Fleet.see_through(car)
+		else:
+			car = (Fleet.model if parked else Fleet.merged).call(e[0], Color(0.86, 0.86, 0.84) if e[0] != "taxi" else Color(0.9, 0.72, 0.05), e[1])
 		if not parked:
 			Occupants.seat(car, nm, rng)
 		add_child(car)
