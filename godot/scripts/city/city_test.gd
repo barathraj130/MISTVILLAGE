@@ -2845,6 +2845,13 @@ func _process(dt: float) -> void:
 			if a == "--pedcheck" and not _sfv_started:
 				_sfv_started = true
 				_ped_check.call_deferred()
+			if a.begins_with("--walkprobe") and not _sfv_started:   # (=seconds: tests/walk_probe.gd)
+				_sfv_started = true
+				var wp: Node = load("res://tests/walk_probe.gd").new()
+				wp.city = self
+				if a.contains("="):
+					wp.secs = float(a.get_slice("=", 1))
+				add_child(wp)
 			if a.begins_with("--keydrive=") and not _sfv_started:   # (=kind,x,z,to_x,to_z: tests/key_drive.gd)
 				_sfv_started = true
 				var kd: Node = load("res://tests/key_drive.gd").new()
@@ -2922,8 +2929,32 @@ var _bench_t := 0.0
 var _bench_frames := 0
 
 
+## In a room under the street (a story room, a building's) the city over his head isn't seen: not drawn, and its traffic
+## and bystanders stand still till he's out. (It took half of every frame: 6 to 17 a second in the showroom, his walk
+## jerking along, the user 2026-12-26.) By the camera, so a scene that cuts to the street from there still has it.
+var _city_off := false
+func _city_asleep() -> void:
+	var c := get_viewport().get_camera_3d()
+	var g: float = streamer.height_at(c.global_position.x, c.global_position.z) if c else NAN
+	if is_nan(g) and car:                                 # (the ground there not loaded yet)
+		g = car.global_position.y
+	var off: bool = indoors and c != null and not is_nan(g) and c.global_position.y < g - 60.0 \
+			and not "--citystays" in OS.get_cmdline_user_args()
+	if off == _city_off:
+		return
+	_city_off = off
+	print("CITY %s" % ("asleep: he's indoors" if off else "awake"))
+	for n in [streamer, traffic, bystanders]:
+		if n is Node3D:
+			n.visible = not off
+	for n in [traffic, bystanders]:
+		if n is Node:
+			n.process_mode = Node.PROCESS_MODE_DISABLED if off else Node.PROCESS_MODE_INHERIT
+
+
 func _process_timed(dt: float) -> void:
 	t += dt
+	_city_asleep()
 	_shift_keys(dt)
 	var gk := Input.is_key_pressed(KEY_F2)
 	if gk and not _f2_down:                                   # the next graphics preset

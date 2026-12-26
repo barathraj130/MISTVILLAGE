@@ -258,8 +258,9 @@ func _place_camera(dt: float) -> void:
 	var hb := head.global_basis.orthonormalized()
 	var from := head.global_position
 	# indoors nearer (the user 2026-12-23: "camera also not good"): 3 m is longer than the rooms, so it sat in the
-	# next room looking through the doorway, the walls round the picture; 1.7 m keeps it in his room, behind him
-	_cam_len_k = lerpf(_cam_len_k, 0.57 if _indoors else 1.0, 1.0 - exp(-dt * 2.0))
+	# next room looking through the doorway, the walls round the picture; 1.7 m kept it in his room, but cut him off at the
+	# thighs: a back sliding along, no walk seen (the user 2026-12-26: "moves like camera"); 2.35 m and a little down shows it
+	_cam_len_k = lerpf(_cam_len_k, 0.78 if _indoors else 1.0, 1.0 - exp(-dt * 2.0))
 	var want := from + hb * (arm.position + Vector3(0.0, 0.0, arm.spring_length * _cam_len_k))
 	var f := 1.0
 	if want.distance_to(from) > 0.01:
@@ -307,7 +308,7 @@ func _behind_him(delta: float, input: Vector2) -> void:
 	var k := 1.0 - exp(-delta * 3.0)
 	if not (absf(input.x) > 0.3 and absf(input.x) > absf(input.y)):
 		rotation.y = lerp_angle(rotation.y, _model_yaw - PI, k)
-	_pitch = lerpf(_pitch, -0.06 if _indoors else -0.18, k)   # (indoors: about his eye height, not up under the
+	_pitch = lerpf(_pitch, -0.2 if _indoors else -0.18, k)   # (indoors: about his eye height, not up under the
 	head.rotation.x = _pitch                                  #  ceiling looking down; the user 2026-12-20 "the camera angle")
 
 

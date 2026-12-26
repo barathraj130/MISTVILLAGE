@@ -15,8 +15,12 @@ const PLAN := {
 	# (no "Fold": with nothing in her hands it was her arms crossed and twisted — the user, 2026-12-19)
 	"amma": [["Sweep", "broom", 10.0, 16.0], ["PhoneLook", "phone", 6.0, 10.0]],
 	# (after sweeping she sits down in front of the TV and watches it, and stays: the user, 2026-12-20)
-	"divya": [["PhoneLook", "phone", 12.0, 22.0], ["Sweep", "broom", 10.0, 16.0], ["WatchTV", "", 1.0e9, 1.0e9]],
+	# (no phone first: she stood with it among the empty chairs, the user 2026-12-26 "check their standing and sitting")
+	"divya": [["Sweep", "broom", 10.0, 16.0], ["WatchTV", "", 1.0e9, 1.0e9]],
 }
+## After dark nobody sweeps the house: she's in front of the TV, seated already when he comes in.
+const DIVYA_EVENING := [["WatchTV", "", 1.0e9, 1.0e9]]
+var _seated := false                                     # (straight into the chair: the room has only just been cut to)
 ## Where the TV stands in the home's glb (tools/story_rooms.py: Blender (0, 2.7) at 0.92 m up; glTF/Godot (x, z) =
 ## (x, -y)), and the hall's chairs turned to it.
 const TV_LOCAL := Vector3(0.0, 0.92, -2.7)
@@ -36,11 +40,15 @@ var _mark := ""
 
 
 ## For this person at this mark; false if there's nothing for them to do there.
-func setup(a: Node3D, st: Node, who: String, mark: String) -> bool:
+func setup(a: Node3D, st: Node, who: String, mark: String, at_cut := false) -> bool:
 	actor = a
 	story = st
 	plan = PLAN.get(mark, PLAN.get(who, []))
 	_mark = mark
+	var hour: float = st.fines.sim.minute / 60.0 if st and st.get("fines") else 12.0
+	if who == "divya" and (hour >= 18.0 or hour < 5.0):
+		plan = DIVYA_EVENING
+		_seated = at_cut
 	if plan.is_empty() or a.get("model") == null:
 		return false
 	if not CrowdClips.add(a.model, "w", true):
@@ -119,6 +127,20 @@ func _watch_start() -> void:
 	_tv = _tv_root.global_transform * TV_LOCAL
 	_chair = Vector3(best.global_position.x, actor.global_position.y, best.global_position.z)
 	var to_tv := Vector3(_tv.x - _chair.x, 0.0, _tv.z - _chair.z).normalized()
+	if _seated:
+		_seated = false
+		actor.global_position = _chair + to_tv * 0.45
+		actor.face(_tv, true)
+		_sit_in(actor.get("anim"))
+		actor.play("Sit")
+		if actor.has_method("pose_now"):
+			actor.pose_now()
+		if _fit:
+			_fit.on = true
+		_tv_on(true)
+		_tv_phase = "watching"
+		print("HOMELIFE seated at the TV at %.2f, %.2f" % [actor.global_position.x, actor.global_position.z])
+		return
 	actor.walk_to(_chair + to_tv * 0.45, 1.0)           # (round to the chair's front)
 	_tv_phase = "going"
 

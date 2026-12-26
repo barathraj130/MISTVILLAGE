@@ -1237,6 +1237,8 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 	var panel_a := Color(0.6, 0.58, 0.54)
 	var segs := _road_segs(roads)                          # (the roads on the ground: no pier in them)
 	var panel_b := Color(0.42, 0.41, 0.39)
+	var fly_legs: Array = []                        # (the gates' legs: nobody stands, nothing's parked there)
+	out["fly_legs"] = fly_legs
 	var piers: Array = []
 	var lamps2: Array = []
 	var pools2: Array = []                          # (the light each flyover lamp throws on the deck: lamp_pool)
@@ -1329,12 +1331,30 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 						var col := panel_a if int((along + L * f0) / 1.5) % 3 != 0 else panel_b
 						_quad(t, pa, pb, Vector3(pb.x, gb, pb.z), Vector3(pa.x, ga, pa.z), side, col,
 							Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+					if minf(ea, eb) > 0.9 and not "--oldfly" in OS.get_cmdline_user_args():   # (solid, as it looks)
+						var ba := Vector3(oa.x, g[i] - 0.4, oa.z)
+						var bb := Vector3(ob.x, g[i + 1] - 0.4, ob.z)
+						faces.append_array([oa, ob, bb, oa, bb, ba])
 			if ea > 2.5 and eb > 2.5:                     # the flat soffit between the girder edges
 				var ua := a + lefts[i] * (hls[i] - 0.82) + Vector3(0, -1.6, 0)
 				var ub := b + lefts[i + 1] * (hls[i + 1] - 0.82) + Vector3(0, -1.6, 0)
 				var va := a - lefts[i] * (hrs[i] - 0.82) + Vector3(0, -1.6, 0)
 				var vb := b - lefts[i + 1] * (hrs[i + 1] - 0.82) + Vector3(0, -1.6, 0)
-				_quad(t, ua, ub, vb, va, Vector3.DOWN, girder, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+				_quad(t, ua, ub, vb, va, Vector3.DOWN, Color(1.0, 0.98, 0.94), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+			elif maxf(ea, eb) > 2.5 and not "--oldfly" in OS.get_cmdline_user_args():
+				# where the open deck comes down onto the ramp: the wall across under it (it was open, one saw and rode
+				# into the hollow ramp: the user, 2026-12-26, "complete bridge")
+				var hi := i if ea > eb else i + 1
+				var top := a if ea > eb else b
+				var w0 := top + lefts[hi] * (hls[hi] + 0.38)
+				var w1 := top - lefts[hi] * (hrs[hi] + 0.38)
+				var g0 := Vector3(w0.x, g[hi] - 0.4, w0.z)
+				var g1 := Vector3(w1.x, g[hi] - 0.4, w1.z)
+				var face := dir * (-1.0 if ea > eb else 1.0)
+				w0.y -= 0.1
+				w1.y -= 0.1
+				_quad(t, w0, w1, g1, g0, face, panel_a, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+				faces.append_array([w0, w1, g1, w0, g1, g0])
 			# hammerhead piers and lamps
 			var basis_x := dir
 			var basis_z := dir.cross(Vector3.UP)
@@ -1346,7 +1366,9 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 				var e := lerpf(ea, eb, f)
 				if e > 4.5:
 					var off := _pier_clear(Vector2(c.x, c.z), Vector2(sd.x, sd.z), minf(dl, dr) - 1.6, segs)
-					if off == INF:                         # (the whole width under the deck is road: no pier there)
+					if off == INF:                         # (the whole width under the deck is road: a gate over it, a
+						if not "--oldfly" in OS.get_cmdline_user_args():   #  leg beyond each side and a beam under the deck)
+							_portal(t, faces, c, sd, dir, minf(dl, dr), e, lift, segs, girder, fly_legs)
 						next_pier += 30.0
 						continue
 					c += sd * off
@@ -1531,6 +1553,50 @@ static func _clear_separators(walks: Array, roads: Array) -> Array:
 					out.append(w2)
 				run = PackedFloat32Array()
 	return out
+
+
+## A gate under a flyover whose whole width is road: a leg on the first clear ground beyond each edge of the deck (9 m
+## out at most), a beam across under the girder. None where a road crosses there as well.
+func _portal(t: Array, faces: PackedVector3Array, c: Vector3, sd: Vector3, dir: Vector3, half: float, e: float, lift: float,
+		segs: Array, col: Color, legs_out: Array) -> void:
+	var legs: Array = []
+	for s in [1.0, -1.0]:
+		var o := half - 0.5
+		while o <= half + 9.0 and _on_road(c.x + sd.x * o * s, c.z + sd.z * o * s, segs, 1.0):
+			o += 0.5
+		if o > half + 9.0:
+			return
+		legs.append(c + sd * o * s)
+	for l in legs:
+		legs_out.append(Vector2(l.x, l.z))
+	var gy := c.y - lift - e
+	var under := c.y - 1.6                                # (the girder's soffit)
+	for l in legs:
+		_solid_box(t, faces, Vector3(l.x, (gy - 0.4 + under) * 0.5, l.z), dir * 0.7, sd * 0.55, (under - gy + 0.4) * 0.5, col)
+	var m: Vector3 = (legs[0] + legs[1]) * 0.5
+	var L: float = (legs[0] as Vector3).distance_to(legs[1]) * 0.5 + 0.7
+	_solid_box(t, faces, Vector3(m.x, under - 0.6, m.z), dir * 0.8, sd * L, 0.6, col)
+
+
+## Is this where a leg of a flyover's gate stands?
+static func _by_leg(out: Dictionary, x: float, z: float) -> bool:
+	for l in out.get("fly_legs", []):
+		if (l as Vector2).distance_squared_to(Vector2(x, z)) < 2.6:
+			return true
+	return false
+
+
+## A solid block: its middle, half its two level sides, half its height.
+func _solid_box(t: Array, faces: PackedVector3Array, m: Vector3, u: Vector3, v: Vector3, h: float, col: Color) -> void:
+	var up := Vector3.UP * h
+	for f in [[u, v, up], [-u, v, up], [v, u, up], [-v, u, up], [up, u, v], [-up, u, v]]:
+		var o: Vector3 = m + f[0]
+		var a: Vector3 = o - f[1] - f[2]
+		var b: Vector3 = o + f[1] - f[2]
+		var d: Vector3 = o + f[1] + f[2]
+		var e2: Vector3 = o - f[1] + f[2]
+		_quad(t, a, b, d, e2, (f[0] as Vector3).normalized(), col, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+		faces.append_array([a, b, d, a, d, e2])
 
 
 ## How far to the side of the deck's middle a flyover's pier goes so as not to stand in a carriageway below: 0 where
@@ -2634,6 +2700,8 @@ func _life(life: Array, out: Dictionary, roads: Array = []) -> void:
 		if kind >= life_meshes.size() or life_meshes[kind] == null:
 			continue
 		var v: PackedFloat32Array = rec[1]
+		if _by_leg(out, v[0], v[2]):
+			continue
 		var nm0: String = names0[kind] if kind < names0.size() else ""
 		if nm0 == "cart" and bhel_kind >= 0 and posmod(floori(v[0] * 7.0 + v[2] * 13.0), 3) == 0:
 			kind = bhel_kind                        # a bhel puri cart instead of fruit (the same spot each visit)
@@ -3072,6 +3140,9 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 	var bm2 := []
 	var pb: Array = []
 	for bi in bikes:
+		bikes[bi] = (bikes[bi] as Array).filter(func(x: Transform3D) -> bool: return not _by_leg(out, x.origin.x, x.origin.z))
+		if bikes[bi].is_empty():
+			continue
 		var mm := _MM.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = bike_meshes[bi]

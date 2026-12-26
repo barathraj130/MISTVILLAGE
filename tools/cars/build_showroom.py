@@ -161,7 +161,7 @@ def build(M):
     x0, x1, y0, y1 = -W / 2, W / 2, -D / 2, D / 2
     # ---- the shell: floor, ceiling, walls, the glass front ----
     out.append(quad("Floor", [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], C["tiles"], (W, D)))
-    out.append(P.box("FloorBase", (W, D, 0.1), (0, 0, -0.05), C["brand_dark"]))
+    out.append(P.box("FloorBase", (W, D, 0.1), (0, 0, -0.08), C["brand_dark"]))
     out.append(quad("Ceiling", [(x0, y1, H), (x1, y1, H), (x1, y0, H), (x0, y0, H)], C["ceiling"], (4, 4)))
     out.append(quad("BackWall", [(x1, y1, 0), (x0, y1, 0), (x0, y1, H), (x1, y1, H)], C["plaster"], (4, 4)))
     out.append(quad("LeftWall", [(x0, y1, 0), (x0, y0, 0), (x0, y0, H), (x0, y1, H)], C["plaster"], (4, 4)))

@@ -307,6 +307,16 @@ func place_pos(key: String) -> Vector3:
 	return Vector3(p["x"], 0.0, p["z"])
 
 
+## Where he's to ride for a place: its box by the road ("park", tools/park_spots.py), else the place itself. (The place
+## is the building's middle or a yard behind it: the marker stood there, the user 2026-12-26.)
+func stop_pos(key: String) -> Vector3:
+	var pl: Dictionary = data["places"][key]
+	var sp: Array = pl.get("park_car", []) if car and car.get("two_wheeler") != true else []
+	if sp.is_empty():
+		sp = pl.get("park", [])
+	return Vector3(float(sp[0]), 0.0, float(sp[1])) if not sp.is_empty() else place_pos(key)
+
+
 func tr_(d) -> String:
 	if d is Dictionary:
 		return str(d.get(lang, d.get("en", "")))
@@ -978,7 +988,7 @@ func _next() -> void:
 				_engine(float(cur["limp"]))
 			if cur.has("tail"):
 				_tail_start(cur["tail"])
-			var p := place_pos(cur["to"])
+			var p := stop_pos(cur["to"])
 			map.pin = Vector2(p.x, p.z)
 			# (testing: a skipped drive takes its road time at 30 km/h, on the clock it would run at)
 			_skip_minutes = Vector2(car.global_position.x - p.x, car.global_position.z - p.z).length() * 1.3 / 500.0 \
@@ -1273,7 +1283,7 @@ func _cast(spec: Dictionary) -> void:
 				busy.stop()
 			var hl := HomeLife.new()
 			hl.name = "HomeLife"
-			if hl.setup(act, self, str(key), str(d["mark"])):
+			if hl.setup(act, self, str(key), str(d["mark"]), Time.get_ticks_msec() - int(room.get_meta("at", 0)) < 3000):
 				act.add_child(hl)
 			else:
 				hl.free()
@@ -1464,6 +1474,7 @@ func _load_room(name: String, at_key: String) -> void:
 		return
 	room = (load(path) as PackedScene).instantiate() as Node3D
 	room.set_meta("room", name)
+	room.set_meta("at", Time.get_ticks_msec())
 	add_child(room)
 	var p: Vector3 = place_pos(at_key) if data["places"].has(at_key) else car.global_position
 	var g: float = city.streamer.height_at(p.x, p.z)
@@ -1497,7 +1508,7 @@ func _load_room(name: String, at_key: String) -> void:
 		var b: AABB = (mi as MeshInstance3D).get_aabb()
 		box = b if box.size == Vector3.ZERO else box.merge(b)
 	var probe := ReflectionProbe.new()
-	probe.size = box.size
+	probe.size = box.size + Vector3.ONE                  # (its edge on the floor itself: half the tiles in, half out, in blocks)
 	probe.position = box.get_center()
 	probe.box_projection = true
 	probe.interior = true
@@ -3182,7 +3193,17 @@ func _dealer_step() -> void:
 			dealer.lang = lang
 			dealer.open_card(m, str(picks.get(str(m["group"]), {}).get("id", "")) == str(m["id"]))
 			_shot()
-	elif all_picked:
+	if not all_picked and _ring:                         # (a ring round the nearest one he can buy)
+		var to: Node3D = null
+		for d in _display:
+			var dn := d[0] as Node3D
+			if not d[1].get("display_only", false) and not picks.has(str(d[1]["group"])) and (to == null
+					or dn.global_position.distance_to(city.walker.global_position) < to.global_position.distance_to(city.walker.global_position)):
+				to = dn
+		_ring.visible = to != null
+		if to:
+			_ring.global_position = to.global_position + Vector3.UP * 0.04
+	if near.is_empty() and all_picked:
 		var mk := _mark(str(cur.get("desk", "karthik_sales")))
 		if mk:
 			_ring.visible = true
@@ -5504,7 +5525,7 @@ func _gigs(dt: float) -> void:
 				_gig_goal()
 		"pickup", "drop":
 			var key: String = _gig["pick"] if _gig["state"] == "pickup" else _gig["drop"]
-			var p := place_pos(key)
+			var p := stop_pos(key)
 			var g: float = city.streamer.height_at(p.x, p.z)
 			map.pin = Vector2(p.x, p.z)
 			_beam.visible = true
@@ -5516,7 +5537,7 @@ func _gigs(dt: float) -> void:
 					_jumped = true
 				return
 			var d := Vector2(car.global_position.x - p.x, car.global_position.z - p.z).length()
-			if d < 45.0 + (60.0 if _skip else 0.0) and absf(car.speed) < 1.5 and (_jumped or not _skip):
+			if d < (15.0 if data["places"][key].has("park") else 45.0) + (60.0 if _skip else 0.0) and absf(car.speed) < 1.5 and (_jumped or not _skip):
 				_jumped = false
 				t_step = 0.0
 				if _gig["state"] == "pickup":
@@ -5579,7 +5600,7 @@ func _drive(dt: float) -> void:
 		_drive_goal()
 	_tick_clock(dt)
 	_tail_tick()
-	var p := place_pos(cur["to"])
+	var p := stop_pos(cur["to"])
 	var g: float = city.streamer.height_at(p.x, p.z)
 	_beam.global_position = Vector3(p.x, (g if not is_nan(g) else car.global_position.y) + 35.0, p.z)
 	if _skip and t_step > 1.5 and city.walker and city.has_method("toggle_on_foot"):   # (testing: back in, as a player would)
@@ -5598,14 +5619,11 @@ func _drive(dt: float) -> void:
 	var spot: Array = place.get("park", [])                # (a two-wheeler's by the kerb; a car's inside, in the porch)
 	if car.get("two_wheeler") != true and place.has("park_car"):
 		spot = place["park_car"]
-		p = Vector3(float(spot[0]), 0.0, float(spot[1]))
-		map.pin = Vector2(p.x, p.z)
-		_beam.global_position.x = p.x
-		_beam.global_position.z = p.z
 	if not spot.is_empty():
+		map.pin = Vector2(p.x, p.z)
 		_park_mark(spot)
 	var d := Vector2(car.global_position.x - p.x, car.global_position.z - p.z).length()
-	var r := (float(cur.get("radius", 40.0)) if spot.is_empty() else PARK_NEAR) + (60.0 if _skip else 0.0)
+	var r := (float(cur.get("radius", 40.0)) if spot.is_empty() else float(place.get("park_near", PARK_NEAR))) + (90.0 if _skip else 0.0)
 	if _skip and not _jumped:                            # (testing: not there until the car is set down)
 		return
 	if d < r and absf(car.speed) < 1.5:
@@ -6089,7 +6107,8 @@ func _refresh() -> void:
 	big.visible = kind in ["card", "jump"]
 	small.visible = kind in ["card", "jump"]
 	box.visible = false
-	goal.visible = kind in ["drive", "free", "meet", "home", "eat_out", "gigs", "climb", "covert", "keypad", "ask", "spot", "provoke", "act", "breakdown", "find_map", "dial"]
+	goal.visible = kind in ["drive", "free", "meet", "home", "eat_out", "gigs", "climb", "covert", "keypad", "ask", "spot", "provoke", "act", "breakdown", "find_map", "dial",
+		"dealer", "learn"]                               # (the showroom told him nothing: no goal, no "E: look", the user, 2026-12-26)
 	clock.visible = kind in ["drive", "free", "talk", "comfort_verdict", "deliver_verdict", "task", "lapse", "meet", "home", "eat_out", "gigs", "climb", "choose", "breakdown", "find_map"]
 	if kind in ["talk", "choose"] and cur.has("goal"):   # (the corner's objective moves on with the story: not the ride
 		goal.text = tr_(cur["goal"])                     #  he was on while the scooter lies dead, the user's choice)
