@@ -3,7 +3,7 @@ extends SkeletonModifier3D
 ## in front, not through his back. Each thigh turned out about the vertical, after the clip has posed it.
 ## (The user, 2026-12-26: "place the sales manager in back seat to guide him", the test ride.)
 
-var spread := deg_to_rad(24.0)
+var spread := deg_to_rad(12.0)
 
 
 func _process_modification_with_delta(_delta: float) -> void:

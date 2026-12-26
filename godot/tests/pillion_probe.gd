@@ -29,6 +29,8 @@ func _process(dt: float) -> void:
 	await get_tree().create_timer(3.5).timeout
 	await _shot("pillion_2_side", car, Vector3(-3.2, 1.4, -0.6))
 	await _shot("pillion_3_behind", car, Vector3(-1.2, 2.0, -4.0))
+	await _shot("pillion_5_back", car, Vector3(0.0, 1.5, -3.0))
+	await _shot("pillion_6_right", car, Vector3(3.0, 1.3, -0.6))
 	var ls: Array = st.cur["lessons"]
 	st._lesson = ls.size() - 2                              # (on to the last lesson: back to the box)
 	car.global_position += car.forward() * 60.0            # (as if he'd ridden off along the street)

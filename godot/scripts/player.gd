@@ -126,6 +126,9 @@ func _init() -> void:
 	avatar_run_stride = who.contains("/story_")          # the story cast's own Run (tools/humans/story_cast.py)
 	if ResourceLoader.exists(who):
 		model = (load(who) as PackedScene).instantiate() as Node3D
+		model.set_meta("anim_lod", true)                 # (never the crowd's: anim_lod.gd took his player onto its own
+		                                                 #  clock and pinned his feet (npc_feet.gd) once he'd sat on a chair,
+		                                                 #  and he slid about the house after dinner, the user 2026-12-26)
 		add_child(model)
 		anim = model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 		var cap := model.get_node_or_null("CustomAnimationPlayer") as AnimationPlayer

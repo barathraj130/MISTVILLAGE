@@ -2852,6 +2852,13 @@ func _process(dt: float) -> void:
 				if a.contains("="):
 					wp.secs = float(a.get_slice("=", 1))
 				add_child(wp)
+			if a.begins_with("--eprobe") and not _sfv_started:   # (tests/e_probe.gd: E pressed by a mark in a home step)
+				_sfv_started = true
+				var ep: Node = load("res://tests/e_probe.gd").new()
+				ep.city = self
+				if a.contains("="):
+					ep.mark = a.get_slice("=", 1)
+				add_child(ep)
 			if a == "--pillionprobe" and not _sfv_started:   # (tests/pillion_probe.gd: the test ride's back seat)
 				_sfv_started = true
 				var pp: Node = load("res://tests/pillion_probe.gd").new()

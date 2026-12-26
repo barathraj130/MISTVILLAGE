@@ -58,6 +58,16 @@ func _physics_process(dt: float) -> void:
 			var bad := swing < 0.2
 			if bad:
 				_slid += 1
+				var kids := []
+				for c in sk.get_children():
+					kids.append("%s(%s%s)" % [c.name, c.get_class(), "" if not c is SkeletonModifier3D else " active=" + str((c as SkeletonModifier3D).active) + " infl=" + str((c as SkeletonModifier3D).influence)])
+				var aps := []
+				for ap in w.model.find_children("*", "AnimationPlayer", true, false):
+					aps.append("%s:'%s' playing=%s active=%s" % [ap.get_path(), ap.current_animation, ap.is_playing(), ap.active])
+				for at in w.model.find_children("*", "AnimationTree", true, false):
+					aps.append("TREE %s active=%s player=%s" % [at.get_path(), at.active, at.anim_player])
+				print("WALKPROBE skeleton %s kids %s" % [sk.get_path(), str(kids)])
+				print("WALKPROBE players %s" % str(aps))
 			print("WALKPROBE %s step %d %s: %.2f m, feet swing %.2f m, tree %s held %s acting %s scripted %s clip '%s' machine %s move %.2f fps %d cam %s" % [
 				"SLID" if bad else "ok", city.story.step, str(city.story.cur.get("do", "")), _far, swing, g.tree.active, g.held, g.acting,
 				w.scripted, g.ap.current_animation, g.machine, g._move_w, Engine.get_frames_per_second(), str(w.get("third_person"))])
