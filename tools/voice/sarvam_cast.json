@@ -1,0 +1,54 @@
+{
+ "_note": "One Sarvam voice per character (tools/voice/sarvam_voices.py). Approved by the user by ear, 2026-12-26: divya, amma, raghavan, murugesan, muniyandi, and karthik \"for now\" (all Tamil; the _ta_ voices are for Tamil text, English is still to cast). pitch -0.5..0.5, pace 0.5..2.0, temperature 0.01..1.0 (higher: more expressive).",
+ "_women": [
+  "amma",
+  "divya",
+  "selvi",
+  "lakshmi",
+  "meenakshi",
+  "priya",
+  "finance"
+ ],
+ "karthik": {
+  "speaker": "gokul_ta_narration",
+  "pitch": 0.05,
+  "pace": 1.03,
+  "temperature": 0.9
+ },
+ "amma": {
+  "speaker": "thenmozhi_ta_customer",
+  "pitch": -0.25,
+  "pace": 0.93,
+  "temperature": 0.95
+ },
+ "divya": {
+  "speaker": "thenmozhi_ta_customer",
+  "pitch": 0.1,
+  "pace": 1.08,
+  "temperature": 0.95
+ },
+ "raghavan": {
+  "speaker": "ilango_ta_customer",
+  "pitch": -0.2,
+  "pace": 0.88,
+  "temperature": 0.7
+ },
+ "murugesan": {
+  "speaker": "vijay_ta_narration",
+  "pitch": -0.08,
+  "temperature": 0.7
+ },
+ "muniyandi": {
+  "speaker": "ilango_ta_customer",
+  "pitch": -0.1,
+  "temperature": 0.95
+ },
+ "_default_male": {
+  "speaker": "anand",
+  "temperature": 0.7
+ },
+ "_default_female": {
+  "speaker": "roopa",
+  "temperature": 0.7
+ }
+}
