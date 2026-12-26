@@ -2852,6 +2852,11 @@ func _process(dt: float) -> void:
 				if a.contains("="):
 					wp.secs = float(a.get_slice("=", 1))
 				add_child(wp)
+			if a == "--signprobe" and not _sfv_started:      # (tests/sign_probe.gd: can the slip be signed)
+				_sfv_started = true
+				var sp: Node = load("res://tests/sign_probe.gd").new()
+				sp.city = self
+				add_child(sp)
 			if a.begins_with("--keydrive=") and not _sfv_started:   # (=kind,x,z,to_x,to_z: tests/key_drive.gd)
 				_sfv_started = true
 				var kd: Node = load("res://tests/key_drive.gd").new()

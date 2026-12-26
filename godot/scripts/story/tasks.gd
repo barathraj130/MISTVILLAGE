@@ -101,7 +101,8 @@ func start(k: String, s: Dictionary, language: String, testing := false) -> void
 	lang = language
 	skip = testing
 	font = ThemeDB.fallback_font
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # (the whole screen, offsets too: anchors alone left it 0×0
+	                                                       #  when it first came up, and the pen's clicks went past it)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	strokes.clear()
@@ -640,6 +641,11 @@ func _process(dt: float) -> void:
 		return
 	_t += dt
 	_msg_t -= dt
+	# A slip to sign or money to count is done with the mouse: it stays free while the panel is up. (The user,
+	# 2026-12-26: "i can't sign here", the scooter loan after the finance desk. He was on his feet again under the
+	# slip, and his look took the mouse back, so the pen never reached the box.)
+	if (kind == "sign" or kind == "count") and not _away and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _closing > 0.0:
 		_closing = maxf(_closing - dt, 0.0001)
 	if kind == "count" and _counting >= 0:

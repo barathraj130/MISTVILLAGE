@@ -123,6 +123,7 @@ var evidence := {}                  # tag → {title, body, paid}: what he can p
 var flags := {}                     # what the player did in tasks (short_found, signed, ...)
 var _paid := {}                     # lines that already paid (step:line)
 var tasks: Control
+var _walker_paused := false                     # (he was on his feet when a task step put a slip in front of him)
 var table: Control                    # the questioning (table.gd)
 var wall: Control                     # the wall in his room (wall.gd)
 var dvr: Control                      # a camera recorder's footage on someone's monitor (dvr.gd)
@@ -1015,6 +1016,10 @@ func _next() -> void:
 					city.phone.otp_done.connect(_otp_typed)
 				city.phone.rider_otp(cur.get("app", {}), cur.get("order", []), str(cur.get("code", "")))
 			else:
+				if city.walker and city.walker.active:     # (a slip or a count on the desk: he stands still, the mouse is the pen's)
+					city.walker.active = false
+					_walker_paused = true
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				tasks.start(tk, cur, lang, _skip)
 			_speak_tip.call_deferred(cur)
 		"scene":
@@ -3586,6 +3591,11 @@ func _task_done(result: Dictionary) -> void:
 	_in_task = false
 	box.visible = false
 	_box_at_top(false)
+	if _walker_paused:                                  # (on his feet again where he was)
+		_walker_paused = false
+		if city.walker:
+			city.walker.active = true
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if str(cur.get("do", "")) == "home":
 		var v: Dictionary = cur["visits"][_visit]
 		if v.get("home_meal", false) and result.get("ate", false) and fines:   # a meal at home: the groceries
