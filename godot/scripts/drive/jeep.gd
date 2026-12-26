@@ -402,6 +402,7 @@ var night := 0.0                   # set by the game: dial backlighting
 var fuel_frac := 1.0
 var wiping := false
 var screens: Array = []            # SubViewports of the dash screens (drawn only in the cockpit view)
+var map_tex: Texture2D               # set by the city: its minimap's picture, for the dash's screen
 var map_ui                         # set by the game: the nav screen draws from it
 var clock_text := ""
 var _nav: Control
@@ -1246,6 +1247,8 @@ func _fit_own_cabin(_sp: Dictionary) -> void:
 		_steering_wheel = piv
 		_steer_base = piv.basis
 		_steer_axis = Vector3.RIGHT
+		if not two_wheeler and drive_kind != "auto":          # (set higher and a little nearer: from the seat it was under the view)
+			piv.position += _rel(piv.get_parent(), self).basis.inverse() * Vector3(0, 0.075, -0.03)
 	var eye := model.find_child("Eye", true, false) as Node3D
 	if eye:
 		seat = _rel(eye, self).origin
@@ -1257,6 +1260,144 @@ func _fit_own_cabin(_sp: Dictionary) -> void:
 	if _driver:
 		_driver.visible = false
 	_seat_driver(model)
+	if not two_wheeler and drive_kind != "auto":
+		_live_cabin(model)
+
+
+## The cabin's screens alive, seen from the driver's seat: the map on the centre one, the digital dials where the car
+## has them (they were dead blue panels), and the road behind in the inside mirror.
+func _live_cabin(model: Node3D) -> void:
+	# the dash as dark as a real one's (in the sun its plastic had come out a pale grey that glared at him), the wheel
+	# in black leather with satin spokes standing out against it
+	for row in [["Dash", 0.21, 0.92], ["DashLeather", 0.17, 0.75], ["ClusterHood", 0.14, 0.9], ["DashInsert", 0.36, 0.5],
+			["WheelRim", 0.115, 0.55], ["WheelHub", 0.17, 0.6], ["WheelSpoke", 0.5, 0.35], ["WheelSpoke.001", 0.5, 0.35], ["WheelSpoke.002", 0.5, 0.35]]:
+		var dm := model.find_child(String(row[0]).replace(".", "_"), true, false) as MeshInstance3D
+		if dm and dm.mesh:
+			dm.material_override = _cabin_mat(float(row[1]), float(row[2]))
+	var col := model.find_child("Column", true, false) as Node3D
+	if col:
+		col.visible = false                                 # (it came up through the dash's top)
+	_line_cabin(model)
+	var tilt := deg_to_rad(12.0)
+	var info := model.find_child("Infotainment", true, false) as Node3D
+	var plain := model.find_child("Screen", true, false) as Node3D
+	if plain and info:
+		plain.visible = false                               # (the luxury cabin's bigger one is over it)
+	var centre := info if info else plain
+	if centre:
+		var n := Vector3(0, -sin(tilt), -cos(tilt)) if info else Vector3(0, 0, -1)
+		var at := _rel(centre, self).origin + n * 0.012
+		_nav = CarScreens.Nav.new()
+		_nav.map_ui = map_ui
+		_nav.car = self
+		screens.append(CarScreens.screen(self, _nav, Vector2i(560, 312) if info else Vector2i(480, 288),
+			Transform3D(Basis.looking_at(-n, Vector3.UP), at), 0.35 if info else 0.195, 0.193 if info else 0.115))
+	var digital := model.find_child("DigitalCluster", true, false) as Node3D
+	if digital:
+		var n2 := Vector3(0, -sin(tilt), -cos(tilt))
+		var cl := CarScreens.Cluster.new()
+		cl.car = self
+		_cluster_ui = cl
+		for nm in ["DialSpeed", "DialRPM", "DialFuel", "NeedleSpeed", "NeedleRPM", "NeedleFuel", "ClusterHood"]:   # (the plain cars' dials, in front of it)
+			for part in [nm, nm + "Ring"]:
+				var dn := model.find_child(part, true, false) as Node3D
+				if dn:
+					dn.visible = false
+		screens.append(CarScreens.screen(self, cl, Vector2i(640, 256), Transform3D(Basis.looking_at(-n2, Vector3.UP), _rel(digital, self).origin + n2 * 0.006), 0.3, 0.12))
+	var stem := model.find_child("RearMirrorGlass", true, false) as Node3D
+	var mirror := _cab_parts[_cab_parts.size() - 1] as MeshInstance3D
+	if stem and mirror:
+		for nm in ["RearMirror", "RearMirrorGlass", "RearMirrorStem"]:
+			var mn := model.find_child(nm, true, false) as Node3D
+			if mn:
+				mn.visible = false
+		var own := _rel(stem, self).origin
+		var at2 := Vector3(seat.x + 0.3, minf(own.y + 0.05, seat.y + 0.075), seat.z + 0.6)
+		var face := (seat - at2).normalized().lerp(Vector3(0, 0, -1), 0.5).normalized()   # (turned half to him)
+		mirror.transform = Transform3D(Basis.looking_at(-face, Vector3.UP), at2)
+		mirror.visible = true
+		var rim := MeshInstance3D.new()
+		var bx := BoxMesh.new()
+		bx.size = Vector3(0.24, 0.078, 0.018)
+		rim.mesh = bx
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = Color(0.02, 0.02, 0.022)
+		rm.roughness = 0.5
+		rim.material_override = rm
+		rim.position.z = -0.011
+		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mirror.add_child(rim)
+
+
+static func _cabin_mat(grey: float, rough: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(grey, grey, grey * 1.02)
+	m.roughness = rough
+	m.metallic_specular = 0.25
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## The box round a named part, in the car's frame (x left, y up, z ahead).
+func _part_box(model: Node3D, nm: String) -> AABB:
+	var n := model.find_child(nm, true, false) as MeshInstance3D
+	return _rel(n, self) * n.get_aabb() if n and n.mesh else AABB()
+
+
+## What the body's bare paint showed round him, lined as a real cabin is: the dash's top up to the windscreen, the
+## doors' tops up to the glass, and the roof's lining on to the windscreen's head.
+func _line_cabin(model: Node3D) -> void:
+	var dash := _part_box(model, "Dash")
+	var wiper := _part_box(model, "Wiper0")
+	var head := _part_box(model, "Headliner")
+	var visor := _part_box(model, "Visor")
+	var card := _part_box(model, "DoorCard")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quad := func(p: Array) -> void:
+		var n: Vector3 = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
+		if n.dot(seat + Vector3(0, 1.0, 0) - (p[0] + p[2]) * 0.5) < 0.0:   # (lit on the side he sees)
+			n = -n
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(n)
+			st.add_vertex(p[i])
+	if dash.size.x > 0.1 and wiper.size.x > 0.01:
+		var hw := dash.size.x * 0.5
+		var y0 := dash.end.y - 0.012
+		var y1 := wiper.position.y - 0.008
+		var z0 := dash.end.z - 0.2
+		var z1 := wiper.position.z - 0.012
+		quad.call([Vector3(-hw, y0, z0), Vector3(hw, y0, z0), Vector3(hw, y1, z1), Vector3(-hw, y1, z1)])
+	if card.size.z > 0.1 and dash.size.x > 0.1 and wiper.size.x > 0.01:
+		var x := maxf(absf(card.position.x), absf(card.end.x)) - 0.01
+		var sill := wiper.position.y - 0.0
+		for sx in [-1.0, 1.0]:
+			quad.call([Vector3(sx * x, card.end.y - 0.02, card.position.z - 0.9), Vector3(sx * x, card.end.y - 0.02, dash.end.z),
+				Vector3(sx * (x + 0.05), sill, dash.end.z), Vector3(sx * (x + 0.05), sill, card.position.z - 0.9)])
+	var made := st.commit()
+	if made.get_surface_count() > 0:
+		var mi := MeshInstance3D.new()
+		mi.name = "CabinLining"
+		mi.mesh = made
+		mi.material_override = _cabin_mat(0.23, 0.92)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		model.add_child(mi)
+		mi.transform = _rel(model, self).affine_inverse()
+	if head.size.z > 0.1 and visor.size.x > 0.01:
+		var roof := MeshInstance3D.new()
+		var from := Vector3(0, head.position.y, head.end.z - 0.05)
+		var to := Vector3(0, visor.end.y - 0.005, visor.end.z + 0.1)
+		var hx := head.size.x * 0.5
+		var rt := SurfaceTool.new()                          # (a plain sheet facing down, over his head)
+		rt.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v: Vector3 in [from + Vector3(-hx, 0, 0), from + Vector3(hx, 0, 0), to + Vector3(hx, 0, 0), from + Vector3(-hx, 0, 0), to + Vector3(hx, 0, 0), to + Vector3(-hx, 0, 0)]:
+			rt.set_normal(Vector3.DOWN)
+			rt.add_vertex(v)
+		roof.mesh = rt.commit()
+		roof.material_override = _cabin_mat(0.5, 0.95)
+		roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		model.add_child(roof)
+		roof.transform = _rel(model, self).affine_inverse()
 
 
 ## Karthik in the driver's seat of a car with its own cabin: the sitting clip, his hips on the cushion (DriverHip),

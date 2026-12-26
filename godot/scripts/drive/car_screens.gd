@@ -66,6 +66,7 @@ class Cluster extends Control:
 
 class Nav extends Control:
 	var map_ui
+	var car                              # (in the city: its minimap's own picture, car.map_tex)
 	var _t := 0.0
 
 	func _process(delta: float) -> void:
@@ -77,6 +78,14 @@ class Nav extends Control:
 	func _draw() -> void:
 		var sz := size
 		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.08, 0.1, 0.09))
+		if car != null and car.map_tex != null:
+			var px: Vector2 = car.map_tex.get_size()
+			var tall := px.x * sz.y / sz.x
+			draw_texture_rect_region(car.map_tex, Rect2(Vector2.ZERO, sz), Rect2(0, (px.y - tall) * 0.5, px.x, tall))
+			draw_rect(Rect2(0, sz.y - 26, sz.x, 26), Color(0, 0, 0, 0.55))
+			for i in 6:
+				draw_circle(Vector2(sz.x * (0.12 + 0.152 * i), sz.y - 13), 5, Color(0.6, 0.65, 0.7, 0.8))
+			return
 		if map_ui == null or map_ui.focus.is_null():
 			return
 		var f: Array = map_ui.focus.call()

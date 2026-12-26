@@ -77,6 +77,9 @@ var indoors := false                        # a story scene in a room under the 
 var dark_room := false                      # a story room whose power has failed: only a torch and the street's glow
 var driving := false
 var placed := false                         # the car waits, frozen, until the road under it has loaded
+const CAR_EYE_PITCH := 13.0                  # a car's driver looks this far down (degrees): the road fills the view, the wheel's rim under it
+const CAR_EYE_UP := 0.05                     # and sits this much taller than the seat's clip has him, to see over the bonnet
+var _cam_near := -1.0                       # (what the outside views have, kept)
 var cam_mode := 0                           # CAM_MODES: 0 chase, 1 driver's eyes, 2 driver's head, 3 bonnet, 4 cinematic
 ## The driving cameras (V steps through them; Q / E look left / right, C behind, held; the mouse looks round):
 ##   Chase       behind and above, the heading lagging into a bend, further back with speed, never through a wall
@@ -495,7 +498,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -604,6 +607,7 @@ func _ready() -> void:
 		map.traffic = traffic
 		if not "--nomap" in args:
 			add_child(map)
+			car.map_tex = map._vp.get_texture()       # (the same map on the car's own screen)
 		_nohud = "--nohud" in args                  # (trailers: the picture only; the story's own subtitles stay)
 		if "--story" in args or Engine.has_meta("story"):
 			story = Story.new()
@@ -2671,6 +2675,12 @@ func _drive_camera(dt: float) -> void:
 			want_look = PI
 	_look_yaw = lerp_angle(_look_yaw, want_look, 1.0 - exp(-dt * 7.0))
 	var inv := -1.0 if bool(cfg["invert"]) else 1.0
+	# (from the seat, what's near is his own car: never cut away)
+	if _cam_near < 0.0:
+		_cam_near = cam.near
+	cam.near = 0.04 if cam_mode == 1 or cam_mode == 2 else _cam_near
+	if sun:                                                 # (and soft shadows' grain, on a dash half a metre away, was a net of dots)
+		sun.shadow_blur = 0.15 if cam_mode == 1 or cam_mode == 2 else 1.0
 	match cam_mode:
 		0, 4:
 			# the heading lags the car's: in a bend the camera swings out and shows the corner
@@ -2712,11 +2722,13 @@ func _drive_camera(dt: float) -> void:
 				give = _head
 			var roll := -lat * 0.0035 * k if cam_mode == 2 else 0.0
 			var into_turn: float = car.steering * (0.35 if cam_mode == 2 else 0.12)
-			var look := face * Basis(Vector3.UP, _orbit.x * 1.6 + _look_yaw + into_turn) * Basis(Vector3.RIGHT, deg_to_rad(-float(Jeep.SPECS.get(car.vehicle, {}).get("eye_pitch", 16.0 if Jeep.SPECS.get(car.vehicle, {}).get("own_cabin", false) else 5.0))) + _orbit.y * inv) \
+			var look := face * Basis(Vector3.UP, _orbit.x * 1.6 + _look_yaw + into_turn) * Basis(Vector3.RIGHT, deg_to_rad(-float(Jeep.SPECS.get(car.vehicle, {}).get("eye_pitch", CAR_EYE_PITCH if Jeep.SPECS.get(car.vehicle, {}).get("own_cabin", false) else 5.0))) + _orbit.y * inv) \
 				* Basis(Vector3.BACK, roll)
 			# (the car's frame: x left, y up, z ahead; give's x is to his right)
 			var off := Vector3(-give.x, give.y, give.z - 0.07)   # (his head back against the rest, as one sits to drive:
 			#  from his eyes' forward lean the windscreen pillar filled a third of the view and the wheel was under it)
+			if Jeep.SPECS.get(car.vehicle, {}).get("own_cabin", false) and car.drive_kind != "auto":
+				off.y += CAR_EYE_UP
 			cam.global_transform = Transform3D(look, jt * (car.eye_point() + off))
 		3:
 			cam.fov = float(cfg["fov"]) - 2.0
@@ -2809,6 +2821,12 @@ func _process(dt: float) -> void:
 				kd.set("city", self)
 				kd.set("spec", a.get_slice("=", 1).split(","))
 				add_child(kd)
+			if a.begins_with("--cockpitshots=") and not _sfv_started:   # (=kinds: tests/cockpit_shots.gd)
+				_sfv_started = true
+				var cs: Node = load("res://tests/cockpit_shots.gd").new()
+				cs.set("city", self)
+				cs.set("kinds", a.get_slice("=", 1).split(","))
+				add_child(cs)
 			if a.begins_with("--camtest") and not _sfv_started:
 				_sfv_started = true
 				_cam_test.call_deferred(a.get_slice("=", 1) if a.contains("=") else "sedan")
