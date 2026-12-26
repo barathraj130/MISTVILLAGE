@@ -18,7 +18,7 @@ func _go() -> void:
 	var none := 0
 	var riders := 0
 	for v in tr.vehicles:
-		none += 0 if (v["body"] as Node).find_child("Driver", true, false) else 1
+		none += 0 if _there(v) else 1
 		riders += 1 if (v["body"] as Node).find_child("Riders", true, false) else 0
 	print("PEOPLE %d vehicles, %d without a driver, %d with seats or passengers" % [tr.vehicles.size(), none, riders])
 	# the cost: shown and hidden in turns
@@ -60,17 +60,28 @@ func _go() -> void:
 			cam.make_current()
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../build/test_logs/people_%d.jpg" % i), 0.88)
-		print("PEOPLE picture %d: %s" % [i, m])
+		print("PEOPLE picture %d: %s, driver there %s" % [i, m, _there(v)])
 		i += 1
 	# a wrecked one: the people in it left as they were
 	var h: Dictionary = by.values()[mini(1, by.size() - 1)]
 	var hb := h["body"] as Node3D
-	h["stunned"] = 9.0
+	# (by the game's own crash, one with passengers and one with nobody but its driver: both skip lists)
+	var alone: Dictionary = by.values()[mini(2, by.size() - 1)]
+	var rid := (alone["body"] as Node).find_child("Riders", true, false)
+	if rid:
+		rid.get_parent().remove_child(rid)
+		rid.free()
+	var faces := func(v: Dictionary) -> Array:
+		var d := (v["body"] as Node).find_child("Driver", true, false) as MeshInstance3D
+		return [d.mesh.get_rid(), d.material_override, d.material_overlay, d.get_surface_override_material(0)]
+	var was := [faces.call(h), faces.call(alone)]
 	h["speed"] = 0.0
-	var Dents = load("res://scripts/drive/dents.gd")
-	Dents.dent(hb, hb.global_transform * Vector3(-0.4, 0.8, float(h["half"])), -hb.global_basis.z, 1.2, 0.3, h["dents"], [])
-	h["stages"] = {}
-	load("res://scripts/drive/damage_stages.gd").apply(hb, 3, h["stages"], [hb.find_child("Driver", true, false), hb.find_child("Riders", true, false)])
+	alone["speed"] = 12.0
+	alone["push"] = Vector3.ZERO
+	h["push"] = Vector3.ZERO
+	var n: Vector3 = alone["fwd"]
+	tr._crash(h, alone, n, hb.global_transform * Vector3(-0.4, 0.8, float(h["half"])))
+	print("PEOPLE crashed: hurt %.2f and %.2f, their people unmarked %s" % [float(h.get("hurt", 0)), float(alone.get("hurt", 0)), was == [faces.call(h), faces.call(alone)]])
 	for f in 5:
 		var hx := hb.global_transform
 		cam.global_position = hx * Vector3(-2.6, 1.8, 4.6)
@@ -90,6 +101,16 @@ func _go() -> void:
 	print("PEOPLE driver out: his seat empty %s, back in it %s" % [gone, is_instance_valid(seat) and seat.visible])
 	print("PEOPLE done")
 	tree.quit()
+
+
+## His driver in his seat and drawn (a seat that's there but hidden, or an empty mesh, doesn't count).
+func _there(v: Dictionary) -> bool:
+	var d := (v["body"] as Node).find_child("Driver", true, false) as MeshInstance3D
+	var ok := d != null and d.is_visible_in_tree() and d.mesh != null and d.mesh.get_faces().size() > 300
+	if not ok:
+		print("PEOPLE no driver: %s %s, node %s, shown %s, out %s, stunned %.1f, faces %s" % [v["kind"], (v["body"] as Node).get_meta("model", ""), d != null,
+			d != null and d.visible, v.has("out"), float(v["stunned"]), d.mesh.get_faces().size() / 3 if d and d.mesh else 0])
+	return ok
 
 
 func _show(tr: Node, on: bool) -> void:

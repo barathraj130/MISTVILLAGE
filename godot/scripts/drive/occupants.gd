@@ -25,10 +25,10 @@ const SEATS := {
 		Vector3(-0.82, 2.05, -0.35), Vector3(0.82, 2.05, -0.35), Vector3(-0.82, 2.05, -1.75), Vector3(0.82, 2.05, -1.75), Vector3(-0.82, 2.05, -3.3), Vector3(0.82, 2.05, -3.3)], "fill": [5, 9], "sill": -0.58, "side": 0.2, "nose": 0.3, "dash": 0.04, "shelf": 0.04, "wall": 0.6},
 	"bus_private": {"at": [Vector3(-0.6, 2.33, 4.4), Vector3(-0.86, 1.86, 1.96), Vector3(0.86, 1.86, 1.96), Vector3(-0.86, 1.86, 1.27), Vector3(0.86, 1.86, 1.27),
 		Vector3(-0.86, 1.86, 0.54), Vector3(0.86, 1.86, 0.54), Vector3(-0.86, 1.86, -0.26), Vector3(0.86, 1.86, -0.26), Vector3(-0.86, 1.86, -1.17), Vector3(0.86, 1.86, -1.17)], "fill": [5, 9], "sill": -0.58, "side": 0.2, "nose": 0.3, "dash": 0.04, "shelf": 0.04, "wall": 0.6},
-	"lorry": {"at": [Vector3(-0.55, 2.52, 3.0), Vector3(0.55, 2.52, 2.98)], "fill": [0, 1], "dash": 0.12, "shelf": 0.04, "wall": 0.4},
+	"lorry": {"at": [Vector3(-0.44, 2.52, 3.3), Vector3(0.5, 2.52, 3.1)], "fill": [0, 1], "side": 0.4, "nose": 0.28, "dash": 0.1, "shelf": 0.04, "wall": 0.4},
 	"minitruck": {"at": [Vector3(-0.31, 1.62, 0.98), Vector3(0.31, 1.62, 0.96)], "fill": [0, 1], "dash": 0.12, "shelf": 0.04, "wall": 0.4},
 	"ambulance": {"at": [Vector3(-0.42, 1.9, 1.12), Vector3(0.42, 1.9, 1.1)], "fill": [1, 1], "sill": -0.5, "dash": 0.12, "shelf": 0.04, "wall": 0.6},
-	"tanker": {"at": [Vector3(-0.5, 2.54, 2.95), Vector3(0.5, 2.54, 2.93)], "fill": [0, 1], "dash": 0.12, "shelf": 0.04, "wall": 0.4},
+	"tanker": {"at": [Vector3(-0.42, 2.54, 3.22), Vector3(0.5, 2.54, 3.05)], "fill": [0, 1], "side": 0.4, "nose": 0.28, "dash": 0.1, "shelf": 0.04, "wall": 0.4},
 }
 
 const SEAT := Color(0.035, 0.035, 0.04)

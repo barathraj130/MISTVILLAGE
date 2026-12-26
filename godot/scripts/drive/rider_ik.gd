@@ -135,10 +135,25 @@ func _hand(sk: Skeleton3D, side: String, along: Vector3, fingers: Vector3, at: V
 	for fn in FINGERS:
 		for j in 3:
 			_turn_local(sk, "%s_%02d_%s" % [fn, j + 1, side], al2, sgn * CURL[j] * c)
+	if wheel and is_instance_valid(wheel):                # (the thumb up along the rim's near side, not hung to the hub)
+		_point(sk, "thumb_01_" + side, "thumb_02_" + side, al2 * 0.7 + fi * 0.6, c)
+		_point(sk, "thumb_02_" + side, "thumb_03_" + side, al2 * 0.95 + fi * 0.3, c)
+		return
 	var ts := 1.0 if side == "l" else -1.0                # (the thumb across, under the rim)
 	_turn_local(sk, "thumb_01_" + side, fi, ts * 0.35 * c)
 	_turn_local(sk, "thumb_02_" + side, al2, sgn * 0.4 * c)
 	_turn_local(sk, "thumb_03_" + side, al2, sgn * 0.5 * c)
+
+
+## A bone turned so the next one lies along `dir` from it (the skeleton's frame), by `w`.
+func _point(sk: Skeleton3D, bone: String, next: String, dir: Vector3, w: float) -> void:
+	var b := sk.find_bone(bone)
+	var n := sk.find_bone(next)
+	if b < 0 or n < 0:
+		return
+	var g := sk.get_bone_global_pose(b)
+	var have := (sk.get_bone_global_pose(n).origin - g.origin).normalized()
+	sk.set_bone_global_pose(b, Transform3D(_turn(have, have.slerp(dir.normalized(), w)) * g.basis, g.origin))
 
 
 func _curl_sign(sk: Skeleton3D, side: String, axis: Vector3, at_l: Vector3) -> float:

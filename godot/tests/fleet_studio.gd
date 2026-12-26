@@ -69,12 +69,14 @@ func _ready() -> void:
 		var h := bb.size.y
 		var l := bb.size.z
 		for view in [["front", Vector3(l * 0.55 + 0.8, h * 1.0, l * 0.75 + 1.2)], ["side", Vector3(l * 0.9 + 1.6, h * 0.95, 0.4)],
-				["screen", Vector3(-0.5, h * 1.05, l * 0.5 + 3.4)]]:
+				["screen", Vector3(-0.5, h * 1.05, l * 0.5 + 3.4)], ["street", Vector3(-(1.0 + l * 0.625) * 0.75, 1.9, l * 0.625 + 2.2)],
+				["ahead", Vector3(-1.2, 1.7, l * 0.5 + 9.0)]]:
 			cam.global_position = view[1]
 			var mid := Vector3(0, h * 0.62, l * 0.08 if view[0] != "side" else 0.0)
 			if "--near" in OS.get_cmdline_user_args() and Occupants.SEATS.has(nm):      # (the driver)
 				mid = Occupants.SEATS[nm]["at"][0] * Vector3(0, 1, 1) + Vector3(0, -0.2, 0)
-				cam.global_position.y = mid.y + 0.45
+				if not view[0] in ["street", "ahead"]:         # (those two from a man's eyes in the road)
+					cam.global_position.y = mid.y + 0.45
 			cam.look_at(mid)
 			for i in 5:
 				await RenderingServer.frame_post_draw
