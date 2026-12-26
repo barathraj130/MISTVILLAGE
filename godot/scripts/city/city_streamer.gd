@@ -774,12 +774,10 @@ func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 			if r.get("under", false):
 				code = 0                                # runs inside a wider road: that road's paint is the one you see
 			var ring := _is_ring(r)                      # (round a roundabout, plain asphalt: the junctions cover most of
-			var bare := ring or not "--oldrings" in OS.get_cmdline_user_args() and float(r["c0"]) > 0.0 and float(r["c1"]) > 0.0 \
-					and float(r["len"]) - float(r["c0"]) - float(r["c1"]) < 21.0    # it, and what was left of its lines
-			if bare:
-				code = 0                                #  stood about as odd dashes; and a few metres between two
+			if ring:                                    #  it, and what was left of its lines stood about as odd dashes:
+				code = 0                                #  the user, 2026-12-26, "correct these road")
 			var med := _has_median(r)                   #  junctions, the same: the user, 2026-12-26, "correct these road")
-			var col := Color(minf(half, 9.0) / 10.0, (code + (0 if bare else 4 * int(r["o"]))) / 8.0, 1.0 if med else 0.0)
+			var col := Color(minf(half, 9.0) / 10.0, (code + (0 if ring else 4 * int(r["o"]))) / 8.0, 1.0 if med else 0.0)
 			var along: float = r["a0"]
 			var wl := Vector2(r["len"], roundf(float(r["c1"]) * 10.0) * 1000.0 + roundf(float(r["c0"]) * 10.0))
 			var base := v.size()

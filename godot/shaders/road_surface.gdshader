@@ -116,6 +116,7 @@ void fragment() {
 		}
 		if (c0 > 0.0) paint *= smoothstep(c0 + 3.9, c0 + 4.6, along);
 		if (c1 > 0.0) paint *= smoothstep(c1 + 3.9, c1 + 4.6, from_end);
+		if (c0 > 0.0 && c1 > 0.0 && len - c0 - c1 < 21.0) paint = 0.0;    // a few metres between two junctions: no odd bits of line
 		// zebra and stop line only where the crossing road is itself a main road: the junction surface reaches
 		// 8 m or more into this one (its half width + 2.5 m); side lanes every few metres get neither
 		bool big0 = c0 >= 8.0;

@@ -2513,7 +2513,6 @@ func is_vehicle(body: Object) -> bool:
 	return false
 
 
-## After a hit: the shove slides out (tyres, about 0.7 g sideways), then the offset eases back.
 ## Is his car (driven, or left where he got out) up against this vehicle?
 func _against_him(v: Dictionary) -> bool:
 	var c: Node3D = player if _player_car() else _left_car(false)
@@ -2528,6 +2527,7 @@ func _against_him(v: Dictionary) -> bool:
 		and absf(rel.x) < float(v["w"]) + lerpf(half, wide, turn) + 0.3 and absf(rel.y) < 3.0
 
 
+## After a hit: the shove slides out (tyres, about 0.7 g sideways), then the offset eases back.
 func _knocked(v: Dictionary, delta: float) -> bool:
 	var push: Vector3 = v["push"]
 	var off: Vector3 = v["off"]
