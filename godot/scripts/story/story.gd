@@ -253,6 +253,21 @@ var _chapters := 0
 var _bd := {}                       # (the breakdown's state: metres ridden, phase, the engine as it was)
 var _chained := false               # (the prologue went on into slice.json: its first step isn't a new game's)
 var chapter_path := CHAPTER
+## The day as the player sees it: one count from the prologue's first morning (the user, 2026-12-26: the main story
+## said "Day 1" again after the prologue and the Fluxora day). The prologue's days -2..0 are Days 1-3, the Fluxora
+## day Day 4, and after its three weeks the main story's own Day 1 is Day 25. (sim.day itself is unchanged: loans,
+## EMIs and saves count by it.)
+const SHOWN_DAY_SLICE := 24
+
+
+func shown_day(d = null) -> int:
+	var day: int = int(d) if d != null else (int(fines.sim.day) if fines else 1)
+	match chapter_path.get_file():
+		"prologue.json":
+			return day + 3
+		"fluxora.json":
+			return 4
+	return day + SHOWN_DAY_SLICE
 ## A detour (bail cancelled in the middle of Part 1): the jail chapter plays at the next safe moment (a drive, a wait,
 ## free play: nothing half done, no scene in a room) and, at its last step, the story goes back to the step it left.
 var _detour_to := ""
@@ -489,7 +504,7 @@ func _process_timed(dt: float) -> void:
 				print("STORY done: comfort %.1f stars, on time %s, wallet %d, clock %s day %d" % [stars, on_time,
 					fines.sim.money if fines else 0, _clock12(), fines.sim.day if fines else 1])
 				get_tree().quit()
-	clock.text = "%s %d   %s" % ["Day" if lang == "en" else "நாள்", fines.sim.day if fines else 1, _clock12()]
+	clock.text = "%s %d   %s" % ["Day" if lang == "en" else "நாள்", shown_day(), _clock12()]
 	_route_goal()
 
 
@@ -4087,9 +4102,16 @@ func _out_the_door() -> bool:
 			break
 		if not nd in ["message", "call", "news", "card", "note", "contact", "pin"]:
 			break
-	var home: Vector3 = place_pos(str(cur.get("at", data["spawn"]))) if data["places"].has(str(cur.get("at", data["spawn"]))) else car.global_position
-	if not drive_next or Vector2(car.global_position.x - home.x, car.global_position.z - home.z).length() > 90.0:
+	var hk := str(cur.get("at", data["spawn"]))
+	var home: Vector3 = place_pos(hk) if data["places"].has(hk) else car.global_position
+	if not drive_next:
 		return false
+	if Vector2(car.global_position.x - home.x, car.global_position.z - home.z).length() > 90.0:
+		if not data["places"].has(hk) or not data["places"][hk].has("park"):
+			return false
+		_start_at(data["places"][hk]["park"])            # (a new day, a new chapter: his vehicle was left where the last
+		car.linear_velocity = Vector3.ZERO               #  one ended, the office; it's home, by the house, in the morning:
+		print("STORY home: the %s brought home" % str(car.vehicle))   #  the user, 2026-12-26, Day 1 began at the office)
 	_walk_out()
 	var f: Vector3 = car.forward()
 	f.y = 0.0

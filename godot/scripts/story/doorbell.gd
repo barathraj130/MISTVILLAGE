@@ -8,6 +8,7 @@ extends Control
 
 signal closed
 
+const SHOWN_DAY_SLICE := 24                # (the main story's days as the player sees them: story.gd SHOWN_DAY_SLICE)
 const DIR := "user://doorbell_e05"
 const FRAMES := 8
 const GAP := 0.45                          # seconds between the clip's frames
@@ -122,8 +123,8 @@ func close() -> void:
 ## What a picture of the tablet shows: that night's clip, him at the door, and its clock.
 func frame_tag() -> Dictionary:
 	var at := clock(float(_meta.get("minute", 1341.0)))
-	return {"tag": "E05", "label": {"en": "Doorbell, Saravanampatti: me at Ashwin's door, Day %d %s" % [int(_meta.get("day", 1)), at],
-		"ta": "டோர்பெல், சரவணம்பட்டி: அஷ்வின் வாசல்ல நான், நாள் %d %s" % [int(_meta.get("day", 1)), at]}}
+	return {"tag": "E05", "label": {"en": "Doorbell, Saravanampatti: me at Ashwin's door, Day %d %s" % [int(_meta.get("day", 1)) + SHOWN_DAY_SLICE, at],
+		"ta": "டோர்பெல், சரவணம்பட்டி: அஷ்வின் வாசல்ல நான், நாள் %d %s" % [int(_meta.get("day", 1)) + SHOWN_DAY_SLICE, at]}}
 
 
 func _process(dt: float) -> void:
@@ -256,7 +257,7 @@ func _draw_over() -> void:
 	if _frames.is_empty():
 		c.draw_rect(s, Color(0.1, 0.1, 0.1))
 		Hud.text(c, s.position + Vector2(0, s.size.y * 0.5), L("Clip not available", "கிளிப் இல்லை"), 18.0 * k, Kit.DIM, 500, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
-	var day := int(_meta.get("day", 1))
+	var day := int(_meta.get("day", 1)) + SHOWN_DAY_SLICE   # (the day as the player sees it: story.gd shown_day)
 	var m := float(_meta.get("minute", 1341.0))
 	var secs := int(_pos * GAP * FRAMES)
 	var stamp := "FRONT DOOR   DAY %d   %02d:%02d:%02d" % [day, int(m) / 60, int(m) % 60, 4 + secs]

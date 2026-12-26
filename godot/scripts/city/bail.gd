@@ -198,6 +198,12 @@ func _day() -> int:
 	return int(city.fines.sim.day)
 
 
+## The day as written in the register: the count the player sees (story.gd shown_day).
+func _shown_day() -> int:
+	var st = city.story if city and "story" in city else null
+	return st.shown_day() if st and st.has_method("shown_day") else _day()
+
+
 func _min() -> float:
 	return float(city.fines.sim.minute)
 
@@ -304,7 +310,7 @@ func go() -> void:
 	_tasks.start("sign", {"header": {"en": "Nagar Police Station", "ta": "நகர் காவல் நிலையம்"},
 		"form": {"en": "BAIL ATTENDANCE REGISTER", "ta": "ஜாமீன் வருகை பதிவேடு"},
 		"fields": [[{"en": "Crime No.", "ta": "குற்ற எண்"}, "412"], [{"en": "Name", "ta": "பெயர்"}, {"en": "Karthik M.", "ta": "கார்த்திக் ம."}],
-			[{"en": "Date", "ta": "தேதி"}, "Day %d" % _day()], [{"en": "Time", "ta": "நேரம்"}, city.phone._now()]],
+			[{"en": "Date", "ta": "தேதி"}, "Day %d" % _shown_day()], [{"en": "Time", "ta": "நேரம்"}, city.phone._now()]],
 		"sign_label": {"en": "Signature of the accused", "ta": "குற்றம் சாட்டப்பட்டவர் கையொப்பம்"},
 		"seal": {"en": "STATION SEAL", "ta": "நிலைய முத்திரை"}},
 		city.story.lang if city.story else "en")

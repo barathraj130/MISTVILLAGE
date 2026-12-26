@@ -227,8 +227,8 @@ func _draw_where(k: float, vs: Vector2) -> void:
 	var hh := int(m / 60.0) % 24
 	var clock := "%d:%02d %s" % [(hh + 11) % 12 + 1, int(m) % 60, "AM" if hh < 12 else "PM"]
 	var wx: String = str(sim.WEATHER.get(sim.weather, {}).get("label", "")) if "WEATHER" in sim else ""
-	var head := "%s   %s" % [("DAY %d" % sim.day) if st and sim.day >= 1 else "", clock]   # (the prologue's days
-	                                                                                       #  before Day 1: no count)
+	var head := "%s   %s" % [("DAY %d" % st.shown_day()) if st and st.has_method("shown_day") else "", clock]   # (one count
+	                                                                                       #  from the prologue's first day)
 	head = head.strip_edges()
 	var c = _city()
 	var road: String = c.map.road_here if c and "map" in c and c.map and "road_here" in c.map else ""

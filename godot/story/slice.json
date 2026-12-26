@@ -1324,21 +1324,6 @@
    },
    "visits": [
     {
-     "to": "karthik_room",
-     "task": "ready",
-     "chores": [
-      "alarm"
-     ],
-     "goal": {
-      "en": "The alarm",
-      "ta": "அலாரம்"
-     },
-     "prompt": {
-      "en": "turn off the alarm",
-      "ta": "அலாரம நிறுத்துங்க"
-     }
-    },
-    {
      "to": "bathroom",
      "task": "ready",
      "chores": [
@@ -4141,7 +4126,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "1"
+       "25"
       ]
      ],
      "sign_label": {
@@ -4672,7 +4657,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "1"
+       "25"
       ]
      ],
      "sign_label": {
@@ -5021,7 +5006,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "1"
+       "25"
       ]
      ],
      "sign_label": {
@@ -5968,7 +5953,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "2"
+       "26"
       ]
      ],
      "sign_label": {
@@ -6642,7 +6627,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "3"
+       "27"
       ]
      ],
      "sign_label": {
@@ -7227,7 +7212,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "4"
+       "28"
       ]
      ],
      "sign_label": {
@@ -8002,7 +7987,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "5"
+       "29"
       ]
      ],
      "sign_label": {
@@ -9144,7 +9129,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "6"
+       "30"
       ]
      ],
      "sign_label": {
@@ -9404,8 +9389,8 @@
      "ta": "பச்சை மையில, அவர் கையெழுத்து (பிரியாவின் நகல்)"
     },
     "body": {
-     "en": "Pudhur Vayal. Rs. 4,00,000 cash drawn on Day 3, for Ponnusamy and the forty families: the balance of a fair price, as I promised them.\n\nS. wants the Green Valley transfer signed first. I will not sign until they are paid.\n\n– R. R.",
-     "ta": "புதூர் வயல். ரூ. 4,00,000 ரொக்கம், 3ஆம் நாள் எடுத்தது, பொன்னுசாமிக்கும் நாப்பது குடும்பங்களுக்கும்: நான் வாக்கு குடுத்த நியாய விலையின் மீதி.\n\nகிரீன் வேலி மாற்றத்துல முதல்ல கையெழுத்து போடணும்னு S. சொல்றார். அவங்களுக்கு குடுக்கற வரைக்கும் கையெழுத்து போட மாட்டேன்.\n\n– ரா. ரா."
+     "en": "Pudhur Vayal. Rs. 4,00,000 cash drawn on Day 27, for Ponnusamy and the forty families: the balance of a fair price, as I promised them.\n\nS. wants the Green Valley transfer signed first. I will not sign until they are paid.\n\n– R. R.",
+     "ta": "புதூர் வயல். ரூ. 4,00,000 ரொக்கம், 27ஆம் நாள் எடுத்தது, பொன்னுசாமிக்கும் நாப்பது குடும்பங்களுக்கும்: நான் வாக்கு குடுத்த நியாய விலையின் மீதி.\n\nகிரீன் வேலி மாற்றத்துல முதல்ல கையெழுத்து போடணும்னு S. சொல்றார். அவங்களுக்கு குடுக்கற வரைக்கும் கையெழுத்து போட மாட்டேன்.\n\n– ரா. ரா."
     },
     "ink": "#1d6b3a"
    }
@@ -9770,7 +9755,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "7"
+       "31"
       ]
      ],
      "sign_label": {
@@ -10337,7 +10322,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "8"
+       "32"
       ]
      ],
      "sign_label": {
@@ -10423,8 +10408,8 @@
     "ta": "டாக்டர் பிரியா"
    },
    "text": {
-    "en": "Revathi saw Suresh uncle's desk calendar. Day 2: 'Lunch, Siruvani Grand, GV buyers (Chennai).' The day before Appa drew the cash. – Priya",
-    "ta": "சுரேஷ் அங்கிள் டேபிள் காலண்டர ரேவதி பாத்தா. 2ஆம் நாள்: 'மதிய உணவு, சிறுவாணி கிராண்ட், GV வாங்குபவர்கள் (சென்னை).' அப்பா பணம் எடுக்கறதுக்கு முந்தைய நாள். – பிரியா"
+    "en": "Revathi saw Suresh uncle's desk calendar. Day 26: 'Lunch, Siruvani Grand, GV buyers (Chennai).' The day before Appa drew the cash. – Priya",
+    "ta": "சுரேஷ் அங்கிள் டேபிள் காலண்டர ரேவதி பாத்தா. 26ஆம் நாள்: 'மதிய உணவு, சிறுவாணி கிராண்ட், GV வாங்குபவர்கள் (சென்னை).' அப்பா பணம் எடுக்கறதுக்கு முந்தைய நாள். – பிரியா"
    }
   },
   {
@@ -10954,8 +10939,8 @@
    "speaker": "ganesan",
    "tag": "E18",
    "label": {
-    "en": "Ganesan: Suresh selling Green Valley, Day 2",
-    "ta": "கணேசன்: சுரேஷ் கிரீன் வேலிய விக்கறது, 2ஆம் நாள்"
+    "en": "Ganesan: Suresh selling Green Valley, Day 26",
+    "ta": "கணேசன்: சுரேஷ் கிரீன் வேலிய விக்கறது, 26ஆம் நாள்"
    },
    "memory": {
     "id": "mem_grand",
@@ -10965,8 +10950,8 @@
      "ta": "சிறுவாணி கிராண்ட்"
     },
     "body": {
-     "en": "Day 2: Suresh with two land buyers from Chennai, turning his emerald ring. 'Once the old man signs, Green Valley is ours.'",
-     "ta": "2ஆம் நாள்: சென்னை நில ஆளுங்க ரெண்டு பேரோட சுரேஷ், மரகத மோதிரத்த திருப்பிட்டு. 'கிழவர் கையெழுத்து போட்டா, கிரீன் வேலி நம்மளோடது.'"
+     "en": "Day 26: Suresh with two land buyers from Chennai, turning his emerald ring. 'Once the old man signs, Green Valley is ours.'",
+     "ta": "26ஆம் நாள்: சென்னை நில ஆளுங்க ரெண்டு பேரோட சுரேஷ், மரகத மோதிரத்த திருப்பிட்டு. 'கிழவர் கையெழுத்து போட்டா, கிரீன் வேலி நம்மளோடது.'"
     }
    }
   },
@@ -11093,7 +11078,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "9"
+       "33"
       ]
      ],
      "sign_label": {
@@ -11799,7 +11784,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "10"
+       "34"
       ]
      ],
      "sign_label": {
@@ -12343,7 +12328,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "11"
+       "35"
       ]
      ],
      "sign_label": {
@@ -12637,7 +12622,7 @@
      "ta": "பாலா மோட்டார்ஸ், கணபதி"
     },
     "body": {
-     "en": "Vehicle: white SUV, Raghavan Developers.\nWork: engine oil and filter; front brake pads; SPARE KEY (transponder), cut and programmed.\nOrdered by: Suresh sir.\nPaid: cash, ₹6,800.\nDate: two weeks before Day 1.\n\n– Bala (signed)",
+     "en": "Vehicle: white SUV, Raghavan Developers.\nWork: engine oil and filter; front brake pads; SPARE KEY (transponder), cut and programmed.\nOrdered by: Suresh sir.\nPaid: cash, ₹6,800.\nDate: two weeks before Day 25.\n\n– Bala (signed)",
      "ta": "வாகனம்: வெள்ள எஸ்யூவி, ராகவன் டெவலப்பர்ஸ்.\nவேலை: எஞ்சின் ஆயில், ஃபில்டர்; முன் பிரேக் பேட்; ஸ்பேர் சாவி (டிரான்ஸ்பாண்டர்), வெட்டி புரோகிராம் பண்ணது.\nஆர்டர் செய்தவர்: சுரேஷ் சார்.\nகட்டணம்: ரொக்கம், ₹6,800.\nதேதி: 1ஆம் நாளுக்கு ரெண்டு வாரம் முன்பு.\n\n– பாலா (கையெழுத்து)"
     }
    }
@@ -12855,7 +12840,7 @@
      "ta": "(நடுங்கற கையோட பாலா அனுப்பின ஸ்கிரீன்ஷாட்)"
     },
     "body": {
-     "en": "Suresh sir: Bala, tomorrow our Karthik takes sir to the bank?\nBala: Yes sir, morning. Then office.\nSuresh sir: And night? He goes home on time?\nBala: He does deliveries after 9 now sir, for extra.\nSuresh sir: Good boy. Hardworking. 👍\n\n(Two days before Day 1.)",
+     "en": "Suresh sir: Bala, tomorrow our Karthik takes sir to the bank?\nBala: Yes sir, morning. Then office.\nSuresh sir: And night? He goes home on time?\nBala: He does deliveries after 9 now sir, for extra.\nSuresh sir: Good boy. Hardworking. 👍\n\n(Two days before Day 25.)",
      "ta": "சுரேஷ் சார்: பாலா, நாளைக்கு நம்ம கார்த்திக் சார பேங்குக்கு கூட்டிட்டு போறானா?\nபாலா: ஆமா சார், காலையில. அப்புறம் ஆஃபீஸ்.\nசுரேஷ் சார்: ராத்திரி? நேரத்துக்கு வீட்டுக்கு போவானா?\nபாலா: இப்போ 9 மணிக்கு அப்புறம் டெலிவரி பண்றான் சார், எக்ஸ்ட்ராவுக்கு.\nசுரேஷ் சார்: நல்ல பையன். உழைப்பாளி. 👍\n\n(1ஆம் நாளுக்கு ரெண்டு நாள் முன்பு.)"
     }
    }
@@ -13100,7 +13085,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "12"
+       "36"
       ]
      ],
      "sign_label": {
@@ -13707,7 +13692,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "13"
+       "37"
       ]
      ],
      "sign_label": {
@@ -13793,8 +13778,8 @@
     "ta": "சுந்தரம் சார்"
    },
    "text": {
-    "en": "The court granted both. His account: on Day 5, ₹4,00,000 in cash paid into 'Om Sakthi Traders', a money-lender in Ukkadam (E10). And Pandi, the lender's driver, lent to Suresh: his phone was at Pudhur Vayal from 10:30 to 11:00 that night (E13). The police must pick him up now. – Sundaram",
-    "ta": "கோர்ட் ரெண்டையும் அனுமதிச்சது. அவர் அக்கவுண்ட்: 5ஆம் நாள், ₹4,00,000 ரொக்கம் 'ஓம் சக்தி டிரேடர்ஸ்'-க்கு கட்டியிருக்கு, உக்கடத்துல ஒரு வட்டிக்காரர் (E10). அப்புறம் பாண்டி, வட்டிக்காரரோட டிரைவர், சுரேஷுக்கு குடுத்தது: அன்னைக்கு ராத்திரி 10:30 முதல் 11:00 வரை அவன் ஃபோன் புதூர் வயல்ல இருந்துச்சு (E13). போலீஸ் இப்போ அவன பிடிக்கணும். – சுந்தரம்"
+    "en": "The court granted both. His account: on Day 29, ₹4,00,000 in cash paid into 'Om Sakthi Traders', a money-lender in Ukkadam (E10). And Pandi, the lender's driver, lent to Suresh: his phone was at Pudhur Vayal from 10:30 to 11:00 that night (E13). The police must pick him up now. – Sundaram",
+    "ta": "கோர்ட் ரெண்டையும் அனுமதிச்சது. அவர் அக்கவுண்ட்: 29ஆம் நாள், ₹4,00,000 ரொக்கம் 'ஓம் சக்தி டிரேடர்ஸ்'-க்கு கட்டியிருக்கு, உக்கடத்துல ஒரு வட்டிக்காரர் (E10). அப்புறம் பாண்டி, வட்டிக்காரரோட டிரைவர், சுரேஷுக்கு குடுத்தது: அன்னைக்கு ராத்திரி 10:30 முதல் 11:00 வரை அவன் ஃபோன் புதூர் வயல்ல இருந்துச்சு (E13). போலீஸ் இப்போ அவன பிடிக்கணும். – சுந்தரம்"
    }
   },
   {
@@ -13813,8 +13798,8 @@
      "ta": "பணம் (E10)"
     },
     "body": {
-     "en": "Day 5: ₹4,00,000 cash from Suresh's account into Om Sakthi Traders, a money-lender in Ukkadam.",
-     "ta": "5ஆம் நாள்: சுரேஷ் அக்கவுண்ட்ல இருந்து ₹4,00,000 ரொக்கம், உக்கடம் வட்டிக்காரர் ஓம் சக்தி டிரேடர்ஸுக்கு."
+     "en": "Day 29: ₹4,00,000 cash from Suresh's account into Om Sakthi Traders, a money-lender in Ukkadam.",
+     "ta": "29ஆம் நாள்: சுரேஷ் அக்கவுண்ட்ல இருந்து ₹4,00,000 ரொக்கம், உக்கடம் வட்டிக்காரர் ஓம் சக்தி டிரேடர்ஸுக்கு."
     }
    }
   },
@@ -14535,7 +14520,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "14"
+       "38"
       ]
      ],
      "sign_label": {
@@ -14950,7 +14935,7 @@
     },
     "body": {
      "en": "Loan from Om Sakthi Traders, Ukkadam: ₹1,80,00,000 at 3% per month, against Kongu Green Estates.\nInterest owing: ₹16,20,000 (three months unpaid).\nNote in Joseph's hand: 'S. says GV sale will clear it. R. not told.'\n\nDay 5: ₹4,00,000 cash paid to Om Sakthi Traders.",
-     "ta": "ஓம் சக்தி டிரேடர்ஸ், உக்கடம் கடன்: ₹1,80,00,000, மாசம் 3%, கொங்கு கிரீன் எஸ்டேட்ஸ் மேல.\nவட்டி நிலுவை: ₹16,20,000 (மூணு மாசம் கட்டல).\nஜோசப் கையெழுத்துல குறிப்பு: 'GV விற்பனை இத அடைக்கும்னு S. சொல்றார். R.-க்கு சொல்லல.'\n\n5ஆம் நாள்: ₹4,00,000 ரொக்கம் ஓம் சக்தி டிரேடர்ஸுக்கு."
+     "ta": "ஓம் சக்தி டிரேடர்ஸ், உக்கடம் கடன்: ₹1,80,00,000, மாசம் 3%, கொங்கு கிரீன் எஸ்டேட்ஸ் மேல.\nவட்டி நிலுவை: ₹16,20,000 (மூணு மாசம் கட்டல).\nஜோசப் கையெழுத்துல குறிப்பு: 'GV விற்பனை இத அடைக்கும்னு S. சொல்றார். R.-க்கு சொல்லல.'\n\n29ஆம் நாள்: ₹4,00,000 ரொக்கம் ஓம் சக்தி டிரேடர்ஸுக்கு."
     }
    }
   },
@@ -15133,7 +15118,7 @@
         "en": "Day",
         "ta": "நாள்"
        },
-       "15"
+       "39"
       ]
      ],
      "sign_label": {
@@ -15402,8 +15387,8 @@
      "ta": "ஓம் சக்தி டிரேடர்ஸ், உக்கடம்"
     },
     "body": {
-     "en": "Account: S. Suresh Kumar / Kongu Green Estates.\nLent: ₹1,80,00,000, 3% a month. Security: the Green Valley plots, Pudhur Vayal.\nPaid: Day 5, ₹4,00,000 cash. Owing: ₹16,20,000 interest, three months.\nIn the margin, the lender's hand: 'Sale after R. signs. R. to be settled.'",
-     "ta": "கணக்கு: எஸ். சுரேஷ் குமார் / கொங்கு கிரீன் எஸ்டேட்ஸ்.\nகடன்: ₹1,80,00,000, மாசம் 3%. அடமானம்: கிரீன் வேலி பிளாட்டுகள், புதூர் வயல்.\nகட்டியது: 5ஆம் நாள், ₹4,00,000 ரொக்கம். நிலுவை: ₹16,20,000 வட்டி, மூணு மாசம்.\nஓரத்துல வட்டிக்காரர் கையெழுத்து: 'R. கையெழுத்து போட்டதும் விற்பனை. R.-ஐ முடிக்கணும்.'"
+     "en": "Account: S. Suresh Kumar / Kongu Green Estates.\nLent: ₹1,80,00,000, 3% a month. Security: the Green Valley plots, Pudhur Vayal.\nPaid: Day 29, ₹4,00,000 cash. Owing: ₹16,20,000 interest, three months.\nIn the margin, the lender's hand: 'Sale after R. signs. R. to be settled.'",
+     "ta": "கணக்கு: எஸ். சுரேஷ் குமார் / கொங்கு கிரீன் எஸ்டேட்ஸ்.\nகடன்: ₹1,80,00,000, மாசம் 3%. அடமானம்: கிரீன் வேலி பிளாட்டுகள், புதூர் வயல்.\nகட்டியது: 29ஆம் நாள், ₹4,00,000 ரொக்கம். நிலுவை: ₹16,20,000 வட்டி, மூணு மாசம்.\nஓரத்துல வட்டிக்காரர் கையெழுத்து: 'R. கையெழுத்து போட்டதும் விற்பனை. R.-ஐ முடிக்கணும்.'"
     }
    }
   },
@@ -15423,8 +15408,8 @@
      "ta": "வட்டிக்காரர் லெட்ஜர் (E15)"
     },
     "body": {
-     "en": "Om Sakthi Traders' own columns: ₹1.8 crore to Suresh against Green Valley, three months behind; the four lakhs paid to the lender on Day 5; 'R. to be settled.'",
-     "ta": "ஓம் சக்தி டிரேடர்ஸ் சொந்த கணக்கு: கிரீன் வேலி மேல சுரேஷுக்கு ₹1.8 கோடி, மூணு மாசம் பாக்கி; 5ஆம் நாள் வட்டிக்காரருக்கு கட்டின நாலு லட்சம்; 'R.-ஐ முடிக்கணும்.'"
+     "en": "Om Sakthi Traders' own columns: ₹1.8 crore to Suresh against Green Valley, three months behind; the four lakhs paid to the lender on Day 29; 'R. to be settled.'",
+     "ta": "ஓம் சக்தி டிரேடர்ஸ் சொந்த கணக்கு: கிரீன் வேலி மேல சுரேஷுக்கு ₹1.8 கோடி, மூணு மாசம் பாக்கி; 29ஆம் நாள் வட்டிக்காரருக்கு கட்டின நாலு லட்சம்; 'R.-ஐ முடிக்கணும்.'"
     }
    }
   },
@@ -16259,7 +16244,7 @@
     "ta": "ஆயுள் தண்டனை"
    },
    "small": {
-    "en": "Part 1 ends here, this way. Back to the morning of Day 18, to try again.",
+    "en": "Part 1 ends here, this way. Back to the morning of Day 42, to try again.",
     "ta": "பாகம் 1 இங்க, இப்படி முடியுது. பதினெட்டாம் நாள் காலைக்கு திரும்பி, மறுபடியும்."
    },
    "missed": true
