@@ -406,3 +406,13 @@ keys on flat ground; `--keydrive=kind,x,z,to_x,to_z,kmh` on `scenes/city_test.ts
 - Stability control holds a car to the line its front wheels ask for (`CAR_YAW`), by its own wheelbase and inertia.
 - The handbrake's slide is capped at about 60°/s, and the rear tyres grip again over 0.7 s.
 - A car on fire or burnt out stays dead; a second contact in the same crash doesn't set it on fire.
+
+## People in the traffic, and the driver's view (2026-12-26)
+
+- `godot/scripts/drive/occupants.gd` seats a driver in every traffic vehicle and passengers in most: still figures
+  made from the crowd by `tools/cars/seated_people.py`, one shared material, two draws a vehicle, drawn within 75 m.
+- `tools/cars/cut_windows.py` cut the painted windows of the AI-made models into real panes ("Glass"). On the road they
+  are see-through; parked vehicles keep dark glass and are empty.
+- Checks: `scenes/fleet_studio.tscn -- --out=DIR [--near] [--parked] [--models=…]` (pictures of every model),
+  `scenes/city_test.tscn -- --trafficpeople` (counts, frame cost, a driver getting out and back in),
+  `-- --cockpitshots=luxury_suv,sedan` (the driver's view).

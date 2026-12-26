@@ -16,6 +16,8 @@ static func dent(root: Node3D, at: Vector3, push: Vector3, radius: float, depth:
 	var moved := 0
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
+		if mi.name == &"Driver" or mi.name == &"Riders":        # (the people in it: occupants.gd)
+			continue
 		if mi.mesh == null or not mi.is_visible_in_tree() or _skipped(mi, skip):
 			continue
 		var xf := mi.global_transform                            # (measured in metres: imported parts can be scaled

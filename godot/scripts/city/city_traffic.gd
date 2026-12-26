@@ -6,6 +6,7 @@ const Prof := preload("res://scripts/drive/prof.gd")
 ## signals and keeps its distance from the vehicle ahead and from you. They are solid (you can bump them).
 ## Vehicles live within ~400 m of you: new ones appear out of sight, far ones are recycled.
 
+const Occupants := preload("res://scripts/drive/occupants.gd")
 const Fleet := preload("res://scripts/drive/fleet.gd")
 const Streamer := preload("res://scripts/city/city_streamer.gd")
 const DRIVE := ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street"]
@@ -814,6 +815,7 @@ func _spawn(me: Vector3) -> bool:
 			vis = bb if vis.size == Vector3.ZERO else vis.merge(bb)
 	body.set_meta("vis", Vector2(maxf(absf(vis.position.z), absf(vis.end.z)), maxf(absf(vis.position.x), absf(vis.end.x))))
 	_find_lamps(body, lamps)
+	Occupants.seat(drawn, mname if mname != "" else String(Fleet.MODEL[kind]), _rng)   # (who's in it; they lean with it)
 	add_child(body)
 	var driver := "commercial" if kind in ["bus", "lorry", "taxi"] or (kind == "auto" and _rng.randf() < 0.6) else _pick_driver()
 	
@@ -2538,6 +2540,9 @@ func _knocked(v: Dictionary, delta: float) -> bool:
 			if is_instance_valid(v["out"]):
 				v["out"].queue_free()
 			v.erase("out")
+			var seat := (v["body"] as Node).find_child("Driver", true, false) as Node3D
+			if seat:
+				seat.visible = true
 		return true
 	if off.length() > 0.01 or absf(float(v["yaw"])) > 0.01:              # back into the lane as it moves off
 		var k := minf(1.0, delta * 0.6)
@@ -3179,6 +3184,9 @@ func _driver_out(v: Dictionary, at: Vector3) -> void:
 			ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 			ap.play(clip)
 	v["out"] = person
+	var seat := (v["body"] as Node).find_child("Driver", true, false) as Node3D
+	if seat:
+		seat.visible = false                             # (it's him standing there)
 
 
 ## Along the road by `step` metres: on to the next piece at its end.

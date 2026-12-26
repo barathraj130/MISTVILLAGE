@@ -17,7 +17,9 @@ const LORRY_PAINT := [Color(0.85, 0.42, 0.05), Color(0.9, 0.7, 0.05), Color(0.1,
 ## the user's design sheet 2026-12-07) among the plain fleet: the everyday Sereno and Meridian often, the old
 ## Heritage now and then, the Solenne (an executive car) and the Vanta GT (a sports saloon) rarely.
 const VARIANTS := {
-	"sedan": [["sedan", 6], ["kovira_sereno", 4], ["zyren_meridian", 3], ["kovira_heritage", 1], ["zyren_solenne", 1]],
+	## (the plain sedan is left to the parked cars: its whole cabin is one glass bubble, nothing to see people under)
+	"sedan": [["kovira_sereno", 5], ["zyren_meridian", 4], ["kovira_heritage", 2], ["zyren_solenne", 2]],
+	"taxi": [["kovira_sereno", 3], ["kovira_heritage", 3], ["zyren_meridian", 1]],
 	"car": [["hatchback", 3], ["hatch2", 3], ["kovira_sereno", 2], ["zyren_meridian", 1], ["zyren_vanta", 1]],
 	## the AI-made hatchbacks (tools/cars/ai_finish.py, 2026-12-22): a small round one and a longer one
 	"hatchback": [["hatchback", 3], ["hatch2", 2]],
@@ -65,7 +67,7 @@ static func pick(kind: String, rng: RandomNumberGenerator) -> String:
 static func paint_of(kind: String, model_name: String, rng: RandomNumberGenerator) -> Color:
 	if model_name in ["bus_private", "minitruck", "tanker"]:
 		return Color.WHITE
-	if OWN_PAINT.has(model_name):
+	if OWN_PAINT.has(model_name) and kind != "taxi":
 		var ps: Array = OWN_PAINT[model_name]
 		return ps[rng.randi() % ps.size()]
 	return paint_for(kind, rng)
@@ -134,6 +136,7 @@ static func _variant(mat: Material, paint: Color) -> Material:
 			if not "--metalcars" in OS.get_cmdline_user_args():      # (testing: as it was)
 				p.metallic = 0.0
 				p.roughness = 0.4 if nm == "AIPaint" else 0.55
+			p.cull_mode = BaseMaterial3D.CULL_DISABLED       # (its far side, seen through its windows)
 			_mats[key] = p
 		return _mats[key]
 	if nm == "Paint":
@@ -230,6 +233,7 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 					mat = inst.mesh.surface_get_material(s)
 				if inst.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
+				mat = _clear(mat)
 				if not by.has(mat):
 					var st := SurfaceTool.new()
 					st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -266,6 +270,21 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 		wheels.append([wm, w[1], w[2], w[3]])
 	root.set_meta("wheels", wheels)
 	return root
+
+
+## The windows of a vehicle on the road, tinted but seen through: there are people in it (occupants.gd). Parked ones
+## keep the dark glass: nobody's in them.
+static func _clear(mat: Material) -> Material:
+	if mat == null or (mat != _mats.get("glass") and not mat.resource_name in ["GlassTint", "Windscreen"]):
+		return mat
+	if not _mats.has("clear"):
+		var g := StandardMaterial3D.new()
+		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		g.albedo_color = Color(0.1, 0.13, 0.14, 0.3)
+		g.roughness = 0.08
+		g.metallic_specular = 0.6
+		_mats["clear"] = g
+	return _mats["clear"]
 
 
 static func _in(n: Node, root: Node) -> Transform3D:
