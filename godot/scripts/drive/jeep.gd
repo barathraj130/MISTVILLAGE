@@ -191,6 +191,8 @@ var _surface_drag := 0.0           # extra rolling resistance off the tarmac, N 
 var _wheels: Array = []
 
 var _shift_timer := 0.0
+const REVERSE_HOLD := 0.8                # s stopped on the brake before the box goes into reverse
+var _rev_hold := 0.0
 var _steer_in := 0.0               # smoothed steering input
 var _thr := 0.0                    # smoothed pedals
 var _brk := 0.0
@@ -2362,9 +2364,13 @@ func _physics_process_body(delta: float) -> void:
 	_shift_timer -= delta
 	if not manual:
 		if _brk > 0.05 and speed < 0.4 and gear != 0 and reverse_ratio > 0.0:   # (a two-wheeler has no reverse)
-			gear = 0
+			_rev_hold += delta                          # stopped, the brake held a moment, and then into reverse: it
+			if _rev_hold >= REVERSE_HOLD or autopilot:  #  came on the instant he stopped and rolled him back (the user,
+				gear = 0                                #  2026-12-26: "i need little more time to take reverse")
 		elif _thr > 0.05 and gear == 0 and speed > -0.4:
 			gear = 1
+		if _brk <= 0.05 or speed >= 0.4 or gear == 0:
+			_rev_hold = 0.0
 	var wheel_rpm := absf(speed) / (TAU * wheel_r) * 60.0
 	var pedal := _brk if (gear == 0 and not manual) else _thr
 	var ratio: float

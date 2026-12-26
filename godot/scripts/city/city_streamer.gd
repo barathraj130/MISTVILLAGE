@@ -1555,6 +1555,8 @@ static func _clear_separators(walks: Array, roads: Array) -> Array:
 	return out
 
 
+const PORTAL_CLEAR := 5.0                             # m under a gate's beam at least: a lorry's height and some
+
 ## A gate under a flyover whose whole width is road: a leg on the first clear ground beyond each edge of the deck (9 m
 ## out at most), a beam across under the girder. None where a road crosses there as well.
 func _portal(t: Array, faces: PackedVector3Array, c: Vector3, sd: Vector3, dir: Vector3, half: float, e: float, lift: float,
@@ -1567,15 +1569,43 @@ func _portal(t: Array, faces: PackedVector3Array, c: Vector3, sd: Vector3, dir: 
 		if o > half + 9.0:
 			return
 		legs.append(c + sd * o * s)
-	for l in legs:
-		legs_out.append(Vector2(l.x, l.z))
 	var gy := c.y - lift - e
 	var under := c.y - 1.6                                # (the girder's soffit)
+	var floor_y := gy                                     # (the highest road under the beam, end to end: the ground at the
+	var span: Vector3 = legs[1] - legs[0]                 #  deck's middle wasn't it, the road below runs up a ramp)
+	for k in int(span.length()) + 1:
+		var q: Vector3 = legs[0] + span * (float(k) / maxf(span.length(), 1.0))
+		floor_y = maxf(floor_y, _road_y(q.x, q.z, segs))
+	if "--portallog" in OS.get_cmdline_user_args():
+		print("PORTAL %s at %.0f, %.0f: %.1f m under the beam" % ["skipped" if (under - 1.2) - floor_y < PORTAL_CLEAR else "built",
+			c.x, c.z, (under - 1.2) - floor_y])
+	if (under - 1.2) - floor_y < PORTAL_CLEAR:            # (its beam over the road too low: no gate there. A car ran
+		return                                            #  into one at car height, the user 2026-12-26)
+	for l in legs:
+		legs_out.append(Vector2(l.x, l.z))
 	for l in legs:
 		_solid_box(t, faces, Vector3(l.x, (gy - 0.4 + under) * 0.5, l.z), dir * 0.7, sd * 0.55, (under - gy + 0.4) * 0.5, col)
 	var m: Vector3 = (legs[0] + legs[1]) * 0.5
 	var L: float = (legs[0] as Vector3).distance_to(legs[1]) * 0.5 + 0.7
 	_solid_box(t, faces, Vector3(m.x, under - 0.6, m.z), dir * 0.8, sd * L, 0.6, col)
+
+
+## The height of the road at (x, z), the highest one there (-INF: none).
+static func _road_y(x: float, z: float, segs: Array) -> float:
+	var q := Vector2(x, z)
+	var best := -INF
+	for sg in segs:
+		var a: Vector3 = sg[0]
+		var b: Vector3 = sg[1]
+		var r: float = float(sg[2])
+		if q.x < minf(a.x, b.x) - r or q.x > maxf(a.x, b.x) + r or q.y < minf(a.z, b.z) - r or q.y > maxf(a.z, b.z) + r:
+			continue
+		var a2 := Vector2(a.x, a.z)
+		var d := Vector2(b.x, b.z) - a2
+		var t := clampf((q - a2).dot(d) / maxf(d.length_squared(), 0.0001), 0.0, 1.0)
+		if q.distance_to(a2 + d * t) < r:
+			best = maxf(best, lerpf(a.y, b.y, t))
+	return best
 
 
 ## Is this where a leg of a flyover's gate stands?

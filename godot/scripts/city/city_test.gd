@@ -2852,6 +2852,11 @@ func _process(dt: float) -> void:
 				if a.contains("="):
 					wp.secs = float(a.get_slice("=", 1))
 				add_child(wp)
+			if a == "--reverseprobe" and not _sfv_started:   # (tests/reverse_probe.gd: how soon reverse comes on)
+				_sfv_started = true
+				var rp: Node = load("res://tests/reverse_probe.gd").new()
+				rp.city = self
+				add_child(rp)
 			if a.begins_with("--eprobe") and not _sfv_started:   # (tests/e_probe.gd: E pressed by a mark in a home step)
 				_sfv_started = true
 				var ep: Node = load("res://tests/e_probe.gd").new()
