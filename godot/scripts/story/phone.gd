@@ -28,7 +28,8 @@ signal nilam_done(ok: bool, form: Dictionary)  # a Tamil Nilam application paid 
 
 const W := 300.0
 const H := 560.0
-var APPS := ["notes", "messages", "contacts", "map", "camera", "recorder", "photos", "rider", "case"]
+var APPS := ["notes", "messages", "contacts", "map", "camera", "recorder", "photos", "rider"]   # (+ "case" from the night
+                                                                                                  #  of the murder, "nilam")
 const APP_NAME := {"notes": ["Notes", "குறிப்பு"], "messages": ["Messages", "மெசேஜ்"], "contacts": ["Contacts", "தொடர்புகள்"],
 	"map": ["Map", "மேப்"], "camera": ["Camera", "கேமரா"], "recorder": ["Recorder", "ரெக்கார்டர்"], "photos": ["Photos", "படங்கள்"],
 	"rider": ["QuickBite", "குவிக்பைட்"], "nilam": ["Tamil Nilam", "தமிழ் நிலம்"], "case": ["The night", "அந்த ராத்திரி"]}
@@ -413,6 +414,10 @@ func _process(dt: float) -> void:
 
 func _process_timed(dt: float) -> void:
 	_t += dt
+	if not "case" in APPS:                               # ("The night": his notes on the case, once there is one — not
+		var st = city.story if city and "story" in city else null   #  before Raghavan sir is killed, the user 2026-12-26)
+		if st and st.get("flags") is Dictionary and (st.flags.get("raghavan_dead", false) or "--interviewtest" in OS.get_cmdline_user_args()):
+			APPS.append("case")
 	_slide = move_toward(_slide, 1.0 if is_open else 0.0, dt * 5.0)
 	_flash = maxf(_flash - dt * 3.0, 0.0)
 	if rider.has("wrong"):

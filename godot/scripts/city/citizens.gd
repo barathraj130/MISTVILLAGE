@@ -888,8 +888,8 @@ func _greet(me: Vector3) -> void:
 		if city.hud:
 			city.hud.say(nm, line, 4.0)
 		print("CITIZENS %s (%s) to Karthik: %s" % [nm, best["act"], line])
-		if str(best["act"]) != "walk":                   # (one in a hurry won't stop to talk)
-			interview(best)
+		if str(best["act"]) != "walk" and _has_questions():   # (one in a hurry won't stop to talk; and before
+			interview(best)                                    #  the murder there's nothing to ask them about)
 
 
 # ---- interviews -------------------------------------------------------------------------------------------------
@@ -906,6 +906,16 @@ func _flag(k: String) -> bool:
 	if city.story == null or not (city.story.get("flags") is Dictionary):
 		return false
 	return bool(city.story.flags.get(k, false))
+
+
+## Anything to ask anyone yet: a topic whose event has happened (knowledge.json "needs": the story's flag), or
+## something of his to show them. (The user, 2026-12-26: "the night Raghavan sir was killed" asked before it was.)
+func _has_questions() -> bool:
+	for tp in know.get("topics", []):
+		if not tp.has("needs") or _flag(str(tp["needs"])):
+			return true
+	var ev = city.story.get("evidence") if city.story else null
+	return ev is Dictionary and not (ev as Dictionary).is_empty()
 
 
 ## Talking with one of them: what he can ask (the topics he knows of), or something of his to show them.

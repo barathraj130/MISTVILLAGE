@@ -260,51 +260,121 @@ func _build_graph() -> void:
 			w[e[0]].append(c)
 			adj[e[1]].append(e[0])
 			w[e[1]].append(c)
-	# (the map's roads are simplified: a side road often ends beside the main road, not on one of its points; each
-	#  dead end is joined to the nearest road within 6 m, to both ends of that piece of it)
-	var grid := {}                                   # 40 m cell → [segment index pairs into segs_all]
+	# (the map's roads are simplified: a main road keeps few points, so a side road meeting it partway along ends beside
+	#  it, or on it, without a point of its own there; the route then went round by the next shared corner, 1.3 km
+	#  for a lane 270 m from the office. Each dead end within 12 m of a road, and any other point within 2 m of one,
+	#  is joined to it where it meets it: that piece of road is cut there. The user, 2026-12-27: "show the route
+	#  correctly to the places")
+	var grid := {}                                   # 40 m cell → [indices into segs_all]
 	var segs_all: Array = []                         # [id_a, id_b]
 	for i in pos.size():
 		for j in (adj[i] as PackedInt32Array):
 			if j > i:
 				segs_all.append([i, j])
-				var c := Vector2i(floori(pos[i].x / 40.0), floori(pos[i].y / 40.0))
-				if not grid.has(c):
-					grid[c] = []
-				grid[c].append(segs_all.size() - 1)
-	var joined := 0
-	for i in pos.size():
-		if (adj[i] as PackedInt32Array).size() != 1:
+				var si := segs_all.size() - 1
+				var x0 := minf(pos[i].x, pos[j].x) - 12.0
+				var x1 := maxf(pos[i].x, pos[j].x) + 12.0
+				var y0 := minf(pos[i].y, pos[j].y) - 12.0
+				var y1 := maxf(pos[i].y, pos[j].y) + 12.0
+				for cx in range(floori(x0 / 40.0), floori(x1 / 40.0) + 1):
+					for cy in range(floori(y0 / 40.0), floori(y1 / 40.0) + 1):
+						var c := Vector2i(cx, cy)
+						if not grid.has(c):
+							grid[c] = []
+						grid[c].append(si)
+	var cuts := {}                                   # segment → [[t along it, the node meeting it, the point]]
+	var links: Array = []                            # [node, node]
+	var n0 := pos.size()
+	for i in n0:
+		var nb: PackedInt32Array = adj[i]
+		if nb.is_empty():
 			continue
+		var reach := 12.0 if nb.size() == 1 else 2.0
 		var p: Vector2 = pos[i]
-		var c := Vector2i(floori(p.x / 40.0), floori(p.y / 40.0))
 		var best := -1
-		var bd := 6.0
-		for dx in range(-2, 3):
-			for dy in range(-2, 3):
-				for si in grid.get(c + Vector2i(dx, dy), []):
-					var sg: Array = segs_all[si]
-					if sg[0] == i or sg[1] == i or (adj[i] as PackedInt32Array)[0] in sg:
-						continue
-					var q := Geometry2D.get_closest_point_to_segment(p, pos[sg[0]], pos[sg[1]])
-					var d := q.distance_to(p)
-					if d < bd:
-						bd = d
-						best = si
-		if best >= 0:
-			for e in segs_all[best]:
-				var cst: float = pos[i].distance_to(pos[e]) * 1.25
-				adj[i].append(e)
-				w[i].append(cst)
-				adj[e].append(i)
-				w[e].append(cst)
+		var bq := Vector2.ZERO
+		var bd := reach
+		for si in grid.get(Vector2i(floori(p.x / 40.0), floori(p.y / 40.0)), []):
+			var sg: Array = segs_all[si]
+			if sg[0] == i or sg[1] == i or nb.has(sg[0]) or nb.has(sg[1]):
+				continue
+			var q := Geometry2D.get_closest_point_to_segment(p, pos[sg[0]], pos[sg[1]])
+			var d := q.distance_to(p)
+			if d < bd:
+				bd = d
+				best = si
+				bq = q
+		if best < 0:
+			continue
+		var sa: int = segs_all[best][0]
+		var sb: int = segs_all[best][1]
+		var t := pos[sa].distance_to(bq) / maxf(pos[sa].distance_to(pos[sb]), 0.001)
+		if t < 0.001 or t > 0.999:                   # (at one of its ends: to that point)
+			links.append([i, sa if t < 0.5 else sb])
+			continue
+		if not cuts.has(best):
+			cuts[best] = []
+		cuts[best].append([t, i, bq])
+	for si in cuts:
+		var sa: int = segs_all[si][0]
+		var sb: int = segs_all[si][1]
+		var ka: int = (adj[sa] as PackedInt32Array).find(sb)
+		var per: float = float(w[sa][ka]) / maxf(pos[sa].distance_to(pos[sb]), 0.001)
+		_g_unlink(adj, w, sa, sb)
+		var lst: Array = cuts[si]
+		lst.sort_custom(func(x, y): return x[0] < y[0])
+		var chain := [sa]
+		for ct in lst:
+			var nn := pos.size()
+			pos.append(ct[2])
+			adj.append(PackedInt32Array())
+			w.append(PackedFloat32Array())
+			chain.append(nn)
+			links.append([ct[1], nn])
+		chain.append(sb)
+		for k in chain.size() - 1:
+			_g_link(adj, w, chain[k], chain[k + 1], pos[chain[k]].distance_to(pos[chain[k + 1]]) * per)
+	var joined := 0
+	for l in links:
+		if not (adj[l[0]] as PackedInt32Array).has(l[1]):
+			_g_link(adj, w, l[0], l[1], pos[l[0]].distance_to(pos[l[1]]) * 1.25)
 			joined += 1
 	_g_pos = pos
 	_g_adj = adj
 	_g_w = w
 	if OS.is_debug_build() and "--maproute" in OS.get_cmdline_user_args():
-		print("MAPROUTE graph %d points, %d dead ends joined" % [pos.size(), joined])
+		print("MAPROUTE graph %d points, %d joins" % [pos.size(), joined])
 	set_deferred("_g_ready", true)
+
+
+static func _g_link(adj: Array, w: Array, a: int, b: int, c: float) -> void:
+	if a == b:
+		return
+	var aa: PackedInt32Array = adj[a]
+	aa.append(b)
+	adj[a] = aa
+	var wa: PackedFloat32Array = w[a]
+	wa.append(c)
+	w[a] = wa
+	var bb: PackedInt32Array = adj[b]
+	bb.append(a)
+	adj[b] = bb
+	var wb: PackedFloat32Array = w[b]
+	wb.append(c)
+	w[b] = wb
+
+
+static func _g_unlink(adj: Array, w: Array, a: int, b: int) -> void:
+	for e in [[a, b], [b, a]]:
+		var nb: PackedInt32Array = adj[e[0]]
+		var k := nb.find(e[1])
+		if k < 0:
+			continue
+		nb.remove_at(k)
+		adj[e[0]] = nb
+		var ww: PackedFloat32Array = w[e[0]]
+		ww.remove_at(k)
+		w[e[0]] = ww
 
 
 ## The piece of road nearest a point: [its two ends' nodes, the point on it, how dear it is per metre], or [].

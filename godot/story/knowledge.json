@@ -3,31 +3,37 @@
  "topics": [
   {
    "key": "night",
+   "needs": "raghavan_dead",
    "en": "The night Raghavan sir was killed",
    "ta": "ராகவன் சார் கொல்லப்பட்ட ராத்திரி"
   },
   {
    "key": "person:raghavan",
+   "needs": "raghavan_dead",
    "en": "Raghavan sir",
    "ta": "ராகவன் சார்"
   },
   {
    "key": "person:suresh",
+   "needs": "raghavan_dead",
    "en": "Suresh Kumar",
    "ta": "சுரேஷ் குமார்"
   },
   {
    "key": "person:karthik",
+   "needs": "arrested",
    "en": "What people say about me",
    "ta": "என்னைப் பத்தி என்ன சொல்றாங்க"
   },
   {
    "key": "place:office",
+   "needs": "raghavan_dead",
    "en": "The Raghavan Developers office",
    "ta": "ராகவன் டெவலப்பர்ஸ் ஆபீஸ்"
   },
   {
    "key": "vehicle:white_suv",
+   "needs": "raghavan_dead",
    "en": "Raghavan sir's white SUV",
    "ta": "ராகவன் சார் வெள்ளை எஸ்யூவி"
   },

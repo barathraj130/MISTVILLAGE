@@ -65,6 +65,8 @@ const Hide := preload("res://scripts/story/hide.gd")
 const Dvr := preload("res://scripts/story/dvr.gd")
 const News := preload("res://scripts/story/news.gd")
 const Doorbell := preload("res://scripts/story/doorbell.gd")
+const Crowd := preload("res://scripts/city/crowd.gd")
+const Hud := preload("res://scripts/ui/hud_style.gd")
 const Keypad := preload("res://scripts/story/keypad.gd")
 const Jigsaw := preload("res://scripts/story/jigsaw.gd")
 const Pattern := preload("res://scripts/story/pattern.gd")
@@ -341,6 +343,8 @@ func tr_(d) -> String:
 
 # ---- the flow ----
 func _process(dt: float) -> void:
+	if city and car and room == null:
+		_put_up_signs(dt)
 	if room != null and city and city.walker and city.walker.global_position.y < room.global_position.y - 3.0:
 		var back := _mark("door")                        # (fallen out of a room somehow: back inside, by its door)
 		if back == null:
@@ -644,6 +648,9 @@ func _next() -> void:
 		for a in OS.get_cmdline_user_args():          # (testing: --storyfrom=N starts the chapter at step N)
 			if a.begins_with("--storyfrom="):
 				step = int(a.get_slice("=", 1)) - 1
+		for i in range(0, mini(step + 1, data["steps"].size())):   # (begun past a step that tells the later ones
+			if data["steps"][i].has("set_flag") and not data["steps"][i].has("when"):   #  something: a save from
+				flags[str(data["steps"][i]["set_flag"])] = true                         #  before it had the flag)
 	step += 1
 	t_step = 0.0
 	line_i = 0
@@ -3890,6 +3897,149 @@ func _park_vehicle(v: Array) -> void:
 		city.walker.spawn_at(side + out * 0.4 + Vector3.UP * 0.1, at + d * 2.0)
 
 
+## A place's own face on an ordinary building ("sign" in its place: the bank's board over the door, its ATM by it), put
+## up once he's near enough for the street there to be loaded (the user, 2026-12-26: "the building doesn't look like
+## a bank").
+var _sign_test := ""                             # (testing, --signat=PLACE[,PLACE…]: taken to each place's parking
+var _sign_wait := 0.0                            #  in turn, its sign and its people pictured, then quit)
+
+
+func _put_up_signs(dt: float) -> void:
+	_sign_t -= dt
+	if _sign_test == "" and _sign_wait == 0.0:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--signat="):
+				_sign_test = a.get_slice("=", 1)
+				_sign_wait = 12.0
+	if _sign_test != "" or _sign_wait > 0.0:
+		_sign_wait -= dt
+		if _sign_wait <= 0.0:
+			if _sign_test == "":
+				get_tree().quit()
+				return
+			var k := _sign_test.get_slice(",", 0)
+			_sign_test = _sign_test.substr(k.length() + 1)
+			var pk: Array = data["places"][k].get("park", [float(data["places"][k]["x"]), float(data["places"][k]["z"]), 0.0, 1.0])
+			_start_at(pk)
+			print("STORY signtest: at %s" % k)
+			_sign_wait = 14.0
+	if _sign_t > 0.0 or city.get("streamer") == null:
+		return
+	_sign_t = 2.0
+	var me: Node3D = city.walker if city.walker else car
+	for k in data["places"]:
+		var pl: Dictionary = data["places"][k]
+		if not pl.has("sign") or _signs.has(k):
+			continue
+		if Vector2(me.global_position.x - float(pl["x"]), me.global_position.z - float(pl["z"])).length() > 160.0:
+			continue
+		var d := _door_find(str(k))
+		if d.is_empty():
+			continue
+		_signs[k] = _sign_board(d, pl["sign"])
+		print("STORY sign up at %s" % str(k))
+		if "--doorshot" in OS.get_cmdline_user_args():
+			_sign_pic(str(k), d)
+
+
+func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
+	var out: Vector3 = d["out"]
+	var wall: Vector3 = (d["pos"] as Vector3) - out * 0.7
+	var root := Node3D.new()
+	city.add_child(root)
+	root.global_position = wall
+	root.look_at(wall - out, Vector3.UP)                  # (its -Z into the wall: its face, +Z, to the street)
+	var col := Color(float(sg.get("color", [0.05, 0.38, 0.22])[0]), float(sg.get("color", [0.05, 0.38, 0.22])[1]),
+		float(sg.get("color", [0.05, 0.38, 0.22])[2]))
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = col
+	bm.roughness = 0.5
+	var board := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	bx.size = Vector3(float(sg.get("w", 4.6)), 1.0, 0.12)
+	board.mesh = bx
+	board.material_override = bm
+	root.add_child(board)
+	board.position = Vector3(0.0, 3.05, 0.1)
+	var trim := MeshInstance3D.new()                    # (a light strip under it)
+	var tb := BoxMesh.new()
+	tb.size = Vector3(bx.size.x, 0.06, 0.16)
+	trim.mesh = tb
+	var tm := StandardMaterial3D.new()
+	tm.albedo_color = Color(1.0, 0.95, 0.8)
+	tm.emission_enabled = true
+	tm.emission = Color(1.0, 0.92, 0.7)
+	tm.emission_energy_multiplier = 1.2
+	trim.material_override = tm
+	root.add_child(trim)
+	trim.position = Vector3(0.0, 2.52, 0.12)
+	var lines := [[str(sg.get("en", "")), 0.17, 3.2], [str(sg.get("ta", "")), 0.13, 2.82]]
+	for ln in lines:
+		if str(ln[0]) == "":
+			continue
+		var lb := Label3D.new()
+		lb.font = Hud.font(700)                          # (Inter, with Noto Sans Tamil for the Tamil line)
+		lb.text = str(ln[0])
+		lb.font_size = 160                               # (big type, scaled down: sharp, the Tamil letters readable)
+		lb.pixel_size = float(ln[1]) / 100.0
+		var tw: float = lb.font.get_string_size(lb.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 160).x * lb.pixel_size
+		if tw > bx.size.x * 0.92:                        # (a long line made smaller to fit the board)
+			lb.pixel_size *= bx.size.x * 0.92 / tw
+		lb.outline_size = 0
+		lb.modulate = Color(1, 1, 1)
+		lb.double_sided = false
+		root.add_child(lb)
+		lb.position = Vector3(0.0, float(ln[2]), 0.17)
+	if sg.get("atm", false):                             # the ATM kiosk by the door: a lit box, its screen, "ATM"
+		var k := MeshInstance3D.new()
+		var kb := BoxMesh.new()
+		kb.size = Vector3(1.3, 2.3, 1.1)
+		k.mesh = kb
+		var km := StandardMaterial3D.new()
+		km.albedo_color = Color(0.93, 0.93, 0.9)
+		k.material_override = km
+		root.add_child(k)
+		k.position = Vector3(2.4, 1.15, 0.55)
+		var band := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(1.32, 0.35, 1.12)
+		band.mesh = bb
+		band.material_override = bm
+		root.add_child(band)
+		band.position = Vector3(2.4, 2.1, 0.55)
+		var al := Label3D.new()
+		al.text = "ATM"
+		al.font_size = 64
+		al.pixel_size = 0.004
+		al.outline_size = 0
+		root.add_child(al)
+		al.position = Vector3(2.4, 2.1, 1.12)
+		var scr := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(0.5, 0.4, 0.02)
+		scr.mesh = sb
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color(0.1, 0.3, 0.5)
+		sm.emission_enabled = true
+		sm.emission = Color(0.2, 0.5, 0.8)
+		scr.material_override = sm
+		root.add_child(scr)
+		scr.position = Vector3(2.4, 1.35, 1.11)
+	if int(sg.get("crowd", 0)) > 0:                      # people at its front: waiting for a table, talking after a meal
+		var body := StaticBody3D.new()                   #  (crowd.gd's people, standing and talking; solid)
+		root.add_child(body)
+		var spots := [[-2.2, 1.6, 0.6], [-1.5, 1.9, -2.4], [1.8, 1.4, 3.1], [2.6, 2.0, -1.6], [-3.2, 2.6, 1.2],
+			[0.9, 2.8, 2.6], [3.4, 2.9, -2.8], [-0.6, 3.3, 0.2], [-3.6, 1.3, 2.0], [1.2, 2.2, -0.4]]
+		for i in mini(int(sg["crowd"]), spots.size()):
+			var mk := Node3D.new()
+			mk.name = "Crowd_%s_%d" % ["talk" if i % 3 != 2 else "stand", i]
+			root.add_child(mk)
+			mk.position = Vector3(float(spots[i][0]), 0.0, float(spots[i][1]))
+			mk.rotation.y = float(spots[i][2])
+		Crowd.fill(root, body, "front_" + str(sg.get("en", "")), 1.0)
+	return root
+
+
 ## Come by road to a place with a room ("start": "door"): not put inside from the saddle. He gets off where he
 ## parked, a ring stands at the building's door, he walks to it, E and he's in. After, out at that same door on foot,
 ## his vehicle where he left it (the user, 2026-12-26: "make the proper process like parking, make the mark in door to
@@ -3899,6 +4049,9 @@ var _door := {}                                  # the door he's walking to: pos
 var _door_in := {}                               # the door he went in by (out by it again)
 var _prev_do := ""
 var _door_again := false
+var _doors := {}                                 # place → its door, once found
+var _signs := {}                                 # place → the sign put up over its door
+var _sign_t := 0.0
 
 
 func _door_start() -> bool:
@@ -3955,9 +4108,43 @@ func _door_start() -> bool:
 ## The door of the building at a place: the wall of the building nearest where he parks (the one the place stands in,
 ## first), the point on it nearest the parking, a step out from it on the ground.
 func _door_find(key: String) -> Dictionary:
+	if _doors.has(key):                                  # (worked out once: the ring and the sign over it agree)
+		return _doors[key]
+	var d := _door_search(key)
+	if not d.is_empty():
+		_doors[key] = d
+	return d
+
+
+func _door_search(key: String) -> Dictionary:
 	if not data["places"].has(key) or city.get("streamer") == null:
 		return {}
 	var s = city.streamer
+	if data["places"][key].has("door"):                  # (a building of its own, a landmark: its door as written,
+		var dr: Array = data["places"][key]["door"]       #  the office's glass doors across its forecourt — the user,
+		var dp := Vector3(float(dr[0]), 0.0, float(dr[1]))   #  2026-12-26: the ring went on the house opposite)
+		var dg: float = s.ground_near(dp.x, car.global_position.y, dp.z, 1.5, 3.0)   # (the forecourt by the car, not
+		if is_nan(dg):                                                                #  the canopy's roof over it)
+			dg = s.height_at(dp.x, dp.z)
+		dp.y = dg if not is_nan(dg) else car.global_position.y
+		return {"pos": dp, "out": Vector3(float(dr[2]), 0.0, float(dr[3])).normalized()}
+	var pp := place_pos(key)
+	for lm in s.landmarks:                               # (a landmark the place stands in, with a door of its own: the
+		if not lm.has("door"):                           #  grand hotel's lobby; as city_doors.gd door_near reads it)
+			continue
+		if Vector2(float(lm["x"]) - pp.x, float(lm["z"]) - pp.z).length() > 45.0:
+			continue
+		var c := cos(float(lm["yaw"]))
+		var sn := sin(float(lm["yaw"]))
+		var bx: float = lm["door"][0]
+		var gz: float = -float(lm["door"][1])
+		var out := Vector3(sn, 0, c)
+		var lp := Vector3(float(lm["x"]) + bx * c + gz * sn, 0.0, float(lm["z"]) - bx * sn + gz * c) + out * 0.7
+		var lg: float = s.ground_near(lp.x, car.global_position.y, lp.z, 1.5, 3.0)
+		if is_nan(lg):
+			lg = s.height_at(lp.x, lp.z)
+		lp.y = lg if not is_nan(lg) else car.global_position.y
+		return {"pos": lp, "out": out}
 	var anchor := stop_pos(key)
 	var here := Vector2(anchor.x, anchor.z)
 	if Vector2(car.global_position.x, car.global_position.z).distance_to(here) < 40.0:
@@ -4080,6 +4267,27 @@ func _out_by_door() -> bool:
 	if "--doorshot" in OS.get_cmdline_user_args():
 		get_tree().create_timer(2.0).timeout.connect(_door_pic.bind("door_out"))
 	return true
+
+
+## (testing, --doorshot) A picture of a place's front with its sign, from across its footpath, then the camera back.
+var _pic_busy := false
+func _sign_pic(k: String, d: Dictionary) -> void:
+	await get_tree().create_timer(2.5).timeout          # (its people loaded, standing)
+	while _pic_busy:
+		await get_tree().process_frame
+	_pic_busy = true
+	var was := get_viewport().get_camera_3d()
+	var cam := Camera3D.new()
+	city.add_child(cam)
+	var at: Vector3 = (d["pos"] as Vector3) + (d["out"] as Vector3) * 8.0 + Vector3.UP * 1.7
+	cam.look_at_from_position(at, (d["pos"] as Vector3) + Vector3.UP * 1.8, Vector3.UP)
+	cam.current = true
+	await get_tree().process_frame
+	await _door_pic("sign_" + k)
+	cam.queue_free()
+	if was:
+		was.current = true
+	_pic_busy = false
 
 
 func _door_pic(name: String) -> void:

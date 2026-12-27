@@ -2852,6 +2852,16 @@ func _process(dt: float) -> void:
 				if a.contains("="):
 					wp.secs = float(a.get_slice("=", 1))
 				add_child(wp)
+			if a == "--topicprobe" and not _sfv_started:     # (tests/topic_probe.gd: what can be asked, now)
+				_sfv_started = true
+				var tpp: Node = load("res://tests/topic_probe.gd").new()
+				tpp.city = self
+				add_child(tpp)
+			if a == "--routeprobe" and not _sfv_started:     # (tests/route_probe.gd: every story drive's route on the map)
+				_sfv_started = true
+				var rtp: Node = load("res://tests/route_probe.gd").new()
+				rtp.city = self
+				add_child(rtp)
 			if a == "--reverseprobe" and not _sfv_started:   # (tests/reverse_probe.gd: how soon reverse comes on)
 				_sfv_started = true
 				var rp: Node = load("res://tests/reverse_probe.gd").new()

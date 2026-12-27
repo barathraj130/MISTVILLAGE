@@ -1036,11 +1036,12 @@ def dev_office(T):
         box((x, y + 0.18, 1.02), (0.5, 0.005, 0.28), screen)
         box((x, y - 0.1, 0.77), (0.45, 0.15, 0.02), mat("keyboard", (0.08, 0.08, 0.09), 0.4))
         office_chair(x, y - 0.6, 0.0)
-    table(1.4, -2.4, 1.0, 0.6, 0.75, mat("desk_top", (0.75, 0.68, 0.55), 0.5), steel)   # Karthik's desk
-    box((1.25, -2.45, 0.76), (0.075, 0.15, 0.01), mat("phone_black", (0.02, 0.02, 0.025), 0.15), 0.003)
-    box((1.55, -2.3, 0.77), (0.04, 0.03, 0.03), mat("charger_white", (0.93, 0.93, 0.9), 0.4))
+    # Karthik's desk: left of the door, out of the way in and out (it stood in the doorway's path, the user 2026-12-26)
+    table(-0.3, -2.4, 1.0, 0.6, 0.75, mat("desk_top", (0.75, 0.68, 0.55), 0.5), steel)
+    box((-0.45, -2.45, 0.76), (0.075, 0.15, 0.01), mat("phone_black", (0.02, 0.02, 0.025), 0.15), 0.003)
+    box((-0.15, -2.3, 0.77), (0.04, 0.03, 0.03), mat("charger_white", (0.93, 0.93, 0.9), 0.4))
     # (his steel tumbler, the fuel slips and a pen are things he can pick up: story/interactables.json "inspect")
-    office_chair(1.4, -1.9, math.pi)
+    office_chair(-0.3, -1.9, math.pi)
     # Raghavan's cabin, back left behind glass with a frosted band, a wooden door
     box((-0.7, -0.2, h / 2), (0.06, 0.06, h), steel)
     box((-2.6, -0.2, h / 2), (3.8, 0.02, h), glass)
@@ -1076,7 +1077,7 @@ def dev_office(T):
     mark("visitor_l", -3.4, 0.85, 0.0)
     mark("visitor_r", -2.4, 0.85, 0.0)
     mark("suresh", -1.6, 1.9, math.pi / 2)
-    mark("karthik_desk", 1.4, -1.75, math.pi)
+    mark("karthik_desk", -0.3, -1.75, math.pi)
     mark("suresh_desk", 2.6, 0.2, 0.0)
     mark("reception", 4.05, -1.75, math.pi / 2)
     mark("door", 1.8, -3.0, 0.0)
@@ -1084,7 +1085,7 @@ def dev_office(T):
     shot("raghavan", (-2.6, 1.0, 1.35), (-2.9, 2.85, 1.25))
     shot("karthik", (-2.7, 2.6, 1.45), (-3.4, 0.85, 1.2))
     shot("suresh", (-2.2, 1.0, 1.5), (-1.6, 1.9, 1.5))
-    shot("desk", (0.4, -3.0, 1.6), (1.4, -2.2, 0.9))
+    shot("desk", (-1.3, -3.0, 1.6), (-0.3, -2.2, 0.9))
     shot("hall", (4.0, -3.2, 2.2), (-1.0, 1.2, 1.0))
 
 
