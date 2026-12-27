@@ -108,6 +108,39 @@ def ramp():
     R.box((rx - 1.1, py0 - 3.12, 3.35), (0.5, 0.04, 0.5), blue)     # P, VALET PARKING on its front
     R.text("P", (rx - 1.1, py0 - 3.15, 3.33), 0.38, R.mat("p_white", (1, 1, 1), 0.3, emit=(1, 1, 1), strength=2.0), "-y")
     R.text("VALET PARKING", (rx + 0.45, py0 - 3.15, 3.35), 0.2, gold, "-y")
+    # the way out to the road (the user, 2026-12-27, "give the connections to drive smoothly"): the lot stands 0.47 m
+    # under the road there and the footpath 0.17 m over it, a step of 0.64 m the car hit; a driveway rises from the
+    # mouth at about 5 degrees, over the footpath just clear of it, and eases down onto the road, wider at the street
+    # (heights measured in the game, tests/look_at.gd profile: lot +0.17, footpath +0.81, road +0.64)
+    wedge(rx, [(-15.0, 0.17, rw), (-21.9, 0.86, rw + 0.8), (-24.5, 0.86, rw + 1.4), (-25.9, 0.645, rw + 2.2)],
+          R.mat("driveway_asphalt", (0.045, 0.045, 0.05), 0.95))
+    for y in (-18.0, -20.0):                             # (the arrows out, up the slope)
+        z = 0.17 + (0.86 - 0.17) * (-15.0 - y) / 6.9 + 0.012
+        R.box((rx, y, z - 0.004), (0.14, 1.0, 0.004), white, rot=(-math.atan2(0.69, 6.9), 0, 0))
+
+
+def wedge(cx, prof, m):
+    """A solid slab along -y under a profile [(y, top z, width)]: its top, sides and ends, the floor at z 0."""
+    bm = bmesh.new()
+    rows = []
+    for y, z, w in prof:
+        rows.append([bm.verts.new((cx - w / 2, y, 0.0)), bm.verts.new((cx + w / 2, y, 0.0)),
+                     bm.verts.new((cx + w / 2, y, z)), bm.verts.new((cx - w / 2, y, z))])
+    for a, b in zip(rows, rows[1:]):
+        bm.faces.new((a[3], a[2], b[2], b[3]))          # top
+        bm.faces.new((a[0], a[3], b[3], b[0]))          # left side
+        bm.faces.new((a[1], b[1], b[2], a[2]))          # right side
+        bm.faces.new((a[0], b[0], b[1], a[1]))          # floor
+    bm.faces.new((rows[0][0], rows[0][1], rows[0][2], rows[0][3]))
+    bm.faces.new((rows[-1][3], rows[-1][2], rows[-1][1], rows[-1][0]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    R._uv_box(bm, m.get("uv_scale", 1.0) if m else 1.0, False)
+    me = bpy.data.meshes.new("Driveway")
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(m)
+    return R._link(bpy.data.objects.new("Driveway", me))
 
 
 def build():

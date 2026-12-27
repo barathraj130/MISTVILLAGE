@@ -152,7 +152,39 @@ var _dt := 1.0 / 60.0                                      # (how long the step 
 var _frame_seen := -1
 
 
+var _rw_t := 0.0
+var _rw := [0, 0, 0]                          # (testing, --flyramplog) car-checks beside a ramp, inside its walls, worst m
+
+
 func _physics_process(delta: float) -> void:
+	if "--flyramplog" in OS.get_cmdline_user_args():
+		_rw_t += delta
+		if _rw_t > 0.5:
+			_rw_t = 0.0
+			var all_r: Array = []
+			for k in streamer.loaded:
+				for r0 in (streamer.loaded[k] as Node).get_meta("roads", []):
+					for pg0 in r0.get("ramps", []):
+						if not all_r.has(pg0):
+							all_r.append(pg0)
+			for v in vehicles:
+				if not v.has("pos"):
+					continue
+				var q := Vector2(v["pos"].x, v["pos"].z)
+				if all_r.is_empty() or q.distance_to(all_r[0][0]) > 150.0:
+					continue
+				_rw[0] += 1
+				for pg in all_r:
+					var d := INF
+					for e in 4:
+						d = minf(d, q.distance_to(Geometry2D.get_closest_point_to_segment(q, pg[e], pg[(e + 1) % 4])))
+					if Geometry2D.is_point_in_polygon(q, pg) or d < 0.9:
+						_rw[1] += 1
+						_rw[2] = maxi(_rw[2], 1)
+						print("RAMPWALL car in the wall at %.1f,%.1f road %s ramps %s junction %s" % [q.x, q.y, v["road"].get("c", "?"), v["road"].has("ramps"), v["road"].has("lane_o")])
+						break
+			if Engine.get_physics_frames() % 600 < 30:
+				print("RAMPWALL checks %d inside %d" % [_rw[0], _rw[1]])
 	if "--turnstat" in OS.get_cmdline_user_args():
 		_ts_t += delta
 		if _ts_t > 10.0:
@@ -2054,6 +2086,29 @@ func _remove(v: Dictionary) -> void:
 const PARK_CLEAR := 2.6
 
 
+## The lane offset (to the left of travel) moved, in small steps towards the road's middle and past it, until a car's
+## half width (1.3 m) round it is clear of every ramp outline; as it was where none is near.
+static func _ramp_clear(ramps: Array, mid: Vector3, left: Vector3, lo: float) -> float:
+	for k in 13:
+		var o := lo - float(k) * 0.5 * signf(lo if lo != 0.0 else 1.0)
+		var q := Vector2(mid.x + left.x * o, mid.z + left.z * o)
+		var hit := false
+		for pg in ramps:
+			var poly: PackedVector2Array = pg
+			if Geometry2D.is_point_in_polygon(q, poly):
+				hit = true
+				break
+			for e in 4:
+				if q.distance_to(Geometry2D.get_closest_point_to_segment(q, poly[e], poly[(e + 1) % 4])) < 1.3:
+					hit = true
+					break
+			if hit:
+				break
+		if not hit:
+			return o
+	return lo
+
+
 static func _lane(r: Dictionary) -> float:
 	var half: float = float(r["w"]) * 0.5
 	if int(r.get("lane_o", r["o"])) == 1:                 # (+ is left: the left lane, by the kerb, not the median;
@@ -2082,7 +2137,11 @@ func _place(v: Dictionary) -> void:
 	var fwd := (b - a)
 	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
 	var left := Vector3(flat.z, 0, -flat.x)
-	var c := a.lerp(b, float(v["t"])) + left * (_lane(r) - float(v.get("pass", 0.0)) + float(v.get("aside", 0.0))) + Vector3(0, LIFT, 0)
+	var lo := _lane(r) - float(v.get("pass", 0.0)) + float(v.get("aside", 0.0))
+	var mid := a.lerp(b, float(v["t"]))
+	if r.has("ramps") and not "--noramppush" in OS.get_cmdline_user_args():   # (a flyover's ramp stands on part of this road: the lane
+		lo = _ramp_clear(r["ramps"], mid, left, lo)        #  edged over clear of its wall, the user 2026-12-27)
+	var c := mid + left * lo + Vector3(0, LIFT, 0)
 	v["pos"] = c
 	v["fwd"] = flat
 	c += v.get("off", Vector3.ZERO)

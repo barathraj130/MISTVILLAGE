@@ -286,6 +286,12 @@ func _ready() -> void:
 	for m in life_meshes:
 		life_boxes.append((m as Mesh).get_aabb() if m else AABB())
 	shrub_mesh = _gltf_mesh("res://assets/models/veg_hedgerow_bush_0_lod.gltf")
+	if not "--oldmedian" in OS.get_cmdline_user_args():   # (the street's leafy bush on the median, not the faceted far copy
+		var lb := _scene_mesh("res://assets/city_props/veg_bush1.glb")   #  of the hedgerow one: it read as green rocks)
+		if lb:
+			shrub_mesh = lb
+			if "--mediandebug" in OS.get_cmdline_user_args():
+				print("MEDIAN bush aabb ", lb.get_aabb())
 	pier_mesh = _gltf_mesh("res://assets/city_props/flyover_pier.glb")
 	fly_lamp_mesh = _gltf_mesh("res://assets/city_props/flyover_lamp.glb")
 	# parked two-wheelers (tools/twowheeler.py), four paints each
@@ -748,6 +754,35 @@ func _dead_end(roads: Array, ri: int, e: int, k: Vector2i) -> bool:
 func _roads(roads: Array, out: Dictionary, k := Vector2i.ZERO) -> void:
 	_mark_overlaps(roads)
 	_flyovers(roads, out)
+	if not (out.get("fly_ramps", []) as Array).is_empty() and not "--oldfly" in OS.get_cmdline_user_args():
+		for r in roads:                                  # (the ramps a ground road runs beside: traffic keeps its lane
+			if r.get("fly", false):                      #  clear of their walls, city_traffic.gd _place)
+				continue
+			var rp3: PackedFloat32Array = r["p"]
+			var reach := float(r["w"]) * 0.5 + 3.0
+			var near_r: Array = []
+			for poly in out["fly_ramps"]:
+				for q in rp3.size() / 3:
+					var pt := Vector2(rp3[q * 3], rp3[q * 3 + 2])
+					var pg: PackedVector2Array = poly
+					var dmin := INF
+					for e in 4:
+						dmin = minf(dmin, pt.distance_to(Geometry2D.get_closest_point_to_segment(pt, pg[e], pg[(e + 1) % 4])))
+					if dmin < reach or Geometry2D.is_point_in_polygon(pt, pg):
+						near_r.append(pg)
+						break
+			if not near_r.is_empty():
+				r["ramps"] = near_r
+	if "--flyramplog" in OS.get_cmdline_user_args():      # (testing: ground roads whose middle runs inside a ramp's walls)
+		for r in roads:
+			if r.get("fly", false):
+				continue
+			var rp2: PackedFloat32Array = r["p"]
+			for q in rp2.size() / 3:
+				var pt := Vector2(rp2[q * 3], rp2[q * 3 + 2])
+				var din := _in_ramp(out, pt, 0.0)
+				if din >= 0.0:
+					print("FLYRAMP road %s w %.1f point %.1f,%.1f is %.1f m inside a ramp, edge=%s" % [r["c"], float(r["w"]), pt.x, pt.y, din, r.has("edge")])
 	var joins := _joins(roads)
 	var patches: Array = joins["patches"]
 	var tsurf: Dictionary = surfaces.get("%d,%d" % [k.x, k.y], {}) if not "--allasphalt" in OS.get_cmdline_user_args() else {}
@@ -1239,6 +1274,8 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 	var panel_b := Color(0.42, 0.41, 0.39)
 	var fly_legs: Array = []                        # (the gates' legs: nobody stands, nothing's parked there)
 	out["fly_legs"] = fly_legs
+	var fly_ramps: Array = []                       # (the ramps' solid walls on the ground: [a, b, half width], kept clear)
+	out["fly_ramps"] = fly_ramps
 	var piers: Array = []
 	var lamps2: Array = []
 	var pools2: Array = []                          # (the light each flyover lamp throws on the deck: lamp_pool)
@@ -1279,6 +1316,12 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 			var sd := Vector3(dir.z, 0, -dir.x)            # one side; the other is -sd
 			var ea := a.y - lift - g[i]
 			var eb := b.y - lift - g[i + 1]
+			if minf(ea, eb) < 4.5 and maxf(ea, eb) > 0.25:  # (a car stood half in the wall: the user, 2026-12-27): its outline
+				var la4 := a + lefts[i] * (hls[i] + 0.4)
+				var lb4 := b + lefts[i + 1] * (hls[i + 1] + 0.4)
+				var ra4 := a - lefts[i] * (hrs[i] + 0.4)
+				var rb4 := b - lefts[i + 1] * (hrs[i + 1] + 0.4)
+				fly_ramps.append(PackedVector2Array([Vector2(la4.x, la4.z), Vector2(lb4.x, lb4.z), Vector2(rb4.x, rb4.z), Vector2(ra4.x, ra4.z)]))
 			for s in [1.0, -1.0]:
 				var side: Vector3 = sd * s
 				var na: Vector3 = lefts[i] * s
@@ -1313,8 +1356,13 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 				var oa := a + na * (ha + 0.38)
 				var ob := b + nb * (hb + 0.38)
 				if ea > 2.5 and eb > 2.5:
-					_quad(t, oa, ob, ob + Vector3(0, -0.56, 0), oa + Vector3(0, -0.56, 0), side, girder,
+					var fascia := girder if "--oldfly" in OS.get_cmdline_user_args() else Color(0.8, 0.79, 0.76)
+					_quad(t, oa, ob, ob + Vector3(0, -0.56, 0), oa + Vector3(0, -0.56, 0), side, fascia,
 						Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+					if not "--oldfly" in OS.get_cmdline_user_args():   # (the deck's edge: a pale precast fascia, a dark
+						var dj := side * 0.012                   #  drip groove along its foot, the user 2026-12-27)
+						_quad(t, oa + Vector3(0, -0.46, 0) + dj, ob + Vector3(0, -0.46, 0) + dj, ob + Vector3(0, -0.52, 0) + dj,
+							oa + Vector3(0, -0.52, 0) + dj, side, Color(0.2, 0.19, 0.18), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 					var ua := a + na * (ha - 0.82) + Vector3(0, -1.6, 0)
 					var ub := b + nb * (hb - 0.82) + Vector3(0, -1.6, 0)
 					_quad(t, oa + Vector3(0, -0.56, 0), ob + Vector3(0, -0.56, 0), ub, ua, (side + Vector3.DOWN).normalized(), girder,
@@ -1328,8 +1376,47 @@ func _flyovers(roads: Array, out: Dictionary) -> void:
 						var pb := oa.lerp(ob, f1)
 						var ga := lerpf(g[i], g[i + 1], f0) - 0.4
 						var gb := lerpf(g[i], g[i + 1], f1) - 0.4
-						var col := panel_a if int((along + L * f0) / 1.5) % 3 != 0 else panel_b
-						_quad(t, pa, pb, Vector3(pb.x, gb, pb.z), Vector3(pa.x, ga, pa.z), side, col,
+						if "--oldfly" in OS.get_cmdline_user_args():
+							var col := panel_a if int((along + L * f0) / 1.5) % 3 != 0 else panel_b
+							_quad(t, pa, pb, Vector3(pb.x, gb, pb.z), Vector3(pa.x, ga, pa.z), side, col,
+								Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+							continue
+						# the ramp's retaining wall finished as one is built (the user, 2026-12-27, "engineer the bridge
+						# finishing good"): a pale coping band under the crash barrier standing a little proud, precast
+						# panels in a grid of two shades below it, a darker plinth at the foot
+						var colk := int((along + L * f0) / 1.5)
+						if q == 0 and minf(ea, eb) > 1.8 and "--flyramplog" in OS.get_cmdline_user_args():
+							print("FLYRAMP wall at %.1f,%.1f facing %.2f,%.2f height %.1f" % [pa.x, pa.z, side.x, side.z, pa.y - ga])
+						var out4 := side * 0.05
+						var cop := 0.38
+						var plinth := 0.6
+						_quad(t, pa + out4, pb + out4, pb + out4 + Vector3(0, -cop, 0), pa + out4 + Vector3(0, -cop, 0), side, Color(0.86, 0.85, 0.82),
+							Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+						_quad(t, pa + out4 + Vector3(0, -cop, 0), pb + out4 + Vector3(0, -cop, 0), pb + Vector3(0, -cop, 0), pa + Vector3(0, -cop, 0),
+							Vector3.DOWN, girder, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)   # (its drip edge)
+						var ta := pa.y - cop
+						var tb := pb.y - cop
+						var la := ga + plinth
+						var lb := gb + plinth
+						var jd := (pb - pa).normalized() * 0.03        # (the joint at the panel column's start, top to plinth)
+						_quad(t, Vector3(pa.x, ta, pa.z) - jd + side * 0.012, Vector3(pa.x, ta, pa.z) + jd + side * 0.012,
+							Vector3(pa.x, la, pa.z) + jd + side * 0.012, Vector3(pa.x, la, pa.z) - jd + side * 0.012, side, Color(0.22, 0.21, 0.2),
+							Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+						var row := 0
+						while row < 12 and (ta - row * 1.5 > la + 0.02 or tb - row * 1.5 > lb + 0.02):
+							var y0a := maxf(ta - row * 1.5, la)
+							var y0b := maxf(tb - row * 1.5, lb)
+							var y1a := maxf(ta - (row + 1) * 1.5, la)
+							var y1b := maxf(tb - (row + 1) * 1.5, lb)
+							var shade := Color(0.7, 0.68, 0.64) if (colk + row) % 2 == 0 else Color(0.56, 0.55, 0.52)
+							_quad(t, Vector3(pa.x, y0a, pa.z), Vector3(pb.x, y0b, pb.z), Vector3(pb.x, y1b, pb.z), Vector3(pa.x, y1a, pa.z), side, shade,
+								Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+							var j := side * 0.012                    # (the joint under the panel, a dark line)
+							_quad(t, Vector3(pa.x, y1a + 0.03, pa.z) + j, Vector3(pb.x, y1b + 0.03, pb.z) + j, Vector3(pb.x, y1b - 0.03, pb.z) + j,
+								Vector3(pa.x, y1a - 0.03, pa.z) + j, side, Color(0.22, 0.21, 0.2), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+							row += 1
+						_quad(t, Vector3(pa.x, minf(la, pa.y), pa.z) + out4 * 0.6, Vector3(pb.x, minf(lb, pb.y), pb.z) + out4 * 0.6,
+							Vector3(pb.x, gb, pb.z) + out4 * 0.6, Vector3(pa.x, ga, pa.z) + out4 * 0.6, side, Color(0.34, 0.33, 0.31),
 							Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 					if minf(ea, eb) > 0.9 and not "--oldfly" in OS.get_cmdline_user_args():   # (solid, as it looks)
 						var ba := Vector3(oa.x, g[i] - 0.4, oa.z)
@@ -1608,12 +1695,27 @@ static func _road_y(x: float, z: float, segs: Array) -> float:
 	return best
 
 
-## Is this where a leg of a flyover's gate stands?
+## Is this where a leg of a flyover's gate stands, or in (or within a car's width of) a flyover's ramp walls?
 static func _by_leg(out: Dictionary, x: float, z: float) -> bool:
 	for l in out.get("fly_legs", []):
 		if (l as Vector2).distance_squared_to(Vector2(x, z)) < 2.6:
 			return true
-	return false
+	if "--oldfly" in OS.get_cmdline_user_args():
+		return false
+	return _in_ramp(out, Vector2(x, z), 1.6) >= 0.0
+
+
+## How far inside a flyover ramp's outline (with a margin round it) this point is, or -1 when it isn't.
+static func _in_ramp(out: Dictionary, q: Vector2, margin: float) -> float:
+	for rp in out.get("fly_ramps", []):
+		var poly: PackedVector2Array = rp
+		var inside := Geometry2D.is_point_in_polygon(q, poly)
+		var d := INF
+		for e in 4:
+			d = minf(d, q.distance_to(Geometry2D.get_closest_point_to_segment(q, poly[e], poly[(e + 1) % 4])))
+		if inside or d < margin:
+			return d + margin if inside else margin - d
+	return -1.0
 
 
 ## A solid block: its middle, half its two level sides, half its height.
@@ -1708,8 +1810,18 @@ func _medians(roads: Array, out: Dictionary) -> void:
 					Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 				faces.append_array([a + side, b + side, b + side + up, a + side, b + side + up, a + side + up])
 			faces.append_array([a + sd + up, b + sd + up, b - sd + up, a + sd + up, b - sd + up, a - sd + up])
-			if int(a0 / 3.0) != int(along / 3.0):            # a shrub every 3 m
-				plants.append(Transform3D(Basis(Vector3.UP, a0).scaled(Vector3.ONE * 0.28), (a + b) * 0.5 + up - Vector3(0, 0.08, 0)))
+			if "--oldmedian" in OS.get_cmdline_user_args():
+				if int(a0 / 3.0) != int(along / 3.0):
+					plants.append(Transform3D(Basis(Vector3.UP, a0).scaled(Vector3.ONE * 0.28), (a + b) * 0.5 + up - Vector3(0, 0.08, 0)))
+			else:                                            # a planted hedge along the top: a bush every 1.4 m of a few
+				var k0 := int(a0 / 1.4)                      #  sizes, fuller and wider than tall (the user, 2026-12-27: the
+				var k1 := int(along / 1.4)                   #  lone small ones read as green rocks)
+				for k in range(k0, k1):
+					var fk := (float(k) * 1.4 - a0) / maxf(along - a0, 0.01)
+					var h01 := fposmod(sin(float(k) * 12.9898) * 43758.5453, 1.0)
+					var sc := 0.62 + 0.18 * h01
+					plants.append(Transform3D(Basis(Vector3.UP, float(k) * 2.4).scaled(Vector3(sc * 1.25, sc, sc * 1.25)),
+						a.lerp(b, clampf(fk, 0.0, 1.0)) + up + Vector3(0, 0.06, 0)))
 		# end caps where the median stops
 	if (t[0] as PackedVector3Array).is_empty():
 		return
@@ -1788,12 +1900,17 @@ func _half_median(r: Dictionary, t: Array, faces: PackedVector3Array, plants: Ar
 			_quad(t, kb - dn, mb - dn, mb + up, kb + up, fw, yellow, z, z, z, z, z)
 			faces.append_array([kb, mb, mb + up, kb, mb + up, kb + up])
 		if fw.x + fw.z * 0.01 > 0.0:                          # (the shrubs, every 3 m down the middle: one road plants them)
-			for i in range(ceili(a0 / 3.0), ceili(along / 3.0)):
-				var f := (i * 3.0 - a0) / (along - a0)
+			var old_m := "--oldmedian" in OS.get_cmdline_user_args()
+			var gap := 3.0 if old_m else 1.4                     # (a fuller hedge, bushes of a few sizes: the user
+			for i in range(ceili(a0 / gap), ceili(along / gap)):  #  2026-12-27, the lone small ones read as rocks)
+				var f := (i * gap - a0) / (along - a0)
 				var pl := ma.lerp(mb, f)
 				if _in_junction(pl.x, pl.z, jtris):                 # (a long piece reaching out into one)
 					continue
-				plants.append(Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * 0.28), pl + up - Vector3(0, 0.08, 0)))
+				var h01 := fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
+				var sc := 0.62 + 0.18 * h01
+				var sv := Vector3.ONE * 0.28 if old_m else Vector3(sc * 1.25, sc, sc * 1.25)
+				plants.append(Transform3D(Basis(Vector3.UP, i * 1.7).scaled(sv), pl + up - Vector3(0, 0.08 if old_m else -0.06, 0)))
 
 
 ## Facade blocks for every footprint (into "near" or, for designed buildings, "far"), designed buildings as
@@ -2308,7 +2425,8 @@ func _walks(walks: Array, out: Dictionary, g: Array, dark_lanes := PackedVector2
 		shape.set_faces(faces)
 		shape.backface_collision = true                  # (some strips' faces wind downwards: one-sided, people
 		out["walk_shape"] = shape                        #  sank through them to the ground, legs in the footpath)
-	if not lamps.is_empty():
+	lamps = lamps.filter(func(x: Transform3D) -> bool: return not _in_driveway(x.origin.x, x.origin.z))   # (none on a
+	if not lamps.is_empty():                             #  landmark's driveway: one stood in the hotel's, 2026-12-27)
 		var mm := _MM.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = lamp_mesh

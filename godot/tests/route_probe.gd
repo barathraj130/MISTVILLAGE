@@ -16,6 +16,31 @@ func _process(_dt: float) -> void:
 
 func _run() -> void:
 	var map = city.map
+	for arg in OS.get_cmdline_user_args():               # (--routedump=from>to: that one route's points, every 50 m)
+		if arg.begins_with("--routedump="):
+			var P: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://story/slice.json"))["places"]
+			var ft := arg.get_slice("=", 1).split(">")
+			map._g_busy = true
+			map.route = PackedVector2Array()
+			map.pin = _stop(P[ft[1]])
+			map._route_job(_stop(P[ft[0]]), _stop(P[ft[1]]))
+			for w in 600:                                # (worked out on a worker: till it's there)
+				await get_tree().process_frame
+				map._g_busy = true
+				if map.route.size() > 1:
+					break
+			var rr: PackedVector2Array = map.route
+			var acc := 0.0
+			var next := 0.0
+			for k in rr.size():
+				if k > 0:
+					acc += rr[k].distance_to(rr[k - 1])
+				if acc >= next:
+					print("ROUTEDUMP %.0f m  %.1f,%.1f" % [acc, rr[k].x, rr[k].y])
+					next += 50.0
+			print("ROUTEDUMP total %.0f m" % acc)
+			get_tree().quit()
+			return
 	for f in ["prologue", "fluxora", "slice"]:
 		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://story/%s.json" % f))
 		var P: Dictionary = d["places"]

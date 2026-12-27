@@ -2991,18 +2991,25 @@ func _fire_step(dt: float) -> void:
 		_smoke.initial_velocity_min = 0.8
 		_smoke.initial_velocity_max = 1.6
 		_smoke.gravity = Vector3(0, 0.4, 0)
-		_smoke.scale_amount_min = 0.6
-		_smoke.scale_amount_max = 1.8
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.8, 0.8)
-		var sm := StandardMaterial3D.new()
-		sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		sm.albedo_color = Color(0.12, 0.11, 0.1, 0.45)
-		sm.vertex_color_use_as_albedo = true
-		qm.material = sm
-		_smoke.mesh = qm
+		_smoke.scale_amount_min = 0.7
+		_smoke.scale_amount_max = 1.3
+		_smoke.local_coords = false                  # (left in the air as it rises, not dragged with the car)
+		_smoke.damping_min = 0.4
+		_smoke.damping_max = 0.9
+		_smoke.angle_min = -180.0                    # (each puff turned its own way: no rows of the same shape)
+		_smoke.angle_max = 180.0
+		# soft round puffs (vfx.gd's, as the tyre smoke), growing as they climb and fading in and out (the user,
+		# 2026-12-27: the plain squares read as boxes in the sky)
+		_smoke.mesh = preload("res://scripts/fx/vfx.gd").quad(1.1, Color(0.16, 0.15, 0.14, 0.5))
+		var grow := Curve.new()
+		grow.add_point(Vector2(0, 0.4))
+		grow.add_point(Vector2(1, 3.2))
+		_smoke.scale_amount_curve = grow
+		var fade := Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 0))
+		fade.add_point(0.15, Color(1, 1, 1, 0.9))
+		fade.set_color(fade.get_point_count() - 1, Color(1, 1, 1, 0))
+		_smoke.color_ramp = fade
 		_smoke.position = Vector3(0, 1.0, float(SPECS.get(vehicle, {}).get("l", 4.0)) * 0.3) * (1.0 if FWD > 0 else -1.0)
 		add_child(_smoke)
 	_smoke.emitting = true

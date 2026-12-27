@@ -672,6 +672,10 @@ func _next() -> void:
 		if step >= data["steps"].size():
 			return
 		cur = data["steps"][step]
+	for a in OS.get_cmdline_user_args():                 # (testing: --storyskipuntil=N skips to step N, then plays it as you
+		if a.begins_with("--storyskipuntil=") and step >= int(a.get_slice("=", 1)) and _skip:   #  would)
+			print("STORY step %d: played from here, not skipped" % step)
+			_skip = false
 	if _skip and fines:                                 # (testing: the run's trace, a line a step)
 		print("STORY step %d %s day %d %02d:%02d %s" % [step, str(cur.get("do", "")), fines.sim.day, int(fines.sim.minute) / 60 % 24,
 			int(fines.sim.minute) % 60, chapter_path.get_file()])
@@ -776,6 +780,11 @@ func _next() -> void:
 	for pk in ["park_in", "park_out"]:                  # (his two-wheeler wheeled into the workshop, off the road, while
 		if cur.has(pk):                                  #  they talk; out to the kerb for him after: the user 2026-12-21)
 			_park_vehicle(cur[pk])
+	if cur.has("car_facing"):                            # (him in it, the car turned round where it stands: up out of the
+		_park_vehicle(cur["car_facing"], false)          #  hotel's basement, its nose to the road, the user 2026-12-27)
+		if "--basementcars" in OS.get_cmdline_user_args():
+			for w in [1.0, 4.0, 8.0]:
+				get_tree().create_timer(w).timeout.connect(func(): print("BASEMENT car at %s forward %s after %.0f s" % [str(car.global_position.snapped(Vector3.ONE * 0.1)), str(car.forward().snapped(Vector3.ONE * 0.01)), w]) if w < 8.0 else get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/basement_out.jpg", 0.85))
 	if cur.get("delivery", false):                       # (an order on: the bag on his back)
 		car.set_delivery_bag(true)
 	if str(cur["do"]) == "home" and not _outfit.is_empty():   # (home: the rider jacket back on)
@@ -1309,6 +1318,11 @@ func _cast(spec: Dictionary) -> void:
 			_to_mark(act, str(d["mark"]))
 			if d.has("turn"):                            # (at the door, facing in: a visitor)
 				act.rotation.y += float(d["turn"])
+			if d.has("walk_to") and _mark(str(d["walk_to"])):   # (then on his feet to another mark, as Karthik goes:
+				var wm := _mark(str(d["walk_to"]))       #  sir from the car to the lift in the hotel's basement)
+				get_tree().create_timer(float(d.get("walk_after", 0.8))).timeout.connect(func():
+					if is_instance_valid(act) and is_instance_valid(wm):
+						act.walk_to(wm.global_position, 1.3))
 		elif d.has("prop_at"):                           # (at a stall in a prop: [x, y] as Blender has it, facing "prop_look")
 			var pa: Array = d["prop_at"]
 			var pl: Array = d.get("prop_look", [pa[0], float(pa[1]) - 2.0])
@@ -1556,6 +1570,16 @@ func _load_room(name: String, at_key: String) -> void:
 			continue
 		var cm := (load(glb) as PackedScene).instantiate() as Node3D
 		(e as Node3D).add_child(cm)
+		var ab := AABB()                                 # (each model as it was built: some lie along x; turned lengthwise
+		for mi in cm.find_children("*", "MeshInstance3D", true, false):   #  into the bay, centred, its wheels on
+			var b2: AABB = (cm.global_transform.affine_inverse() * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
+			ab = b2 if ab.size == Vector3.ZERO else ab.merge(b2)      #  the floor: the user, 2026-12-27)
+		if ab.size.x > ab.size.z:
+			cm.rotation.y = PI / 2.0
+		var cc := cm.transform.basis * ab.get_center()
+		cm.position = Vector3(-cc.x, -ab.position.y, -cc.z)
+		if "--basementcars" in OS.get_cmdline_user_args():
+			print("BASEMENT car %s size %s turned %s" % [nm, str(ab.size.snapped(Vector3.ONE * 0.01)), str(ab.size.x > ab.size.z)])
 		var cb := StaticBody3D.new()
 		var cbs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
@@ -3842,6 +3866,14 @@ func _walk_in(at_mark: String) -> void:
 			get_tree().create_timer(tt).timeout.connect(func():
 				print("WALKIN t %.2f y %s floor-hit %s" % [tt, str(city.walker.global_position.y) if city.walker else "-",
 					str(city.walker.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP, at + Vector3.DOWN * 3.0)).get("position", "none")) if city.walker else "-"]))
+		get_tree().create_timer(1.5).timeout.connect(func():   # (and two seconds of walking forward)
+			var p0: Vector3 = city.walker.global_position
+			Input.action_press("move_forward")
+			await get_tree().create_timer(1.2).timeout
+			get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/walkin_%s_walking.jpg" % at_mark, 0.8)
+			await get_tree().create_timer(0.8).timeout
+			Input.action_release("move_forward")
+			print("WALKIN walked %.2f m in 2 s" % city.walker.global_position.distance_to(p0)))
 		get_tree().create_timer(0.7).timeout.connect(func():
 			get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/walkin_%s.jpg" % at_mark, 0.8))
 		get_tree().create_timer(0.5).timeout.connect(func():
@@ -3891,8 +3923,31 @@ func _walk_out() -> void:
 
 ## [x, z, fx, fz]: his vehicle stood there, facing (fx, fz), on whatever floor is there (a workshop's slab), nobody on
 ## it; he's on his feet (off it first if he wasn't). city_test.gd holds it once it's down on its wheels.
-func _park_vehicle(v: Array) -> void:
-	if city.walker == null and city.has_method("leave_on_foot"):
+## The car set down out of a room before the street round it has loaded: held still till a ray finds the ground under
+## it (a few tries a second, ten seconds at most), then set on it there (it was left 16 m up and dropped, 2026-12-27).
+func _ground_car(at: Vector3, d: Vector3, tries: int) -> void:
+	if car == null or not is_instance_valid(car):
+		return
+	var q := PhysicsRayQueryParameters3D.create(Vector3(at.x, at.y + 40.0, at.z), Vector3(at.x, at.y - 60.0, at.z))
+	q.exclude = [car.get_rid()]
+	var hit: Dictionary = car.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() and tries < 50:
+		car.freeze = true
+		car.global_position = at + Vector3.UP * 0.45
+		get_tree().create_timer(0.2).timeout.connect(func(): _ground_car(at, d, tries + 1))
+		return
+	if not hit.is_empty():
+		at.y = float(hit["position"].y)
+	car.freeze = false
+	car.linear_velocity = Vector3.ZERO
+	car.global_transform = Transform3D(Basis.looking_at(-d, Vector3.UP), at + Vector3.UP * 0.45)
+	car.reset_physics_interpolation()
+	if "--basementcars" in OS.get_cmdline_user_args():
+		print("BASEMENT car set on the ground at %s after %d tries" % [str(at.snapped(Vector3.ONE * 0.1)), tries])
+
+
+func _park_vehicle(v: Array, off_it := true) -> void:
+	if off_it and city.walker == null and city.has_method("leave_on_foot"):
 		_walk_out()
 		var off: Vector3 = car.global_position + Vector3(car.forward().z, 0.0, -car.forward().x) * 1.2
 		city.leave_on_foot(off, car.global_position)
@@ -3906,6 +3961,12 @@ func _park_vehicle(v: Array) -> void:
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		at.y = float(hit["position"].y)
+	elif city.get("streamer") != null and city.streamer.has_method("height_at"):   # (the city still asleep round it, up
+		var hy := float(city.streamer.height_at(at.x, at.z))   #  from a room: on the ground where it's known; else the
+		if not is_nan(hy) and absf(hy) < 5000.0:            #  car is held where it is till the ground's in, _ground_car)
+			at.y = hy
+		else:
+			_ground_car.call_deferred(at, d, 0)
 	car.speed = 0.0
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
