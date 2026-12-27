@@ -12,6 +12,7 @@ extends Node
 ##   a crawl (under ~11 km/h)       they just step aside
 ## Each person is the same instance in every MultiMesh of its cell (near, far, the shadow), moved together.
 const Prof := preload("res://scripts/drive/prof.gd")
+const Knockdown := preload("res://scripts/city/knockdown.gd")
 
 const Fines := preload("res://scripts/city/fines.gd")
 const HOSPITAL := 3000                        # paid there and then, to the person (as it is settled on the street)
@@ -184,9 +185,25 @@ func _knocked(p: Dictionary, dir: Vector3, away: Vector3, spd: float) -> void:
 	var down := Transform3D(down_basis, from.origin + throw + Vector3.UP * 0.12)
 	var up := Transform3D(from.basis, from.origin + throw)
 	_busy[_key(p)] = true
-	_moving.append({"p": p, "from": from, "to": down, "t": 0.0, "dur": 0.55, "arc": 0.35,
-		"then": [{"wait": 4.0}, {"to": up, "dur": 1.6}]})
 	var car = city.car
+	var body: Node = null
+	if not "--oldknock" in OS.get_cmdline_user_args():   # (a body that falls limp: knockdown.gd)
+		var g := str((p["mms"][0] as Node).get_meta("people", "0"))
+		var kind := int(g.get_slice(",", 0))
+		var names: Array = city.streamer.life_names
+		var nm: String = names[kind] if kind < names.size() else ""
+		var push := dir * clampf(spd * 0.55, 2.0, 9.0) + away * 1.2 + Vector3.UP * clampf(spd * 0.12, 0.6, 2.5)
+		var key := _key(p)
+		body = Knockdown.make(city, "w" if nm.contains("woman") else "m", from, push, car.linear_velocity * 0.5, car,
+			func(stood: Transform3D):                    # (put back as the figure where they stood up)
+				if is_instance_valid(p["mms"][0]):
+					_set_xf(p, Transform3D(from.basis, stood.origin))
+				_busy.erase(key))
+	if body != null:
+		_set_xf(p, Transform3D(Basis().scaled(Vector3.ONE * 0.001), from.origin + Vector3.DOWN * 5.0))   # (the figure hidden)
+	else:
+		_moving.append({"p": p, "from": from, "to": down, "t": 0.0, "dur": 0.55, "arc": 0.35,
+			"then": [{"wait": 4.0}, {"to": up, "dur": 1.6}]})
 	car.jolt = maxf(car.jolt, 40.0)
 	car._crash = maxf(car._crash, 0.35)
 	car.linear_velocity -= dir * minf(spd, 70.0 * spd / (car.mass + 70.0))   # (a person's weight against the car's)

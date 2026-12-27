@@ -42,7 +42,7 @@ const RAIN_PACE := 2.6                  # in the rain: hurrying, half running
 const MID := 300.0
 const SHUTTER_W := 3.2
 const SHUTTER_H := 2.7
-const HELP_PACE := 3.6                  # running to someone who's gone down
+const HELP_PACE := 3.0                  # running to someone who's gone down (a jog, not a sprint)
 const STRIDE := 1.25                    # metres the crowd's Walk clip covers in a cycle
 const SEEN := ["walk", "open", "work", "close", "guard", "wait", "chat", "shop"]   # (the rest: indoors, unseen)
 
@@ -564,6 +564,15 @@ func _move(c: Dictionary, dt: float) -> void:
 		go = (way2 + ap * 0.8)
 		go.y = 0.0
 		go = go.normalized() if go.length() > 0.01 else way2
+		if _car_coming(n.global_position + go * 1.2):    # (his car coming through where they'd step: they stop and let it
+			if not c.get("held", false):                 #  go by, not run on in front of it, the user 2026-12-27)
+				c["held"] = true
+				_play(c, "Idle")
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(go.x, go.z), 1.0 - exp(-dt * 4.0))
+			return
+		elif c.get("held", false):
+			c["held"] = false
+			_play(c, "Walk")
 		var step := go * minf(pace * dt, d.length())
 		d = go * d.length()                              # (facing the way they step)
 		_barge(c, n, go * pace)
@@ -672,6 +681,25 @@ func _gesture(c: Dictionary) -> String:
 		"wait": ["crowd/PhoneLook", "Idle", "crowd/Phone"], "chat": ["Talk", "crowd/Laugh", "crowd/Nod", "crowd/Wobble"],
 		"shop": ["crowd/Point", "Idle", "Talk"]}.get(act, ["Idle"])
 	return opts[randi() % opts.size()]
+
+
+## His car moving and this point in its way in the next two and a half seconds (its width and a step either side).
+func _car_coming(p: Vector3) -> bool:
+	var car = city.car
+	if car == null or not is_instance_valid(car) or city.walker != null and city.walker.visible:
+		return false
+	var v: Vector3 = car.linear_velocity
+	v.y = 0.0
+	var spd := v.length()
+	if spd < 1.5:
+		return false
+	var rel: Vector3 = p - car.global_position
+	if absf(rel.y) > 2.5:
+		return false
+	rel.y = 0.0
+	var dir := v / spd
+	var along := rel.dot(dir)
+	return along > -3.0 and along < spd * 2.5 + 4.0 and (rel - dir * along).length() < 2.3
 
 
 func _play(c: Dictionary, clip: String, blend := 0.3) -> void:

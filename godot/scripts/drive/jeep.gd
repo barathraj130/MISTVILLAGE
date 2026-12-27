@@ -28,7 +28,7 @@ const FWD := 1.0                   # VehicleBody3D drives along +Z with positive
 const BRAKE := 55.0
 const MAX_STEER := 0.6             # at a crawl; shrinks with speed
 const HIGH_SPEED_STEER := 0.045    # at ~110 km/h
-const CAR_STEER_IN := 1.35         # a car's wheel from straight to full, per second (0.75 s), at town speeds
+const CAR_STEER_IN := 0.95         # a car's wheel from straight to full, per second (about 1 s at 0.7), at town speeds
 const CAR_STEER_BACK := 3.2        # and back to straight, or across to the other side
 const CAR_LAT := 0.88              # how much of the tyres' grip the full key asks for: a margin is kept for braking
 const CAR_YAW := 5.0               # how firmly a car is held to the line its front wheels ask for (1/s)
@@ -2355,7 +2355,9 @@ func _physics_process_body(delta: float) -> void:
 			# a car's wheel turns as fast as hands turn it: at 60 km/h the two-wheelers' gentle ramp took over three
 			# seconds to full, and a car in traffic went straight on into what it was steered round (the user,
 			# 2026-12-25). Quicker still back to straight and across to the other side.
-			rate = CAR_STEER_IN * steer_sens / 0.7 * lerpf(1.0, 0.6, smoothstep(8.0, 32.0, absf(speed))) if turning_in or _steer_in == 0.0 else CAR_STEER_BACK
+			# (the slider scales it by its square root: at 1.0 the wheel had gone to full lock in a third of a second,
+			#  twitchy in town, the user 2026-12-27; now about 0.55 s, and slower still as the speed comes up)
+			rate = CAR_STEER_IN * sqrt(steer_sens / 0.7) * lerpf(1.0, 0.55, smoothstep(6.0, 28.0, absf(speed))) if turning_in or _steer_in == 0.0 else CAR_STEER_BACK
 		_steer_in = move_toward(_steer_in, target_steer, rate * delta)
 	else:
 		_thr = in_throttle

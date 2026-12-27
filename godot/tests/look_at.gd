@@ -46,6 +46,19 @@ func _go() -> void:
 	cam.make_current()
 	for hud in tree.root.find_children("*", "CanvasLayer", true, false):
 		(hud as CanvasLayer).visible = false
+	if parts.size() > 3 and parts[3] == "knock":           # (someone struck at the far point: knockdown.gd, pictures
+		var at := Vector3(b[0], gb, b[2])                 #  through the fall, lying, getting up)
+		var dir := Vector3(b[0] - a[0], 0, b[2] - a[2]).normalized().cross(Vector3.UP)
+		await tree.create_timer(2.0).timeout
+		load("res://scripts/city/knockdown.gd").make(city, "m", Transform3D(Basis.looking_at(dir, Vector3.UP), at),
+			dir * 6.0 + Vector3.UP * 1.4, dir * 4.0, cam, Callable())
+		var t0 := Time.get_ticks_msec()
+		for w in [0.15, 0.35, 0.7, 1.5, 3.0, 5.5, 6.6, 7.6, 9.0]:
+			while Time.get_ticks_msec() - t0 < int(w * 1000.0):
+				await tree.process_frame
+			get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/knock_%04.1f.jpg" % w, 0.8)
+		tree.quit()
+		return
 	await tree.create_timer(6.0 if parts.size() <= 3 else 4.0).timeout
 	get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/look_%s.jpg" % nm, 0.85)
 	print("LOOKAT saved look_%s.jpg" % nm)
