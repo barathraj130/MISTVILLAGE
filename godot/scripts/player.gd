@@ -127,8 +127,8 @@ func _init() -> void:
 	if ResourceLoader.exists(who):
 		model = (load(who) as PackedScene).instantiate() as Node3D
 		model.set_meta("anim_lod", true)                 # (never the crowd's: anim_lod.gd took his player onto its own
-		                                                 #  clock and pinned his feet (npc_feet.gd) once he'd sat on a chair,
-		                                                 #  and he slid about the house after dinner, the user 2026-12-26)
+														 #  clock and pinned his feet (npc_feet.gd) once he'd sat on a chair,
+														 #  and he slid about the house after dinner, the user 2026-12-26)
 		add_child(model)
 		anim = model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 		var cap := model.get_node_or_null("CustomAnimationPlayer") as AnimationPlayer
@@ -927,7 +927,7 @@ func _read_feet() -> void:
 	for b in ["foot_l", "foot_r", "ball_l", "ball_r"]:
 		var i := sk.find_bone(b)
 		if i >= 0:
-			var g := sk.global_transform * sk.get_bone_global_pose(i)
+			var g := sk.get_global_transform_interpolated() * sk.get_bone_global_pose(i)   # (as drawn: what you see)
 			_pose_now[b] = g.origin
 			if b.begins_with("ball"):                    # (the toe tip: a run rolls over it, the ball rising off the ground)
 				_pose_now["tip" + b.substr(4)] = g * Vector3(0.0, TOE_LEN, 0.0)
@@ -1034,6 +1034,10 @@ func _gait_phase(name: String, input: Vector2, pace: String, secs: float, side: 
 		await tree.process_frame                         # (each drawn frame: the pose and the body both where they are
 		var dt := get_process_delta_time()               #  then; per physics step the pose lags, the feet seem to skate)
 		t += dt
+		if name == "walk" and "--interpprobe" in OS.get_cmdline_user_args() and t > 1.5 and t < 1.8:
+			var ip := model.get_global_transform_interpolated().origin
+			print("INTERP t %.3f dt %.4f body %.3f drawn %.3f skel %.3f cam %.3f" % [t, dt, global_position.z, ip.z,
+				gait._sk.get_global_transform_interpolated().origin.z, get_viewport().get_camera_3d().global_position.z])
 		if turn_input != 0.0:                            # (a circle: the keys' way turning steadily)
 			auto_input = Vector2(sin(t * turn_input), -cos(t * turn_input))
 		if gait and gait._sk:

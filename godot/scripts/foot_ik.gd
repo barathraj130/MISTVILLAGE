@@ -101,7 +101,11 @@ func _process_modification_with_delta(delta: float) -> void:
 	if lock_on and "--nofootlock" in OS.get_cmdline_user_args():
 		lock_on = false
 	_w = move_toward(_w, 1.0 if on else 0.0, delta * 4.0)
-	var xf := sk.global_transform
+	# (where the skeleton is DRAWN, not where its body is: the body moves in physics steps and is drawn smoothly
+	#  between them; the leg IK places the feet against the drawn skeleton, so targets worked out from the stepped
+	#  body put the feet a step's worth off it, back and forth each frame: his feet seemed to slide, ~0.4 m/s at
+	#  45 frames a second, none at 60. The user, 2026-12-27: "feet sliding front")
+	var xf := sk.get_global_transform_interpolated() if sk.is_inside_tree() else sk.global_transform
 	var base := player.global_position.y + (player.get("model") as Node3D).position.y
 	var space := player.get_world_3d().direct_space_state
 	var feet := {}
