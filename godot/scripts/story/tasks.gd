@@ -108,6 +108,10 @@ func start(k: String, s: Dictionary, language: String, testing := false) -> void
 	strokes.clear()
 	_ink = 0.0
 	_code = ""
+	_hung = -1                                           # (nothing hung yet: the last hang task's hook was kept, and the
+	_drag = false                                        #  SUV key showed on it from the start, his hand empty, 2026-12-27)
+	_ret_t = -1.0
+	_home = Vector2.ZERO
 	_t = 0.0
 	_msg = ""
 	_answered = false

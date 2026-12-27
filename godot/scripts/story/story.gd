@@ -1464,6 +1464,8 @@ func _next_shot() -> void:
 ## At the door before the house is done with him: his thought says what's still to do (the user couldn't go out
 ## and didn't know why). Not when leaving is the thing to do (a visit "to": "door").
 var _door_t := 0.0
+var _door_came := -1
+var _door_away := false
 
 
 func _door_thought(dt: float) -> void:
@@ -1477,7 +1479,15 @@ func _door_thought(dt: float) -> void:
 		if str(v.get("to", "")) == "door":
 			return
 	var d := _mark("door")
-	if d == null or Vector2(city.walker.global_position.x - d.global_position.x, city.walker.global_position.z - d.global_position.z).length() > 1.0:
+	if d == null:
+		return
+	var dd := Vector2(city.walker.global_position.x - d.global_position.x, city.walker.global_position.z - d.global_position.z).length()
+	if _door_came != step:                              # (just come in by the door: not "not yet" as he walks in, only when
+		_door_came = step                               #  he goes back to it, the user 2026-12-27)
+		_door_away = false
+	if dd > 1.8:
+		_door_away = true
+	if dd > 1.0 or not _door_away:
 		return
 	var what := _goal_first
 	_ensure_lines()

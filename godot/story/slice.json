@@ -2369,6 +2369,154 @@
    "room": "dev_office",
    "at": "office",
    "start": "door",
+   "keep": true,
+   "cast": {
+    "suresh": {
+     "mark": "suresh_desk",
+     "anim": "Idle"
+    }
+   },
+   "visits": [
+    {
+     "to": "karthik_desk",
+     "goal": {
+      "en": "Your desk: the afternoon's entries in Fluxora",
+      "ta": "உங்க மேஜை: மதிய பதிவுகள் ஃப்ளக்சோராவுல"
+     },
+     "prompt": {
+      "en": "open Fluxora",
+      "ta": "ஃப்ளக்சோரா திறங்க"
+     }
+    }
+   ]
+  },
+  {
+   "do": "erp",
+   "mode": "cash",
+   "flag": "erp_fuel",
+   "paper": [
+    "INDIAN OIL · Avinashi Road",
+    "Diesel · 46.2 L",
+    "Vehicle TN 38 AR 0007",
+    "₹4,250",
+    "Paid from office petty cash"
+   ],
+   "fields": [
+    {
+     "label": "Type",
+     "options": [
+      "Receipt",
+      "Payment",
+      "Cash withdrawal",
+      "Journal"
+     ],
+     "answer": 1
+    },
+    {
+     "label": "From",
+     "options": [
+      "Petty cash",
+      "Kovai Nagar Co-op Bank",
+      "HDFC current a/c"
+     ],
+     "answer": 0
+    },
+    {
+     "label": "For",
+     "options": [
+      "Office rent",
+      "Site wages",
+      "Vehicle fuel",
+      "Plot advance"
+     ],
+     "answer": 2
+    }
+   ],
+   "amount": 4250,
+   "opening": 28600,
+   "entry": "Petty cash paid · SUV diesel",
+   "nudge": {
+    "en": "(The fuel bill says it: paid out, from petty cash, for the car, how much.)",
+    "ta": "(பெட்ரோல் பில்லுலயே இருக்கு: செலவு, பெட்டி கேஷ்லேர்ந்து, கார்க்கு, எவ்வளவு.)"
+   }
+  },
+  {
+   "do": "talk",
+   "cast": {
+    "suresh": {
+     "mark": "suresh_desk",
+     "anim": "Idle"
+    }
+   },
+   "lines": [
+    {
+     "who": "suresh",
+     "en": "Boss, while you're in it. Dr. Anitha came for plot 22 this morning. The advance and the documents, make her bill.",
+     "ta": "பாஸ், அதுல இருக்கும்போதே. டாக்டர் அனிதா காலைல ப்ளாட் 22க்கு வந்தாங்க. அட்வான்ஸும் டாக்குமென்ட்டும், அவங்க பில்லைப் போடு.",
+     "emotion": "relaxed",
+     "intensity": "low"
+    }
+   ]
+  },
+  {
+   "do": "erp",
+   "mode": "bill",
+   "flag": "erp_bill_anitha",
+   "paper": [
+    "Suresh · a bill for",
+    "Dr. Anitha Krishnan",
+    "Plot 22, Saravanampatti",
+    "- Booking advance",
+    "- Documentation charges"
+   ],
+   "customers": [
+    "M/s Sri Lakshmi Traders",
+    "Mr. R. Venkatesh",
+    "Dr. Anitha Krishnan",
+    "Kongu Builders Supply"
+   ],
+   "customer": 2,
+   "items": [
+    {
+     "name": "Booking advance · Plot 14",
+     "price": 200000,
+     "gst": 0
+    },
+    {
+     "name": "Documentation charges",
+     "price": 15000,
+     "gst": 18
+    },
+    {
+     "name": "Site visit transport",
+     "price": 1500,
+     "gst": 5
+    },
+    {
+     "name": "Registration assistance",
+     "price": 25000,
+     "gst": 18
+    },
+    {
+     "name": "Booking advance · Plot 22",
+     "price": 250000,
+     "gst": 0
+    }
+   ],
+   "want": [
+    4,
+    1
+   ],
+   "nudge": {
+    "en": "(Suresh said it: Dr. Anitha. Only the advance for plot 22, and the documents.)",
+    "ta": "(சுரேஷ் சொன்னாரு: டாக்டர் அனிதா. ப்ளாட் 22 அட்வான்ஸும் டாக்குமென்ட்டும் மட்டும்.)"
+   }
+  },
+  {
+   "do": "home",
+   "room": "dev_office",
+   "at": "office",
+   "start": "here",
    "cast": {
     "suresh": {
      "mark": "suresh_desk",
