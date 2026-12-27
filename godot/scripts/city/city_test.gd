@@ -2170,7 +2170,7 @@ func _on_impact(_zone: String, severity: float, other: Object) -> void:
 	var again := now - float(_hit_seen.get(key, -99.0)) < 6.0
 	_hit_seen[key] = now
 	if traffic and traffic.is_vehicle(other):
-		var keep: float = traffic.struck(other, car.hit_velocity, car.hit_normal, car.mass)
+		var keep: float = traffic.struck(other, car.hit_velocity, car.hit_normal, car.mass, car.hit_point)
 		if keep >= 0.0:
 			car.share_momentum(-Vector3(car.hit_normal.x, 0, car.hit_normal.z).normalized(), keep)
 			if car.hit_point != Vector3.ZERO and other is Node3D:          # (its panels give as yours do)

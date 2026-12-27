@@ -46,6 +46,48 @@ func _go() -> void:
 	cam.make_current()
 	for hud in tree.root.find_children("*", "CanvasLayer", true, false):
 		(hud as CanvasLayer).visible = false
+	if parts.size() > 3 and parts[3] == "shove":           # (the nearest traffic vehicle hit hard from the side, as his car
+		var tr = city.traffic                              #  does: its height over the road logged, pictures)
+		var best = null
+		var bd := 1e9
+		for tries in 40:                                  # (one near enough to watch: within 30 m)
+			for v in tr.vehicles:
+				var d := (v["body"] as Node3D).global_position.distance_to(cam.global_position)
+				if d < bd and d > 6.0 and d < 30.0 and (parts.size() < 5 or v["kind"] == parts[4]):
+					bd = d
+					best = v
+			if best != null:
+				break
+			await tree.create_timer(0.5).timeout
+		if best == null:
+			print("SHOVE none")
+			tree.quit()
+			return
+		var body: Node3D = best["body"]
+		cam.look_at(body.global_position + Vector3.UP * 0.6, Vector3.UP)
+		var side: Vector3 = (best["fwd"] as Vector3).cross(Vector3.UP)
+		var nrm := side                                   # (the normal his car feels: back from it)
+		var hit_v := -side * 14.0
+		var hp := body.global_position + side * 0.8 + Vector3.UP * 0.6 + (best["fwd"] as Vector3) * 0.6
+		var keep: float = tr.struck(body, hit_v, nrm, 1900.0, hp)
+		load("res://scripts/drive/dents.gd").dent(body, hp, -nrm, 1.2, 0.3, tr.dents_of(body))
+		print("SHOVE %s at %.0f m, keep %.2f rockv %s" % [best["kind"], bd, keep, str(best.get("rockv"))])
+		var t0 := Time.get_ticks_msec()
+		var k := 0
+		var mx := 0.0
+		while Time.get_ticks_msec() - t0 < 4000:
+			await tree.process_frame
+			mx = maxf(mx, absf(float(best.get("rock", 0.0))))
+			var el := Time.get_ticks_msec() - t0
+			if el > k * 250:
+				var g: float = city.streamer.height_at(body.global_position.x, body.global_position.z)
+				print("SHOVE t=%.2f y over the road %.2f  up %s rock %.3f" % [el / 1000.0, body.global_position.y - g, str(body.global_basis.y.snapped(Vector3.ONE * 0.01)), float(best.get("rock", 0.0))])
+				if k % 2 == 0 and k < 12:
+					get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/shove_%d.jpg" % (k / 4), 0.8)
+				k += 1
+		print("SHOVE most rock %.1f deg; rockv %s far %s vis %s kids %d" % [rad_to_deg(mx), str(best.get("rockv")), str(best.get("far")), str(best.get("vis")), body.get_child_count()])
+		tree.quit()
+		return
 	if parts.size() > 3 and parts[3] == "knock":           # (someone struck at the far point: knockdown.gd, pictures
 		var at := Vector3(b[0], gb, b[2])                 #  through the fall, lying, getting up)
 		var dir := Vector3(b[0] - a[0], 0, b[2] - a[2]).normalized().cross(Vector3.UP)

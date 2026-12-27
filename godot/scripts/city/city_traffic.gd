@@ -2165,6 +2165,22 @@ func _place(v: Dictionary) -> void:
 	var basis := Basis.looking_at(-hd, Vector3.UP).rotated(Vector3.UP, float(v.get("yaw", 0.0)))
 	var pitch := atan2(b.y - a.y, Vector2(b.x - a.x, b.z - a.z).length())
 	basis = basis.rotated(left, -pitch) if absf(pitch) < 0.3 else basis
+	if v.has("crash") and is_inside_tree():            # (knocked off its line: on the ground where it is, not the road's
+		var off_now: Vector3 = v.get("off", Vector3.ZERO)  #  height carried sideways: it hung over the kerb or sank)
+		if off_now.length() < 0.05 and absf(float(v.get("yaw", 0.0))) < 0.01 and float(v["stunned"]) <= 0.0:
+			v.erase("crash")
+		else:
+			var q := PhysicsRayQueryParameters3D.create(c + Vector3.UP * 2.5, c + Vector3.DOWN * 3.0)
+			var ex: Array[RID] = [(v["body"] as CollisionObject3D).get_rid()]
+			if player is CollisionObject3D:
+				ex.append((player as CollisionObject3D).get_rid())
+			q.exclude = ex
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.7:
+				c.y = (hit["position"] as Vector3).y + LIFT - 0.09
+				var up_n := basis.y.lerp(hit["normal"] as Vector3, 0.8).normalized()
+				var tilt := Quaternion(basis.y.normalized(), up_n)
+				basis = Basis(tilt) * basis
 	_sway(v, turn_rate)
 	if optimise and bool(v.get("far", false)) and (_tick + int(v.get("slot", 0))) % FAR_EVERY != 0:
 		return                                                # (far off: where it is, kept every tick; its body moved
@@ -2350,9 +2366,20 @@ func _sway(v: Dictionary, turn_rate: float) -> void:
 		vis = bd.get_child(1) as Node3D
 		v["vis"] = vis
 		v["vis0"] = vis.transform
-	if bool(v.get("far", false)):
-		return
 	var dt := get_physics_process_delta_time()
+	if v.has("rockv") or v.has("rock"):                # (the blow's rock: a damped spring, about 1.4 Hz)
+		var rk := float(v.get("rock", 0.0))
+		var rv := float(v.get("rockv", 0.0))
+		rv += (-rk * 78.0 - rv * 4.5) * dt
+		rk += rv * dt
+		if absf(rk) < 0.0005 and absf(rv) < 0.003:
+			v.erase("rock")
+			v.erase("rockv")
+		else:
+			v["rock"] = rk
+			v["rockv"] = rv
+	if bool(v.get("far", false)) and not v.has("rock"):
+		return
 	var spd: float = v["speed"]
 	var acc := (spd - float(v.get("spd0", spd))) / maxf(dt, 0.001)
 	v["spd0"] = spd
@@ -2365,7 +2392,7 @@ func _sway(v: Dictionary, turn_rate: float) -> void:
 	v["pit"] = lerpf(float(v.get("pit", 0.0)), want_pitch, k)
 	var t0: Transform3D = v["vis0"]
 	var pivot := Vector3(0, 0.3, 0)                                            # (about its wheels' height, not its roof)
-	var rot := Basis(Vector3.FORWARD, float(v["roll"])) * Basis(Vector3.RIGHT, float(v["pit"]))
+	var rot := Basis(Vector3.FORWARD, float(v["roll"]) + float(v.get("rock", 0.0))) * Basis(Vector3.RIGHT, float(v["pit"]))
 	vis.transform = Transform3D(rot * t0.basis, pivot + rot * (t0.origin - pivot))
 	if "--turnstat" in OS.get_cmdline_user_args() and (v["body"] as Node3D).global_position.distance_to(get_viewport().get_camera_3d().global_position) < 120.0:
 		_ts_worst = maxf(_ts_worst, absf(turn_rate) * dt)
@@ -2536,7 +2563,7 @@ func _choose(v: Dictionary) -> Array:
 ## auto is knocked aside and spun), slides to a stop on its tyres, and its driver waits a few seconds before
 ## easing back into the lane. `vel` is your velocity just before, `normal` the way it pushed you back. Returns
 ## the speed your vehicle keeps along the hit (the share of a bodies-together crash), or −1 if it wasn't one of ours.
-func struck(body: Object, vel: Vector3, normal: Vector3, my_mass: float) -> float:
+func struck(body: Object, vel: Vector3, normal: Vector3, my_mass: float, at := Vector3.ZERO) -> float:
 	for v in vehicles:
 		if v["body"] != body:
 			continue
@@ -2549,9 +2576,18 @@ func struck(body: Object, vel: Vector3, normal: Vector3, my_mass: float) -> floa
 			return -1.0
 		v["push"] = theirs + n * common * 1.1                            # (a little faster: they part)
 		var arm: Vector3 = v["fwd"]                                      # off-centre hits spin it
-		v["spin"] = clampf(float(v["spin"]) + arm.cross(n).y * common * 0.25, -2.0, 2.0)
+		var lever := 1.0                                                  # (where the blow lands along it: at its middle a
+		if at != Vector3.ZERO and not "--oldcrash" in OS.get_cmdline_user_args():   #  shove, no spin; at an end, the most)
+			var rel := at - (body as Node3D).global_position
+			lever = clampf(rel.dot(arm) / maxf(float(v["half"]) * 0.7, 0.5), -1.0, 1.0)
+		v["spin"] = clampf(float(v["spin"]) + arm.cross(n).y * common * 0.25 * lever, -2.0, 2.0)
 		v["stunned"] = maxf(float(v["stunned"]), 3.0 + minf(closing, 10.0) * 0.4)
 		v["speed"] = 0.0
+		if not "--oldcrash" in OS.get_cmdline_user_args():     # (it rocks on its springs away from the blow: a light
+			var lean := float({"auto": 0.09, "bike": 0.05}.get(v["kind"], 0.035))   #  three-wheeler most; the user 2026-12-27)
+			var side := signf((v["fwd"] as Vector3).cross(Vector3.UP).dot(n))   # (+: shoved to its right)
+			v["rockv"] = float(v.get("rockv", 0.0)) + side * minf(common, 8.0) * lean
+			v["crash"] = true
 		print("TRAFFIC struck %s: shoved %.1f m/s, spin %.2f rad/s" % [v["kind"], (v["push"] as Vector3).length(), v["spin"]])
 		return theirs.dot(n) + common * 0.9
 	return -1.0
@@ -2599,7 +2635,7 @@ func _knocked(v: Dictionary, delta: float) -> bool:
 		else:
 			off += push * delta
 		v["yaw"] = float(v["yaw"]) + float(v["spin"]) * delta
-		v["push"] = push.move_toward(Vector3.ZERO, 7.0 * delta)
+		v["push"] = push.move_toward(Vector3.ZERO, (7.0 if "--oldcrash" in OS.get_cmdline_user_args() else 9.0) * delta)
 		v["spin"] = move_toward(float(v["spin"]), 0.0, 3.0 * delta)
 		v["off"] = off
 		v["speed"] = 0.0
