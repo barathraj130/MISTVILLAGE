@@ -2717,6 +2717,27 @@ void fragment() {
 	return mat
 
 
+## A landmark's way in kept clear of street life (a car parked at the kerb, a cart, a mirror on a pole: the Siruvani
+## Grand's car park ramp, the user 2026-12-27): its "driveway" [x0, x1, y0, y1] in the design's own frame (Blender
+## metres, the front at -y), out over the footpath to the road.
+func _in_driveway(x: float, z: float) -> bool:
+	for lm in landmarks:
+		if not lm.has("driveway"):
+			continue
+		var dx := x - float(lm["x"])
+		var dz := z - float(lm["z"])
+		if dx * dx + dz * dz > 3600.0:
+			continue
+		var c := cos(float(lm["yaw"]))
+		var sn := sin(float(lm["yaw"]))
+		var lx := dx * c - dz * sn                       # (the world back into the lot: godot local x, z)
+		var lz := dx * sn + dz * c
+		var r: Array = lm["driveway"]
+		if lx >= float(r[0]) and lx <= float(r[1]) and -lz >= float(r[2]) and -lz <= float(r[3]):
+			return true
+	return false
+
+
 ## Street life: one MultiMesh per kind; people, kolams and bikes only near, trees and poles further.
 func _life(life: Array, out: Dictionary, roads: Array = []) -> void:
 	var by := {}
@@ -2730,7 +2751,7 @@ func _life(life: Array, out: Dictionary, roads: Array = []) -> void:
 		if kind >= life_meshes.size() or life_meshes[kind] == null:
 			continue
 		var v: PackedFloat32Array = rec[1]
-		if _by_leg(out, v[0], v[2]):
+		if _by_leg(out, v[0], v[2]) or _in_driveway(v[0], v[2]):
 			continue
 		var nm0: String = names0[kind] if kind < names0.size() else ""
 		if nm0 == "cart" and bhel_kind >= 0 and posmod(floori(v[0] * 7.0 + v[2] * 13.0), 3) == 0:

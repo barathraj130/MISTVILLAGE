@@ -1549,6 +1549,21 @@ func _load_room(name: String, at_key: String) -> void:
 			l.light_size = 0.25
 			l.shadow_blur = 1.5
 		(e as Node3D).add_child(l)
+	for e in room.find_children("Mark_car_*", "", true, false):   # cars parked in it (the hotel's basement: the city's
+		var nm := str(e.name).trim_prefix("Mark_car_")             #  own models at Mark_car_<model>_<n>, solid)
+		var glb := "res://assets/vehicles/%s.glb" % nm.substr(0, nm.rfind("_"))
+		if not ResourceLoader.exists(glb):
+			continue
+		var cm := (load(glb) as PackedScene).instantiate() as Node3D
+		(e as Node3D).add_child(cm)
+		var cb := StaticBody3D.new()
+		var cbs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1.9, 1.5, 4.7)
+		cbs.shape = bs
+		cbs.position = Vector3(0, 0.75, 0)
+		cb.add_child(cbs)
+		(e as Node3D).add_child(cb)
 	var box := AABB()                                    # a reflection probe the size of the room (polished floors, glass, steel)
 	for mi in room.find_children("*", "MeshInstance3D", true, false):
 		var b: AABB = (mi as MeshInstance3D).get_aabb()
@@ -3822,6 +3837,17 @@ func _walk_in(at_mark: String) -> void:
 				break
 	city.walker.spawn_at(at + Vector3.UP * 0.1, at - m.global_basis.z)
 	city.walker.activate()
+	if "--walkindebug" in OS.get_cmdline_user_args():
+		for tt in [0.05, 0.5, 1.5, 3.0]:
+			get_tree().create_timer(tt).timeout.connect(func():
+				print("WALKIN t %.2f y %s floor-hit %s" % [tt, str(city.walker.global_position.y) if city.walker else "-",
+					str(city.walker.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP, at + Vector3.DOWN * 3.0)).get("position", "none")) if city.walker else "-"]))
+		get_tree().create_timer(0.7).timeout.connect(func():
+			get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/walkin_%s.jpg" % at_mark, 0.8))
+		get_tree().create_timer(0.5).timeout.connect(func():
+			var ap = city.walker.get("anim") if city.walker else null
+			print("WALKIN %s walker %s anim %s; cast karthik %s" % [at_mark, str(city.walker.global_position) if city.walker else "-",
+				str(ap.current_animation) if ap else "-", (str(cast["karthik"].visible) + " " + str(cast["karthik"].global_position)) if cast.has("karthik") else "-"]))
 	car.visible = false
 	car.freeze = true
 	_cams_back()
@@ -6005,7 +6031,8 @@ func _eat_out() -> void:
 		if Vector2(here.x - q.x, here.z - q.z).length() < 8.0:
 			near_k = str(k)
 	var e := Input.is_key_pressed(KEY_E)
-	if (near_k != "" and city.walker != null and e and not _e_down) or (_skip and t_step > 1.0):
+	if (near_k != "" and city.walker != null and e and not _e_down) or (_skip and t_step > 1.0) \
+			or (cur.get("auto", false) and t_step > 0.3):   # ("auto": in already, up the hotel's lift from its basement)
 		if near_k == "":
 			near_k = str(cur["eateries"][0])
 			for a in OS.get_cmdline_user_args():      # (testing: --eatat=<place> eats there)
@@ -6014,6 +6041,8 @@ func _eat_out() -> void:
 		_in_task = true
 		_beam.visible = false
 		map.pin = null
+		if cur.get("auto", false) and room != null and city.walker:   # (up the lift: off his feet in the basement, the
+			_walk_out()                                  #  table's cast Karthik is him now)
 		var spec: Dictionary = cur.duplicate()
 		spec["title"] = data["places"][near_k]
 		spec["eatery"] = near_k                         # (its own menu: story/food.json eateries)

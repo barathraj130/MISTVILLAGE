@@ -76,6 +76,40 @@ def palm(x, y, h=4.0):
               R.mat("palm_frond", (0.18, 0.42, 0.12), 0.8), rot=(0.45, 0.0, a + math.pi / 2))
 
 
+def ramp():
+    """The way down to the basement car park (the user, 2026-12-27): on the right of the forecourt, from the road
+    to a dark portal in the podium under a stone hood, the P and VALET PARKING lit on its front; low walls either side
+    rising as it goes in, yellow edge lines and arrows on the asphalt. The car stops at its mouth (the story's
+    grand_parking) and the basement is a room of its own (story_rooms.py hotel_basement)."""
+    y0, py0, rx, rw = -D / 2, -D / 2 + 10.0, 9.7, 3.4
+    asphalt = R.mat("ramp_asphalt", (0.1, 0.1, 0.11), 0.75)
+    yellow = R.mat("ramp_yellow", (0.95, 0.75, 0.1), 0.6)
+    white = R.mat("ramp_white", (0.92, 0.92, 0.9), 0.6)
+    stone = R.mat("hotel_stone", (0.78, 0.68, 0.53), 0.6)
+    dark = R.mat("portal_dark", (0.008, 0.008, 0.01), 0.95)
+    gold = R.mat("gold_lit", GOLD, 0.3, 0.6, emit=GOLD, strength=3.0)
+    blue = R.mat("p_blue", (0.05, 0.25, 0.75), 0.4, emit=(0.08, 0.3, 0.9), strength=2.5)
+    down = R.mat("downlight", (1, 1, 1), 0.3, emit=(1.0, 0.9, 0.75), strength=6.0)
+    R.box((rx, (y0 + py0) / 2, 0.15), (rw, py0 - y0, 0.04), asphalt)
+    for sx in (-1, 1):
+        R.box((rx + sx * (rw / 2 - 0.1), (y0 + py0) / 2, 0.172), (0.1, py0 - y0, 0.005), yellow)
+    for y in (y0 + 2.5, y0 + 5.5):                       # arrows in: a shaft and a head
+        R.box((rx, y, 0.172), (0.14, 1.0, 0.005), white)
+        R.box((rx, y + 0.55, 0.172), (0.5, 0.5, 0.005), white, rot=(0, 0, math.pi / 4))
+    for sx in (-1, 1):                                   # the side walls, rising as it goes in
+        wx = rx + sx * (rw / 2 + 0.12)
+        R.box((wx, py0 - 4.0, 0.5), (0.24, 2.0, 1.0), stone, 0.02)
+        R.box((wx, py0 - 1.5, 1.6), (0.24, 3.0, 3.2), stone, 0.02)
+    R.box((rx, py0 - 0.12, 1.5), (rw, 0.1, 3.0), dark)          # the portal: down into the dark
+    R.box((rx, py0 - 0.2, 0.2), (rw, 0.04, 0.04), gold)         # (a lit line at its sill)
+    R.box((rx, py0 - 1.5, 3.35), (rw + 0.7, 3.2, 0.3), stone, 0.02)   # the hood over it
+    for y in (py0 - 2.4, py0 - 0.9):
+        R.cyl((rx, y, 3.19), 0.16, 0.02, down, 16)
+    R.box((rx - 1.1, py0 - 3.12, 3.35), (0.5, 0.04, 0.5), blue)     # P, VALET PARKING on its front
+    R.text("P", (rx - 1.1, py0 - 3.15, 3.33), 0.38, R.mat("p_white", (1, 1, 1), 0.3, emit=(1, 1, 1), strength=2.0), "-y")
+    R.text("VALET PARKING", (rx + 0.45, py0 - 3.15, 3.35), 0.2, gold, "-y")
+
+
 def build():
     stone = R.mat("hotel_stone", (0.78, 0.68, 0.53), 0.6)
     stone_dark = R.mat("hotel_stone_dark", (0.42, 0.34, 0.27), 0.5)
@@ -88,18 +122,21 @@ def build():
     y0 = -D / 2
     # the forecourt and the drop-off, a low granite wall either side of the drive with the name on it
     R.box((0, y0 + 5.0, 0.07), (W, 10.0, 0.14), granite)
-    for s in (-1, 1):
+    for s in (-1,):                                      # (the right one gave way to the car park's ramp)
         R.box((s * 10.3, y0 + 1.0, 0.6), (3.2, 0.6, 1.2), stone, 0.02)
         R.box((s * 10.3, y0 + 0.69, 0.75), (2.6, 0.02, 0.4), gold)
     # the podium: lobby glass along the front between stone piers, stone above
     py0 = y0 + 10.0
     R.box((0, py0 + (D - 10.0) / 2, PODIUM_H / 2), (W, D - 10.0, PODIUM_H), stone, 0.03)
-    R.box((0, py0 - 0.02, 3.0), (W - 3.0, 0.06, 5.6), lobby)
+    R.box((-1.45, py0 - 0.02, 3.0), (18.1, 0.06, 5.6), lobby)   # (to x 7.6: the car park's way in beside it)
     for k in range(9):
         x = -(W - 3.0) / 2 + k * (W - 3.0) / 8
-        R.box((x, py0 - 0.08, 3.0), (0.12, 0.12, 5.6), bronze)
-    for s in (-1, 1):
-        R.box((s * (W / 2 - 0.75), py0 - 0.3, PODIUM_H / 2), (1.5, 0.6, PODIUM_H), stone_dark, 0.02)
+        if x < 7.7:
+            R.box((x, py0 - 0.08, 3.0), (0.12, 0.12, 5.6), bronze)
+    R.box((7.75, py0 - 0.08, 3.0), (0.3, 0.16, 5.6), bronze)
+    R.box((-(W / 2 - 0.75), py0 - 0.3, PODIUM_H / 2), (1.5, 0.6, PODIUM_H), stone_dark, 0.02)
+    R.box((W / 2 - 0.3, py0 - 0.3, PODIUM_H / 2), (0.6, 0.6, PODIUM_H), stone_dark, 0.02)
+    ramp()
     R.box((0, py0 - 0.1, 5.9), (W - 3.0, 0.3, 0.2), bronze)
     R.cyl((0, py0 - 0.9, 1.45), 1.3, 2.9, R.mat("revolving_glass", (0.6, 0.72, 0.75), 0.05, alpha=0.25), 32)
     R.cyl((0, py0 - 0.9, 2.95), 1.35, 0.15, bronze, 32)
@@ -125,8 +162,8 @@ def build():
             for j in range(5):
                 star((x + 0.36 + j * 0.3, y0 + 0.58, 9.5 - 0.75), 0.1,
                      R.mat("flag_maroon", (0.45, 0.07, 0.1), 0.6), depth=0.01)
-    for x in (8.0, 10.6):
-        palm(x, y0 + 2.4)
+    for y in (y0 + 6.0, y0 + 8.6):                       # (palms by the flags: the right side is the ramp's)
+        palm(-11.0, y)
     # the tower: a glass box, stone corner piers, stone bands at every floor, stone fins on the long faces
     tx, ty0, ty1 = 10.5, y0 + 14.0, D / 2 - 4.0
     tz0, tz1 = PODIUM_H, PODIUM_H + FLOORS * FLOOR_H

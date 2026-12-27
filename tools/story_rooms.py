@@ -1879,6 +1879,87 @@ def fine_dining(T):
     shot("pair", (kx + 1.9, ky - 0.2, 1.5), (kx - 0.1, ky + 0.05, 0.95))   # the two of them at the table, from the side
 
 
+def hotel_basement(T):
+    """The Siruvani Grand's basement car park, B1 (the user, 2026-12-27: "elegant parking inside the hotel in
+    downfloor"): a polished dark granite floor with gold bay lines, stone-clad columns banded in brass, a lit LED
+    channel over the drive aisle, the ramp coming down through the front wall, five bays along the back with the
+    guests' cars (the game parks them at Mark_car_<model>_<n>), and the lift lobby on the left: a marble wall, two
+    brass lift doors, the way up to the restaurant lit over them."""
+    W, D, h = 16.0, 12.0, 3.2
+    floor = mat("epoxy_grey", (0.46, 0.46, 0.47), 0.18)       # (polished grey epoxy: the lights shine in it)
+    wall = mat("bsmt_stone", (0.72, 0.66, 0.57), 0.6)
+    shell(W, D, h, floor, wall, mat("bsmt_ceiling", (0.55, 0.54, 0.52), 0.9), mat("bsmt_dado", (0.25, 0.23, 0.21), 0.4),
+          1.0, door_w=3.8, door_x=4.6)
+    brass = mat("brass", (0.8, 0.6, 0.25), 0.3, 1.0)
+    gold = mat("bay_gold", (0.9, 0.7, 0.3), 0.4, emit=(0.9, 0.68, 0.3), strength=0.6)
+    white = mat("paint_white", (0.92, 0.92, 0.9), 0.6)
+    led = mat("led_strip", (1, 1, 1), 0.3, emit=(1.0, 0.95, 0.88), strength=5.0)
+    marble = mat("lobby_marble", (0.93, 0.9, 0.84), 0.08, tex=T["tile_cream"], scale=1.0)
+    # the ramp down through the front wall: a slope from outside, its own light at the top
+    box((4.6, -D / 2 - 2.0, 0.45), (3.8, 4.4, 0.12), mat("ramp_asphalt", (0.12, 0.12, 0.13), 0.8), rot=(-0.22, 0, 0))
+    box((4.6, -D / 2 - 4.2, 2.0), (3.8, 0.1, 4.0), mat("ramp_daylight", (0.9, 0.88, 0.8), 0.9, emit=(1.0, 0.97, 0.88), strength=2.5))
+    for sx in (-1, 1):
+        box((4.6 + sx * 2.0, -D / 2 - 2.0, 1.6), (0.15, 4.4, 3.2), wall)
+    text("B1  \u00b7  VALET PARKING", (4.6, -D / 2 + 0.08, 2.75), 0.2, gold, "+y")
+    # the drive aisle: an LED channel down its middle, arrows on the floor
+    box((0.0, -1.4, h - 0.03), (W - 2.0, 0.12, 0.04), led)
+    for x in (-3.0, 1.5, 5.5):
+        box((x, -1.4, 0.004), (1.0, 0.12, 0.006), white)
+        box((x + 0.45, -1.4, 0.004), (0.35, 0.35, 0.006), white, rot=(0, 0, math.pi / 4))
+    # five bays along the back wall: gold lines, a number on the wall, a wall-washer over each
+    bx0 = -3.6
+    for k in range(6):
+        x = bx0 + k * 2.9 - 1.45
+        box((x, D / 2 - 2.7, 0.004), (0.08, 5.0, 0.006), gold)
+    for k in range(5):
+        x = bx0 + k * 2.9
+        text("%02d" % (k + 1), (x, D / 2 - 0.08, 2.2), 0.3, gold, "-y")
+        box((x, D / 2 - 0.12, h - 0.25), (1.2, 0.06, 0.05), led)
+        box((x, D / 2 - 0.4, 0.08), (1.6, 0.18, 0.16), mat("wheel_stop", (0.85, 0.65, 0.15), 0.6))
+        if k != 2:                                        # (one bay empty: a hotel at lunch, not full)
+            mark("car_%s_%d" % (("car_zyren_meridian", "car_zyren_solenne", "", "car_kovira_sereno", "car_zyren_vanta")[k], k), x, D / 2 - 3.0, 0.0)
+    # stone columns banded in brass, between the aisle and the bays
+    for x in (-5.2, 0.6, 6.4):
+        box((x, 2.0, h / 2), (0.6, 0.6, h), wall, 0.02)
+        box((x, 2.0, 1.0), (0.64, 0.64, 0.08), brass)
+        box((x, 2.0, 2.4), (0.64, 0.64, 0.08), brass)
+    # the lift lobby on the left wall: marble, two brass lift doors, the way up lit over them
+    lx = -W / 2 + 0.04
+    box((lx + 0.02, -1.2, h / 2), (0.04, 5.0, h), marble)
+    for y in (-2.3, -0.1):
+        box((lx + 0.08, y, 1.1), (0.04, 1.2, 2.2), brass, 0.01)
+        box((lx + 0.1, y, 1.1), (0.02, 0.02, 2.2), mat("lift_seam", (0.1, 0.08, 0.05), 0.5))
+        box((lx + 0.1, y, 2.3), (0.04, 1.3, 0.12), mat("lift_frame", (0.25, 0.2, 0.12), 0.3, 0.8))
+    box((lx + 0.09, -1.2, 1.2), (0.03, 0.12, 0.2), mat("call_glow", (1, 1, 1), 0.3, emit=(1.0, 0.8, 0.4), strength=4.0))
+    box((lx + 0.08, -1.2, 2.75), (0.03, 3.4, 0.5), mat("lobby_panel", (0.12, 0.1, 0.09), 0.3))
+    text("LIFTS TO LOBBY  \u00b7  KAVERI ALL-DAY DINING", (lx + 0.11, -1.2, 2.72), 0.15, gold, "+x")
+    box((lx + 0.6, -1.2, 0.003), (1.2, 5.0, 0.006), marble)    # (the lobby's marble out onto the floor)
+    for y in (-4.2, 1.8):                                        # a planter either side
+        cyl((lx + 0.5, y, 0.35), 0.3, 0.7, mat("planter", (0.15, 0.13, 0.12), 0.4), 24)
+        for a in range(6):
+            ang = a * math.pi / 3
+            box((lx + 0.5 + 0.2 * math.cos(ang), y + 0.2 * math.sin(ang), 1.05), (0.06, 0.5, 0.01),
+                mat("palm", (0.15, 0.4, 0.12), 0.7), rot=(0.9, 0.0, ang + math.pi / 2))
+    # the valet's desk by the lift, the hotel's name on it
+    box((-4.8, -4.6, 0.5), (1.6, 0.6, 1.0), mat("walnut_bsmt", (0.3, 0.18, 0.1), 0.4), 0.02)
+    box((-4.8, -4.6, 1.02), (1.7, 0.7, 0.04), marble)
+    text("VALET", (-4.8, -4.91, 0.7), 0.16, gold, "-y")
+    for k, (x, y) in enumerate(((-5.0, -1.4), (0.0, -1.4), (5.0, -1.4), (-6.0, 3.5), (-1.5, 3.5), (3.0, 3.5),
+                                (6.5, 3.5), (-6.8, -4.0), (4.6, -4.6))):
+        light("tube", (x, y, h - 0.1), k)
+    for x in (-6.0, -1.5, 3.0, 6.5):                              # (a strip over each pair of bays)
+        box((x, 3.5, h - 0.03), (2.2, 0.1, 0.04), led)
+    mark("car_car_luxury_9", 2.2, -2.9, -math.pi / 2)            # his car, by the lift at the valet's drop-off
+    mark("karthik_car", -1.0, -0.7, math.pi / 2)              # out of the car, by its nose, facing the lift
+    mark("raghavan_car", 1.2, -4.4, math.pi)
+    mark("lift", lx + 1.1, -1.2, math.pi / 2)                   # at the lift doors, facing them
+    mark("lift_out", lx + 1.1, -1.2, -math.pi / 2)              # out of the lift, facing the cars
+    mark("raghavan_lift", lx + 1.2, -2.4, math.pi / 2)
+    mark("door", 4.6, -D / 2 + 0.5, 0.0)
+    shot("wide", (6.5, -5.2, 2.6), (-4.0, 1.0, 0.8))
+    shot("lift", (-2.5, -3.6, 1.8), (lx, -1.2, 1.4))
+
+
 def steel_of():
     return mat("cutlery", (0.85, 0.85, 0.87), 0.2, 1.0)
 
@@ -1887,8 +1968,11 @@ def fine_dining_detail(T):
     pass
 
 
-MENUS = next((st["menus"] for st in json.load(open(os.path.join(ROOT, "godot", "story", "slice.json")))["steps"]
-              if st.get("do") == "eat_out"), {})
+MENUS = {}                                    # every eatery's menu in the story's lunches (the first lunch is now the
+for _st in json.load(open(os.path.join(ROOT, "godot", "story", "slice.json")))["steps"]:   #  five-star treat alone)
+    if _st.get("do") == "eat_out":
+        for _k, _v in _st.get("menus", {}).items():
+            MENUS.setdefault(_k, _v)
 
 
 def mess_detail(T):
@@ -2004,7 +2088,7 @@ def police_detail(T):
 
 
 DETAIL = {"home": home_detail, "dev_office": office_detail, "coopbank": bank_detail, "mess": mess_detail,
-          "police": police_detail, "fine_dining": fine_dining_detail, "cctv_shop": lambda T: None, "prison": lambda T: None,
+          "police": police_detail, "fine_dining": fine_dining_detail, "hotel_basement": lambda T: None, "cctv_shop": lambda T: None, "prison": lambda T: None,
           "court": lambda T: None, "godown": lambda T: None}
 
 
@@ -2362,7 +2446,7 @@ def godown(T):
 
 
 ROOMS = {"home": home, "dev_office": dev_office, "coopbank": coopbank, "mess": mess, "police": police,
-         "fine_dining": fine_dining, "cctv_shop": cctv_shop, "prison": prison, "court": court, "godown": godown}
+         "fine_dining": fine_dining, "hotel_basement": hotel_basement, "cctv_shop": cctv_shop, "prison": prison, "court": court, "godown": godown}
 
 
 def reset():

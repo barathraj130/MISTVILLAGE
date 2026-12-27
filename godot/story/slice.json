@@ -1,6 +1,7 @@
 {
  "note": "The vertical slice of Part 1 (docs/STORY_BIBLE.md §8). Places: lat/lon and game x/z (UTM 43N, origin Gandhipuram).",
  "places": {
+  "grand_parking": {"park": [2941.84, -394.28, -0.26, -0.97], "park_near": 6, "x": 2941.84, "z": -394.28, "en": "The Siruvani Grand car park, Avinashi Road", "ta": "சிறுவாணி கிராண்ட் கார் பார்க்கிங், அவிநாசி ரோடு"},
   "home": {
    "park": [660.46, -2027.85, -1.0, 0.06],
    "park_near": 9,
@@ -2142,12 +2143,12 @@
   },
   {
    "do": "drive",
-   "to": "grand_hotel",
+   "to": "grand_parking",
    "radius": 50,
    "comfort": true,
    "goal": {
-    "en": "Lunch with sir: The Siruvani Grand, Avinashi Road",
-    "ta": "சாரோட மதிய சாப்பாடு: சிறுவாணி கிராண்ட், அவிநாசி ரோடு"
+    "en": "Lunch with sir: The Siruvani Grand, Avinashi Road. Down the ramp on the right, to the basement",
+    "ta": "சாரோட மதிய சாப்பாடு: சிறுவாணி கிராண்ட், அவிநாசி ரோடு. வலது பக்க ரேம்ப் வழியா கீழ் தளத்துக்கு"
    },
    "ride_talk": {
     "after": 30,
@@ -2191,10 +2192,36 @@
    }
   },
   {
+   "do": "home",
+   "room": "hotel_basement",
+   "at": "grand_parking",
+   "start": "karthik_car",
+   "cast": {
+    "raghavan": {
+     "mark": "raghavan_lift",
+     "anim": "Idle"
+    }
+   },
+   "visits": [
+    {
+     "to": "lift",
+     "goal": {
+      "en": "Sir is at the lift: up to the restaurant",
+      "ta": "சார் லிஃப்ட்கிட்ட: மேலே ரெஸ்டாரன்ட்டுக்கு"
+     },
+     "prompt": {
+      "en": "take the lift up",
+      "ta": "லிஃப்ட்ல மேலே போங்க"
+     }
+    }
+   ],
+   "keep": true
+  },
+  {
    "do": "eat_out",
    "goal": {
-    "en": "Lunch with sir: walk into the Siruvani Grand",
-    "ta": "சாரோட மதிய சாப்பாடு: சிறுவாணி கிராண்ட் உள்ள போங்க"
+    "en": "Lunch with sir at the Kaveri, the Siruvani Grand",
+    "ta": "சிறுவாணி கிராண்ட் காவேரியில் சாரோட மதிய சாப்பாடு"
    },
    "eateries": [
     "grand_hotel"
@@ -2261,7 +2288,32 @@
      "en": "Pick a dish (Raghavan sir is paying)",
      "ta": "ஒரு உணவை தேர்ந்தெடு (ராகவன் சார் கொடுக்கறாரு)"
     }
-   }
+   },
+   "auto": true
+  },
+  {
+   "do": "home",
+   "room": "hotel_basement",
+   "at": "grand_parking",
+   "start": "lift_out",
+   "cast": {
+    "raghavan": {
+     "mark": "raghavan_car",
+     "anim": "Idle"
+    }
+   },
+   "visits": [
+    {
+     "to": "karthik_car",
+     "auto": true,
+     "reach": 1.4,
+     "goal": {
+      "en": "Down in the lift: back to the car, sir is waiting",
+      "ta": "லிஃப்ட்ல கீழே: கார்கிட்ட, சார் காத்திருக்காரு"
+     }
+    }
+   ],
+   "keep": false
   },
   {
    "do": "drive",
