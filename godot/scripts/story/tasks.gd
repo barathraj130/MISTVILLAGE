@@ -746,7 +746,7 @@ func _process(dt: float) -> void:
 			"meal":
 				if _t > 2.2:
 					var menu: Array = spec.get("menu", [])
-					var price := 0 if spec.get("home", false) or menu.is_empty() else int(menu[0]["price"])
+					var price := 0 if spec.get("home", false) or menu.is_empty() or spec.has("treat") else int(menu[0]["price"])
 					_done({"paid": price, "ate": true, "meal": str(spec.get("food", "meals")), "minutes": int(spec.get("minutes", 15))})
 			"ready":
 				if chore < chores.size() and chores[chore] == "pocket" and not has_meta("half_shot"):   # (testing: two in, a picture)
@@ -1540,12 +1540,15 @@ func _meal_input(e: InputEvent) -> void:
 		for i in menu.size():
 			if r["dish%d" % i].has_point(e.position):
 				var price := int(menu[i].get("price", 0))
-				if price > int(spec.get("wallet", 1 << 30)):
+				if price > int(spec.get("wallet", 1 << 30)) and not spec.has("treat"):   # (a treat: someone else pays)
 					_say(L("Not enough money for that.", "அதுக்கு பணம் போதாது."), BAD)
 					return
 				_meal_pick = i
 				dish_chosen.emit(_meal_food())
-				_say(L("Paid ₹%d. Here's your plate." % price, "₹%d கொடுத்தாச்சு. இதோ சாப்பாடு." % price), GOOD)
+				if spec.has("treat"):
+					_say(t_(spec["treat"]["order"]), GOOD)
+				else:
+					_say(L("Paid ₹%d. Here's your plate." % price, "₹%d கொடுத்தாச்சு. இதோ சாப்பாடு." % price), GOOD)
 		if r["leave"].has_point(e.position):
 			_done({"paid": 0, "ate": false})
 		queue_redraw()
@@ -1555,9 +1558,12 @@ func _meal_input(e: InputEvent) -> void:
 			_eaten[k] = true
 			if _eaten.size() == r.size():
 				var paid := 0
-				if not spec.get("home", false):
+				if not spec.get("home", false) and not spec.has("treat"):
 					paid = int(spec["menu"][_meal_pick].get("price", 0))
-				_say(L("That was good.", "நல்லா இருந்துச்சு."), GOOD)
+				if spec.has("treat"):                    # (the bill: his, not Karthik's)
+					_say(t_(spec["treat"]["bill"]).replace("{n}", str(int(spec["menu"][_meal_pick].get("price", 0)) * 2 + 400)), GOOD)
+				else:
+					_say(L("That was good.", "நல்லா இருந்துச்சு."), GOOD)
 				get_tree().create_timer(0.8).timeout.connect(func(): _done({"paid": paid, "ate": true,
 					"meal": _meal_food(), "minutes": int(spec.get("minutes", 15))}))
 	queue_redraw()
@@ -1568,7 +1574,7 @@ func _draw_meal(p: Rect2) -> void:
 	var c := p.get_center() + Vector2(0, 10)
 	var r := _meal_rects()
 	_text(Vector2(p.position.x + 24, p.position.y + 40), t_(spec.get("title", {"en": "Meal", "ta": "சாப்பாடு"})), 24, DARK)
-	if spec.has("wallet") and not spec.get("home", false):
+	if spec.has("wallet") and not spec.get("home", false) and not spec.has("treat"):
 		_text(Vector2(p.end.x - 260, p.position.y + 40), L("Wallet ", "பர்ஸ் ") + _rupees(int(spec["wallet"])), 20, DARK, 236, HORIZONTAL_ALIGNMENT_RIGHT)
 	if _meal_pick < 0:
 		var menu: Array = spec.get("menu", [])
@@ -1580,7 +1586,7 @@ func _draw_meal(p: Rect2) -> void:
 			_text(b.position + Vector2(18, 41), t_(menu[i]["name"]), 22, Color(0.97, 0.97, 0.92))
 			_text(b.position + Vector2(0, 41), "₹%d" % int(menu[i]["price"]), 22, Color(1, 0.85, 0.4), b.size.x - 18, HORIZONTAL_ALIGNMENT_RIGHT)
 		_btn(r["leave"], L("Not hungry: leave", "பசியில்ல: போகலாம்"), true)
-		_text(Vector2(c.x - 300, c.y + 250), L("Pick a dish (you pay at the counter)", "ஒரு உணவை தேர்ந்தெடு (கவுண்டரில் பணம்)"), 18, DARK, 600, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(c.x - 300, c.y + 250), t_(spec["treat"]["hint"]) if spec.has("treat") else L("Pick a dish (you pay at the counter)", "ஒரு உணவை தேர்ந்தெடு (கவுண்டரில் பணம்)"), 18, DARK, 600, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	draw_circle(c + Vector2(0, -10), 210.0, Color(0.2, 0.45, 0.15))                   # the banana leaf
 	draw_line(c + Vector2(-200, -10), c + Vector2(200, -10), Color(0.35, 0.6, 0.25), 3.0)

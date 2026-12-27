@@ -3937,6 +3937,8 @@ func _put_up_signs(dt: float) -> void:
 		if d.is_empty():
 			continue
 		_signs[k] = _sign_board(d, pl["sign"])
+		if pl["sign"].has("shift"):                      # (along its wall: clear of a street light in front, the user's
+			_signs[k].global_position += _signs[k].global_basis.x.normalized() * float(pl["sign"]["shift"])   #  2026-12-27)
 		print("STORY sign up at %s" % str(k))
 		if "--doorshot" in OS.get_cmdline_user_args():
 			_sign_pic(str(k), d)
@@ -3960,7 +3962,7 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 	board.mesh = bx
 	board.material_override = bm
 	root.add_child(board)
-	board.position = Vector3(0.0, 3.05, 0.1)
+	board.position = Vector3(0.0, 3.3 if int(sg.get("crowd", 0)) > 0 else 3.05, 0.1)
 	var trim := MeshInstance3D.new()                    # (a light strip under it)
 	var tb := BoxMesh.new()
 	tb.size = Vector3(bx.size.x, 0.06, 0.16)
@@ -3972,7 +3974,7 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 	tm.emission_energy_multiplier = 1.2
 	trim.material_override = tm
 	root.add_child(trim)
-	trim.position = Vector3(0.0, 2.52, 0.12)
+	trim.position = Vector3(0.0, 2.77 if int(sg.get("crowd", 0)) > 0 else 2.52, 0.12)
 	var lines := [[str(sg.get("en", "")), 0.17, 3.2], [str(sg.get("ta", "")), 0.13, 2.82]]
 	for ln in lines:
 		if str(ln[0]) == "":
@@ -3989,7 +3991,7 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 		lb.modulate = Color(1, 1, 1)
 		lb.double_sided = false
 		root.add_child(lb)
-		lb.position = Vector3(0.0, float(ln[2]), 0.17)
+		lb.position = Vector3(0.0, float(ln[2]) + (0.25 if int(sg.get("crowd", 0)) > 0 else 0.0), 0.17)
 	if sg.get("atm", false):                             # the ATM kiosk by the door: a lit box, its screen, "ATM"
 		var k := MeshInstance3D.new()
 		var kb := BoxMesh.new()
@@ -4025,19 +4027,94 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 		scr.material_override = sm
 		root.add_child(scr)
 		scr.position = Vector3(2.4, 1.35, 1.11)
+	if int(sg.get("crowd", 0)) > 0:                      # an eating place's front (the user, 2026-12-27: "it not look like
+		_mess_front(root, bx.size.x, col)                #  hotel"): an awning, a tube light, a menu board, tables outside
 	if int(sg.get("crowd", 0)) > 0:                      # people at its front: waiting for a table, talking after a meal
 		var body := StaticBody3D.new()                   #  (crowd.gd's people, standing and talking; solid)
 		root.add_child(body)
-		var spots := [[-2.2, 1.6, 0.6], [-1.5, 1.9, -2.4], [1.8, 1.4, 3.1], [2.6, 2.0, -1.6], [-3.2, 2.6, 1.2],
-			[0.9, 2.8, 2.6], [3.4, 2.9, -2.8], [-0.6, 3.3, 0.2], [-3.6, 1.3, 2.0], [1.2, 2.2, -0.4]]
+		var w2: float = bx.size.x * 0.5                  # (standing clear of the tables, which take x -w/4-0.4 .. w/4+1.9)
+		var spots := [[-w2 - 0.6, 1.4, 0.6], [-w2 - 0.9, 2.1, -2.4], [w2 + 1.0, 1.3, 3.1], [w2 + 1.4, 2.0, -1.6],
+			[-w2 - 1.6, 1.7, 1.2], [w2 + 0.6, 3.2, 2.6], [-w2 - 0.2, 3.3, -2.8], [w2 + 2.0, 1.2, 0.2]]
 		for i in mini(int(sg["crowd"]), spots.size()):
 			var mk := Node3D.new()
 			mk.name = "Crowd_%s_%d" % ["talk" if i % 3 != 2 else "stand", i]
 			root.add_child(mk)
 			mk.position = Vector3(float(spots[i][0]), 0.0, float(spots[i][1]))
 			mk.rotation.y = float(spots[i][2])
+		for j in 2:                                      # (two at the tables, eating: on the chairs facing them)
+			var mk := Node3D.new()
+			mk.name = "Crowd_sit_%d" % (20 + j)
+			root.add_child(mk)
+			mk.position = Vector3(1.0 + j * 1.6 - bx.size.x * 0.25, 0.0, 2.3 + (-0.6 if j == 0 else 0.6))
+			mk.rotation.y = PI if j == 0 else 0.0
 		Crowd.fill(root, body, "front_" + str(sg.get("en", "")), 1.0)
 	return root
+
+
+func _box(parent: Node3D, size: Vector3, at: Vector3, c: Color, glow := 0.0, rot := Vector3.ZERO) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	m.mesh = bm
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = c
+	mt.roughness = 0.6
+	if glow > 0.0:
+		mt.emission_enabled = true
+		mt.emission = c
+		mt.emission_energy_multiplier = glow
+	m.material_override = mt
+	parent.add_child(m)
+	m.position = at
+	m.rotation = rot
+	return m
+
+
+## A mess's front, on the street side of its door (root: +Z out from the wall, +Y up): a sloping awning in its
+## colour, a tube light under it, a chalk menu board on a stand, plastic tables with chairs, a steel drum of water.
+func _mess_front(root: Node3D, w: float, col: Color) -> void:
+	_box(root, Vector3(w + 0.6, 0.05, 1.5), Vector3(0.0, 2.62, 0.75), col.lightened(0.15), 0.0, Vector3(0.22, 0.0, 0.0))
+	_box(root, Vector3(w + 0.6, 0.22, 0.04), Vector3(0.0, 2.36, 1.48), col.darkened(0.2))          # (its valance)
+	for sx in [-1.0, 1.0]:                                                                          # (two thin posts)
+		_box(root, Vector3(0.06, 2.4, 0.06), Vector3(sx * (w * 0.5 + 0.2), 1.2, 1.42), Color(0.25, 0.25, 0.27))
+	_box(root, Vector3(1.2, 0.04, 0.05), Vector3(0.0, 2.44, 0.35), Color(0.92, 0.97, 1.0), 3.0)   # (the tube light)
+	var mb := _box(root, Vector3(0.62, 0.85, 0.04), Vector3(-w * 0.5 + 0.3, 0.95, 1.7), Color(0.08, 0.12, 0.1), 0.0, Vector3(-0.2, 0.0, 0.0))
+	var ml := Label3D.new()                                                                         # (the menu board)
+	ml.font = Hud.font(600)
+	ml.font_size = 96
+	ml.pixel_size = 0.0012
+	ml.outline_size = 0
+	ml.text = "MEALS ₹120\nபரோட்டா ₹30\nதோசை ₹50\nTEA ₹15"
+	ml.modulate = Color(0.95, 0.95, 0.9)
+	mb.add_child(ml)
+	ml.position = Vector3(0.0, 0.0, 0.025)
+	var plastic := [Color(0.85, 0.15, 0.12), Color(0.1, 0.35, 0.7)]
+	for i in 2:                                                                                      # (tables, chairs)
+		var tx := 1.0 + i * 1.6 - w * 0.25
+		var pc: Color = plastic[i % 2]
+		_box(root, Vector3(0.75, 0.04, 0.75), Vector3(tx, 0.72, 2.3), pc)
+		for lx in [-0.32, 0.32]:
+			for lz in [-0.32, 0.32]:
+				_box(root, Vector3(0.04, 0.7, 0.04), Vector3(tx + lx, 0.35, 2.3 + lz), pc.darkened(0.2))
+		for cz in [-0.6, 0.6]:
+			_box(root, Vector3(0.42, 0.04, 0.42), Vector3(tx, 0.44, 2.3 + cz), pc)
+			_box(root, Vector3(0.42, 0.42, 0.04), Vector3(tx, 0.66, 2.3 + cz + (0.2 if cz > 0 else -0.2)), pc)
+			for lx in [-0.18, 0.18]:
+				for lz in [-0.18, 0.18]:
+					_box(root, Vector3(0.03, 0.44, 0.03), Vector3(tx + lx, 0.22, 2.3 + cz + lz), pc.darkened(0.2))
+	var drum := MeshInstance3D.new()                                                                 # (the water drum)
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.28
+	cy.bottom_radius = 0.28
+	cy.height = 0.8
+	drum.mesh = cy
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color(0.75, 0.76, 0.78)
+	dm.metallic = 0.8
+	dm.roughness = 0.3
+	drum.material_override = dm
+	root.add_child(drum)
+	drum.position = Vector3(w * 0.5 + 0.1, 0.4, 0.5)
 
 
 ## Come by road to a place with a room ("start": "door"): not put inside from the saddle. He gets off where he
@@ -5946,15 +6023,19 @@ func _eat_out() -> void:
 			spec["wallet"] = fines.sim.money
 		_load_room(str(cur.get("rooms", {}).get(near_k, "mess")), near_k)   # inside (a mess, or the five-star's
 		# restaurant): Karthik at his table, the owner (or the host) at the counter
-		_cast({"karthik": {"mark": "karthik_eat", "anim": "Sit"}, "cook": {"mark": "cook", "anim": "Idle"}})
+		var who := {"karthik": {"mark": "karthik_eat", "anim": "Sit"}, "cook": {"mark": "cook", "anim": "Idle"}}
+		if cur.has("with"):                              # (someone eating with him: Raghavan's treat, at the five-star)
+			who[str(cur["with"])] = {"mark": str(cur["with"]) + "_eat", "anim": "Sit"}
+		_cast(who)
 		_dish("")                                       # an empty leaf till he orders
 		for n in (room.find_children("Sign_*", "", true, false) if room else []):   # the board over the hatch: its name
 			(n as Node3D).visible = str(n.name) == "Sign_" + near_k
 		_cams_on()
 		_room_cam("wide")                               # walking in: the hall, the place's name over the hatch
 		_shot()
+		var at_table := "pair" if cur.has("with") and room and room.find_child("Cam_pair", true, false) else "eat"
 		get_tree().create_timer(0.6 if _skip else 2.0).timeout.connect(func():   # then at his table
-			_room_cam("eat")
+			_room_cam(at_table)
 			_shot())
 		get_tree().create_timer(1.2 if _skip else 3.6).timeout.connect(func():   # a look round, then the menu
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

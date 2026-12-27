@@ -1871,10 +1871,12 @@ def fine_dining(T):
     for k, y in enumerate((-2.0, 1.5)):
         light("window", (-W / 2 + 0.8, y, 1.8), k)
     mark("karthik_eat", kx + 0.1, ky + 0.62, math.pi)                  # the thali at his right hand, as in the mess
+    mark("raghavan_eat", kx - 0.1, ky - 0.62, 0.0)                     # Raghavan across from him (his treat, Day 25)
     mark("cook", 3.0, -D / 2 + 1.5, 0.0)                               # the host at his stand
     mark("door", 3.6, -D / 2 + 0.3, 0.0)
     shot("wide", (4.8, -3.9, 2.4), (-1.5, 2.0, 1.2))
     shot("eat", (kx + 0.75, ky - 1.25, 1.45), (kx - 0.05, ky + 0.62, 0.95))
+    shot("pair", (kx + 1.9, ky - 0.2, 1.5), (kx - 0.1, ky + 0.05, 0.95))   # the two of them at the table, from the side
 
 
 def steel_of():

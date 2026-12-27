@@ -98,7 +98,7 @@
    "ta": "லாலி ரோடு சந்திப்பு"
   },
   "lunch_murugan": {
-   "sign": {"en": "SRI MURUGAN MESS", "ta": "ஸ்ரீ முருகன் மெஸ் · மதிய சாப்பாடு", "color": [0.75, 0.45, 0.05], "crowd": 5, "w": 4.4},
+   "sign": {"en": "SRI MURUGAN MESS", "ta": "ஸ்ரீ முருகன் மெஸ் · மதிய சாப்பாடு", "color": [0.75, 0.45, 0.05], "crowd": 5, "w": 4.4, "shift": 2.2},
    "park": [-637.35, -34.54, -0.04, -1.0],
    "park_near": 9,
    "x": -646.5,
@@ -2113,140 +2113,103 @@
      "auto": true,
      "reach": 1.4,
      "goal": {
-      "en": "Lunch break",
-      "ta": "மதிய சாப்பாடு"
+      "en": "Sir is waiting at the car: lunch with him",
+      "ta": "சார் கார்கிட்ட காத்திருக்காரு: அவரோட மதிய சாப்பாடு"
      }
     }
    ],
    "keep": false
   },
   {
+   "do": "talk",
+   "lines": [
+    {
+     "who": "raghavan",
+     "en": "Thambi, no mess today. You're eating with me: the Siruvani Grand.",
+     "ta": "தம்பி, இன்னைக்கு மெஸ் வேண்டாம். என்கூட சாப்பிடு: சிறுவாணி கிராண்ட்."
+    },
+    {
+     "who": "karthik",
+     "en": "Sir, there? One plate there is a week of my petrol.",
+     "ta": "சார், அங்கயா? அங்க ஒரு பிளேட் என் ஒரு வார பெட்ரோல் காசு."
+    },
+    {
+     "who": "raghavan",
+     "en": "Who said you're paying? Drive. Avinashi Road.",
+     "ta": "யார் சொன்னா நீ கொடுக்கணும்னு? வண்டிய எடு. அவிநாசி ரோடு."
+    }
+   ]
+  },
+  {
+   "do": "drive",
+   "to": "grand_hotel",
+   "radius": 50,
+   "comfort": true,
+   "goal": {
+    "en": "Lunch with sir: The Siruvani Grand, Avinashi Road",
+    "ta": "சாரோட மதிய சாப்பாடு: சிறுவாணி கிராண்ட், அவிநாசி ரோடு"
+   },
+   "ride_talk": {
+    "after": 30,
+    "lines": [
+     {
+      "who": "raghavan",
+      "en": "My father drove a lorry, Karthik. The first time I ate in a place like this, I hid my hands under the table.",
+      "ta": "என் அப்பா லாரி ஓட்டினாரு கார்த்திக். இப்படி ஒரு இடத்துல முதல் தடவை சாப்பிட்டப்போ, கையை டேபிள் கீழ ஒளிச்சு வச்சேன்."
+     },
+     {
+      "who": "karthik",
+      "en": "You, sir?",
+      "ta": "நீங்களா சார்?"
+     },
+     {
+      "who": "raghavan",
+      "en": "Nobody is born at these tables. Remember that.",
+      "ta": "இந்த டேபிள்ல யாரும் பிறக்கல. அதை ஞாபகம் வச்சுக்க."
+     }
+    ]
+   }
+  },
+  {
+   "do": "comfort_verdict",
+   "lines": {
+    "5": {
+     "who": "raghavan",
+     "en": "Smooth, thambi. Now let's see if the food is as good as your driving.",
+     "ta": "ஸ்மூத்தா ஓட்டின தம்பி. சாப்பாடு உன் டிரைவிங் அளவுக்கு நல்லா இருக்கான்னு பார்ப்போம்."
+    },
+    "3": {
+     "who": "raghavan",
+     "en": "We're here. Park it, and come in. They know my name.",
+     "ta": "வந்தாச்சு. பார்க் பண்ணிட்டு உள்ள வா. என் பேர் அவங்களுக்கு தெரியும்."
+    },
+    "1": {
+     "who": "raghavan",
+     "en": "My lunch nearly came up before I ate it, Karthik. Slowly, on the way back.",
+     "ta": "சாப்பிடறதுக்கு முன்னாடியே என் சாப்பாடு வெளியே வந்திருக்கும் கார்த்திக். திரும்பும்போது மெதுவா."
+    }
+   }
+  },
+  {
    "do": "eat_out",
    "goal": {
-    "en": "Lunch break: find a place to eat nearby (get out and walk in), or treat yourself at The Siruvani Grand on Avinashi Road",
-    "ta": "மதிய சாப்பாடு: பக்கத்துல ஒரு இடம் தேடுங்க (இறங்கி உள்ளே போங்க), இல்லன்னா அவிநாசி ரோடு சிறுவாணி கிராண்ட்ல ஜாலியா சாப்பிடுங்க"
+    "en": "Lunch with sir: walk into the Siruvani Grand",
+    "ta": "சாரோட மதிய சாப்பாடு: சிறுவாணி கிராண்ட் உள்ள போங்க"
    },
    "eateries": [
-    "lunch_murugan",
-    "lunch_gowri",
-    "lunch_kovai",
-    "hotel",
     "grand_hotel"
    ],
-   "minutes": 25,
+   "with": "raghavan",
+   "minutes": 40,
    "tip_who": {
-    "en": "A tip from the cashier",
-    "ta": "கேஷியர் டிப்"
+    "en": "A tip from the host",
+    "ta": "ஹோஸ்ட் டிப்"
    },
    "tip": {
-    "en": "Full meals are the best value if you're hungry: unlimited rice.",
-    "ta": "பசியா இருந்தா ஃபுல் மீல்ஸ் தான் லாபம்: சாதம் அளவில்லாம."
+    "en": "Take your time: the thali comes with payasam, and a filter coffee at the end.",
+    "ta": "பொறுமையா சாப்பிடுங்க: தாலியோட பாயசமும், கடைசில ஃபில்டர் காபியும் வரும்."
    },
    "menus": {
-    "lunch_murugan": [
-     {
-      "name": {
-       "en": "Full meals",
-       "ta": "ஃபுல் மீல்ஸ்"
-      },
-      "price": 120,
-      "food": "meals"
-     },
-     {
-      "name": {
-       "en": "Parotta & salna",
-       "ta": "பரோட்டா சால்னா"
-      },
-      "price": 70,
-      "food": "parotta"
-     },
-     {
-      "name": {
-       "en": "Curd rice",
-       "ta": "தயிர் சாதம்"
-      },
-      "price": 50,
-      "food": "curd_rice"
-     }
-    ],
-    "lunch_gowri": [
-     {
-      "name": {
-       "en": "Full meals",
-       "ta": "ஃபுல் மீல்ஸ்"
-      },
-      "price": 110,
-      "food": "meals"
-     },
-     {
-      "name": {
-       "en": "Mini meals",
-       "ta": "மினி மீல்ஸ்"
-      },
-      "price": 80,
-      "food": "meals"
-     },
-     {
-      "name": {
-       "en": "Curd rice",
-       "ta": "தயிர் சாதம்"
-      },
-      "price": 45,
-      "food": "curd_rice"
-     }
-    ],
-    "lunch_kovai": [
-     {
-      "name": {
-       "en": "Masala dosa",
-       "ta": "மசாலா தோசை"
-      },
-      "price": 65,
-      "food": "dosa"
-     },
-     {
-      "name": {
-       "en": "Idli vada",
-       "ta": "இட்லி வடை"
-      },
-      "price": 50,
-      "food": "idli"
-     },
-     {
-      "name": {
-       "en": "Parotta & salna",
-       "ta": "பரோட்டா சால்னா"
-      },
-      "price": 75,
-      "food": "parotta"
-     }
-    ],
-    "hotel": [
-     {
-      "name": {
-       "en": "Full meals",
-       "ta": "ஃபுல் மீல்ஸ்"
-      },
-      "price": 130,
-      "food": "meals"
-     },
-     {
-      "name": {
-       "en": "Parotta & salna",
-       "ta": "பரோட்டா சால்னா"
-      },
-      "price": 80,
-      "food": "parotta"
-     },
-     {
-      "name": {
-       "en": "Masala dosa",
-       "ta": "மசாலா தோசை"
-      },
-      "price": 70,
-      "food": "dosa"
-     }
-    ],
     "grand_hotel": [
      {
       "name": {
@@ -2285,16 +2248,18 @@
    "rooms": {
     "grand_hotel": "fine_dining"
    },
-   "tips": {
-    "grand_hotel": {
-     "tip_who": {
-      "en": "A tip from the host",
-      "ta": "ஹோஸ்ட் டிப்"
-     },
-     "tip": {
-      "en": "Take your time: the thali comes with payasam, and a filter coffee at the end.",
-      "ta": "பொறுமையா சாப்பிடுங்க: தாலியோட பாயசமும், கடைசில ஃபில்டர் காபியும் வரும்."
-     }
+   "treat": {
+    "order": {
+     "en": "Raghavan sir: \"Order what you like, thambi. Today is on me.\"",
+     "ta": "ராகவன் சார்: \"உனக்கு பிடிச்சதை ஆர்டர் பண்ணு தம்பி. இன்னைக்கு என் செலவு.\""
+    },
+    "bill": {
+     "en": "Raghavan sir pays the bill: ₹{n}. \"Next time, bring your sister here.\"",
+     "ta": "ராகவன் சார் பில் கட்டினாரு: ₹{n}. \"அடுத்த தடவை உன் தங்கச்சியை இங்க கூட்டிட்டு வா.\""
+    },
+    "hint": {
+     "en": "Pick a dish (Raghavan sir is paying)",
+     "ta": "ஒரு உணவை தேர்ந்தெடு (ராகவன் சார் கொடுக்கறாரு)"
     }
    }
   },
@@ -2302,9 +2267,45 @@
    "do": "drive",
    "to": "office",
    "radius": 50,
+   "comfort": true,
    "goal": {
-    "en": "Back to the office",
-    "ta": "ஆஃபீஸுக்கு திரும்ப"
+    "en": "Back to the office, with sir",
+    "ta": "சாரோட ஆஃபீஸுக்கு திரும்ப"
+   },
+   "ride_talk": {
+    "after": 25,
+    "lines": [
+     {
+      "who": "karthik",
+      "en": "Thank you, sir. For the lunch.",
+      "ta": "நன்றி சார். சாப்பாட்டுக்கு."
+     },
+     {
+      "who": "raghavan",
+      "en": "Eat well, work well. And count every bundle.",
+      "ta": "நல்லா சாப்பிடு, நல்லா வேலை செய். ஒவ்வொரு கட்டையும் எண்ணு."
+     }
+    ]
+   }
+  },
+  {
+   "do": "comfort_verdict",
+   "lines": {
+    "5": {
+     "who": "raghavan",
+     "en": "Good. Back to work, thambi. I'll be in my cabin.",
+     "ta": "நல்லது. வேலைக்கு திரும்பு தம்பி. நான் கேபின்ல இருப்பேன்."
+    },
+    "3": {
+     "who": "raghavan",
+     "en": "Back in time. Go, your desk is waiting.",
+     "ta": "சரியான நேரத்துக்கு வந்தாச்சு. போ, உன் மேஜை காத்திருக்கு."
+    },
+    "1": {
+     "who": "raghavan",
+     "en": "That ride cost me more than the lunch, Karthik. Go to your desk.",
+     "ta": "அந்த ரைடு சாப்பாட்டை விட அதிகமா செலவாச்சு கார்த்திக். உன் மேஜைக்கு போ."
+    }
    }
   },
   {
