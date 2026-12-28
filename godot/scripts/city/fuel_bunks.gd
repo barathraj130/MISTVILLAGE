@@ -620,7 +620,54 @@ func _road_check() -> void:
 		cam.make_current()
 		await tree.create_timer(1.5).timeout
 		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/bunkroad/%s.jpg" % id))
+		var sp: PhysicsDirectSpaceState3D = city.get_world_3d().direct_space_state           # (the way in: the ground from the road onto the forecourt)
+		for lx in [-6.0, 0.0, 6.0]:
+			var hs := []
+			var step := 0.0
+			var prev := NAN
+			for i in 30:
+				var lz := 14.0 - i * 0.5
+				var top: Vector3 = xf * Vector3(lx, 3.0, lz)
+				var q := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 6.0)
+				q.exclude = [city.car.get_rid()]
+				var hit: Dictionary = sp.intersect_ray(q)
+				if hit.is_empty():
+					continue
+				var hy: float = hit["position"].y - xf.origin.y
+				if hy > 0.2:
+					var co = hit["collider"]
+					var own := ""
+					if co is CollisionObject3D:
+						var so: int = (co as CollisionObject3D).shape_find_owner(int(hit["shape"]))
+						var on = (co as CollisionObject3D).shape_owner_get_owner(so)
+						own = str(on.name) + " in " + str((on as Node).get_parent().name) if on else "?"
+						if on is CollisionShape3D:
+							var shp: Shape3D = (on as CollisionShape3D).shape
+							own += " %s surface %s" % [shp.get_class(), str((on as Node).get_meta("surface", ""))]
+							if shp is ConcavePolygonShape3D:
+								var fc: PackedVector3Array = (shp as ConcavePolygonShape3D).get_faces()
+								var hp: Vector3 = hit["position"]
+								for t in range(0, fc.size(), 3):
+									if Geometry2D.point_is_inside_triangle(Vector2(hp.x, hp.z), Vector2(fc[t].x, fc[t].z), Vector2(fc[t + 1].x, fc[t + 1].z), Vector2(fc[t + 2].x, fc[t + 2].z)):
+										var tl := inv_dbg(xf, fc[t]) + " " + inv_dbg(xf, fc[t + 1]) + " " + inv_dbg(xf, fc[t + 2])
+										own += " tri " + tl
+					print("BUNKWAY bump at x %.0f z %.1f: %.2f m on %s normal %s" % [lx, lz, hy, own, str(hit["normal"])])
+				if not is_nan(prev):
+					step = maxf(step, absf(hy - prev))
+				prev = hy
+				if i % 4 == 0:
+					hs.append("%.0f:%.2f" % [lz, hy])
+			print("BUNKWAY %s x %.0f biggest step %.2f m  %s" % [id, lx, step, " ".join(hs)])
+		cam.global_position = xf * Vector3(-3.0, 1.7, 21.0)
+		cam.look_at(xf * Vector3(0.0, 0.6, 3.0))
+		await tree.create_timer(1.0).timeout
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/bunkroad/%s_road.jpg" % id))
 	tree.quit()
+
+
+func inv_dbg(xf: Transform3D, v: Vector3) -> String:
+	var q := xf.affine_inverse() * v
+	return "(%.1f,%.2f,%.1f)" % [q.x, q.y, q.z]
 
 
 ## --lowfuelshot: on the scooter at 10 % on a road some way from a bunk: the hint and the pump on the minimap's rim,

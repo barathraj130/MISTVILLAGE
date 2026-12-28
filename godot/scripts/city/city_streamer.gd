@@ -2262,6 +2262,9 @@ func _walks(walks: Array, out: Dictionary, g: Array, dark_lanes := PackedVector2
 	var top := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
 	var kb := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
 	var faces := PackedVector3Array()
+	if not "--oldopenings" in OS.get_cmdline_user_args():
+		walks = _cut_openings(walks)
+		_opening_slabs(kb, faces, g)
 	var lamps: Array = []
 	var seps: Array = []
 	var white := Color(0.86, 0.86, 0.82)
@@ -2531,6 +2534,8 @@ func _props(props: Array, out: Dictionary) -> void:
 		var xf := Transform3D(Basis(x * (pv[4] if kind == 3 else 1.0), Vector3.UP, f), Vector3(pv[0], pv[1], pv[2]))
 		if not prop_meshes.has(kind):
 			continue
+		if kind != 1 and _in_opening(pv[0], pv[2]) and not "--oldopenings" in OS.get_cmdline_user_args():
+			continue                                          # (no shelter or hump across a bunk's way in)
 		if not by.has(kind):
 			by[kind] = []
 		by[kind].append([xf, signal_phase(pv[0], pv[2], pv[3])])
@@ -2833,6 +2838,106 @@ void fragment() {
 			_bark.roughness = 0.95                        #  trunks read pure black; bark is nearer 10 %)
 		return _bark
 	return mat
+
+
+## A landmark with "opening": its driveway's footpath cut away, the kerb dropped (the strip's ends ramp down, as at
+## a junction) and a concrete slab from the road into the lot: the bunks, the user 2026-12-28 ("give opening from
+## road": the footpath and its kerb stood across the forecourt's front).
+func _in_opening(x: float, z: float) -> bool:
+	for lm in landmarks:
+		if not lm.get("opening", false) or not lm.has("driveway"):
+			continue
+		var dx := x - float(lm["x"])
+		var dz := z - float(lm["z"])
+		if dx * dx + dz * dz > 3600.0:
+			continue
+		var c := cos(float(lm["yaw"]))
+		var sn := sin(float(lm["yaw"]))
+		var lx := dx * c - dz * sn
+		var lz := dx * sn + dz * c
+		var r: Array = lm["driveway"]
+		if lx >= float(r[0]) and lx <= float(r[1]) and -lz >= float(r[2]) and -lz <= float(r[3]):
+			return true
+	return false
+
+
+func _cut_openings(walks: Array) -> Array:
+	var near: Array = []
+	for lm in landmarks:
+		if lm.get("opening", false) and lm.has("driveway"):
+			near.append(Vector2(float(lm["x"]), float(lm["z"])))
+	if near.is_empty():
+		return walks
+	var res: Array = []
+	for wk in walks:
+		var p: PackedFloat32Array = wk[2]
+		var n := p.size() / 3
+		var close := false
+		for i in n - 1:                                  # (by its segments: a long straight one's ends are far off)
+			var sa := Vector2(p[i * 3], p[i * 3 + 2])
+			var sb := Vector2(p[i * 3 + 3], p[i * 3 + 5])
+			for c in near:
+				if Geometry2D.get_closest_point_to_segment(c, sa, sb).distance_squared_to(c) < 6400.0:
+					close = true
+		if not close or n < 2:
+			res.append(wk)
+			continue
+		var run := PackedFloat32Array()
+		var cut := false
+		for i in n - 1:
+			var a := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
+			var b := Vector3(p[i * 3 + 3], p[i * 3 + 4], p[i * 3 + 5])
+			var steps := maxi(1, ceili(a.distance_to(b) / 0.75))
+			for j in steps + (1 if i == n - 2 else 0):
+				var q := a.lerp(b, float(j) / steps)
+				if _in_opening(q.x, q.z):
+					cut = true
+					if run.size() >= 6:
+						var w2: Array = wk.duplicate()
+						w2[2] = run
+						res.append(w2)
+					run = PackedFloat32Array()
+				else:
+					run.append_array([q.x, q.y, q.z])
+		if not cut:
+			res.append(wk)
+		elif run.size() >= 6:
+			var w3: Array = wk.duplicate()
+			w3[2] = run
+			res.append(w3)
+	return res
+
+
+## The concrete slab of an opening, from just onto the road (+z, the lot's front) back onto the forecourt; only in the
+## tile its landmark stands in, so it's drawn once.
+func _opening_slabs(kb: Array, faces: PackedVector3Array, g: Array) -> void:
+	var k: Vector2i = g[0]
+	var ts: float = g[4]
+	for lm in landmarks:
+		if not lm.get("opening", false) or not lm.has("driveway"):
+			continue
+		var o := Vector3(float(lm["x"]), float(lm["y"]), float(lm["z"]))
+		if floori(o.x / ts) != k.x or floori(o.z / ts) != k.y:
+			continue
+		var r: Array = lm["driveway"]
+		var bs := Basis(Vector3.UP, float(lm["yaw"]))
+		var z0 := -float(r[3])                              # (the lot's side)
+		var z1: float = float(lm.get("opening_to", 9.6))    # (the road's edge, a hand onto it)
+		var col := Color(0.6, 0.59, 0.56)
+		var x0 := float(r[0])
+		var x1 := float(r[1])
+		var lot := 0.05
+		var road := 0.025
+		var c00 := o + bs * Vector3(x0, lot, z0)
+		var c10 := o + bs * Vector3(x1, lot, z0)
+		var c11 := o + bs * Vector3(x1, road, z1)
+		var c01 := o + bs * Vector3(x0, road, z1)
+		_quad(kb, c00, c01, c11, c10, Vector3.UP, col, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+		faces.append_array([c00, c01, c11, c00, c11, c10])
+		var dn := Vector3(0, -0.6, 0)
+		for e in [[c01, c00, -bs.x], [c10, c11, bs.x]]:      # (its sides down into the ground)
+			_quad(kb, e[0], e[1], (e[1] as Vector3) + dn, (e[0] as Vector3) + dn, e[2], col.darkened(0.2), Vector2.ZERO,
+				Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 
 
 ## A landmark's way in kept clear of street life (a car parked at the kerb, a cart, a mirror on a pole: the Siruvani
@@ -3190,6 +3295,8 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 				var a := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
 				var b := Vector3(p[i * 3 + 3], p[i * 3 + 4], p[i * 3 + 5])
 				var c := Vector3(p[i * 3 + 6], p[i * 3 + 7], p[i * 3 + 8])
+				if _cut_yards and _in_opening((a.x + b.x + c.x) / 3.0, (a.z + b.z + c.z) / 3.0):
+					continue                             # (a paved front left on a bunk's way in: 0.26 m up at Sundarapuram)
 				if (b - a).cross(c - a).y < 0.0:
 					var tmp := b
 					b = c
@@ -3218,6 +3325,8 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 				var o := Vector3(e2.z, 0, -e2.x).normalized()
 				if ((a2 + b2) * 0.5 - cen).dot(o) < 0.0:
 					o = -o
+				if _cut_yards and _in_opening((a2.x + b2.x) * 0.5, (a2.z + b2.z) * 0.5):
+					continue                                    # (its edge on a bunk's way in: gone with it)
 				_apron(skirt, faces, g, a2, b2, o, o, EARTH)    # a bank off its edge, not a drop
 				if kind == 106 and not _oldbanks and _on_asphalt((a2 + b2) * 0.5 + o * 0.32, g):
 					var dk := o * 0.3 - Vector3(0, 0.18, 0)     # (a corner at a junction: its kerb slopes to the asphalt;
@@ -3228,6 +3337,8 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 			for i in n - 1:
 				var a := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
 				var b := Vector3(p[i * 3 + 3], p[i * 3 + 4], p[i * 3 + 5])
+				if _cut_yards and _in_opening((a.x + b.x) * 0.5, (a.z + b.z) * 0.5):
+					continue
 				var e := b - a
 				var nrm := Vector3(e.z, 0, -e.x).normalized()
 				var dn := Vector3(0, -0.6, 0)
@@ -4082,7 +4193,8 @@ func _level(x0: float, z0: float, n: int, step: float, h: PackedFloat32Array, se
 
 
 var _oldbends := "--oldbends" in OS.get_cmdline_user_args()
-var _oldlevel := "--oldlevel" in OS.get_cmdline_user_args()   # (testing: as before)
+var _oldlevel := "--oldlevel" in OS.get_cmdline_user_args()
+var _cut_yards := not "--oldopenings" in OS.get_cmdline_user_args()   # (testing: as before)
 
 
 ## The roads that matter in a tile: its own, and the next tiles' that reach into it.
