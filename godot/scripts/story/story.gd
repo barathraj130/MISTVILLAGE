@@ -6283,13 +6283,27 @@ func _gig_offer() -> void:
 func _gig_goal() -> void:
 	var app = cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"})
 	var by := _clock12_of(float(_gig.get("by", 0.0)))
-	goal.text = ""                                       # (it's on the rider app, and the map's pin)
-	match str(_gig.get("state", "")):
+	goal.text = _gig_line()                              # (on the rider app and the map's pin, and in the objective box:
+	match str(_gig.get("state", "")):                    #  the user, 2026-12-28, "instruction box absent")
 		"pickup":
 			city.phone.rider_job(app, [{"en": "Order #%d: pick up at" % _gig["no"], "ta": "ஆர்டர் #%d: பிக்அப்" % _gig["no"]}, data["places"][_gig["pick"]]])
 		"drop":
 			city.phone.rider_job(app, [{"en": "Order #%d: deliver to" % _gig["no"], "ta": "ஆர்டர் #%d: டெலிவரி" % _gig["no"]}, data["places"][_gig["drop"]],
 				{"en": "by " + by, "ta": by + "-க்குள்"}])
+
+
+## The shift's objective, for the box at the top left: the order waiting (E take, Q pass), the pickup, the drop.
+func _gig_line() -> String:
+	var ta := lang == "ta"
+	match str(_gig.get("state", "")):
+		"offer":
+			return "புது ஆர்டர் ஃபோன்ல: E ஏத்துக்கோ · Q வேண்டாம்" if ta else "New order on the phone: E accept · Q pass"
+		"pickup":
+			return ("ஆர்டர் #%d: %s-ல பிக்அப்" if ta else "Order #%d: pick up at %s") % [_gig["no"], tr_(data["places"][_gig["pick"]])]
+		"drop":
+			return ("ஆர்டர் #%d: %s-க்கு %s-க்குள் டெலிவரி" if ta else "Order #%d: deliver to %s by %s") % [_gig["no"],
+				tr_(data["places"][_gig["drop"]]), _clock12_of(float(_gig["by"]))]
+	return "குவிக்பைட்: அடுத்த ஆர்டருக்கு காத்திருங்க" if ta else "QuickBite: waiting for the next order"
 
 
 func _clock12_of(m: float) -> String:
@@ -6319,7 +6333,7 @@ func _gigs(dt: float) -> void:
 			if t_step < 4.0:                             # (the next order shows once the "paid" note has gone)
 				goal.text = ""
 				return
-			goal.text = ""
+			goal.text = _gig_line()
 			if _skip and t_step > 4.5:                 # (testing: take two more orders, then go home)
 				if _gig_done < 2:
 					e_hit = true

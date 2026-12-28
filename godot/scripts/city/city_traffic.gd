@@ -38,9 +38,10 @@ const DRIVER_MIX := [["careful", 0.22], ["normal", 0.44], ["aggressive", 0.13], 
 const DYN := {"hatchback": [2.2, 5.5, 1.0], "sedan": [2.3, 5.8, 1.0], "taxi": [2.3, 5.6, 1.0], "auto": [1.6, 3.8, 0.85],
 	"bus": [0.9, 3.0, 0.7], "lorry": [0.8, 2.8, 0.72]}
 ## How many are about by the hour (× the busy count): the morning's school and office rush, a quieter afternoon,
-## the evening's rush the busiest, few at night.
-const BY_HOUR := [0.22, 0.15, 0.12, 0.12, 0.18, 0.35, 0.6, 0.9, 1.1, 1.05, 0.85, 0.75, 0.75, 0.8, 0.75, 0.8, 0.95,
-	1.1, 1.15, 1.05, 0.8, 0.6, 0.45, 0.3]
+## the evening's rush the busiest, still busy till ten (dinner, the shops, the delivery riders: the user, 2026-12-28,
+## "roads are empty" at 9:36 PM), few after midnight.
+const BY_HOUR := [0.32, 0.2, 0.14, 0.12, 0.18, 0.35, 0.6, 0.9, 1.1, 1.05, 0.85, 0.75, 0.75, 0.8, 0.75, 0.8, 0.95,
+	1.1, 1.15, 1.1, 1.0, 0.9, 0.72, 0.5]
 var _lamp_on: StandardMaterial3D           # an indicator lit (amber), a brake lamp lit (red)
 var _brake_on: StandardMaterial3D
 
@@ -75,8 +76,12 @@ var _touching := {}                        # "a,b" (instance ids) → the time t
 var _ped_t := 0.0
 var _peds: Array = []                      # people on the road now (crossing): [position, way]
 
-@export var count := 36                    # out in the suburbs; more in the centre (BUSY)
+@export var count := 44                    # out in the suburbs; more in the centre (BUSY)
 var busy := 70                             # vehicles around you in central Coimbatore (graphics.gd "traffic")
+## The ring they live in round him: born out to SPAWN_R, gone past KEEP_R (was 400 / 480 m: the same number spread
+## over a ring that size left the road he was on empty, the user 2026-12-28; now they're where he can see them).
+const SPAWN_R := 300.0
+const KEEP_R := 380.0
 const CENTRE_R := 4500.0                   # metres from the city origin (Gandhipuram) that count as central
 var streamer
 var player: Node3D
@@ -392,7 +397,7 @@ func _physics_process_timed(delta: float) -> void:
 	var me := player.global_position
 	var _q := Time.get_ticks_usec()
 	for v in vehicles.duplicate():
-		if v["pos"].distance_to(me) > 480.0 or not is_instance_valid(v["road_node"]):
+		if v["pos"].distance_to(me) > KEEP_R or not is_instance_valid(v["road_node"]):
 			_remove(v)
 	var want := count
 	var cd := Vector2(me.x, me.z).length()
@@ -812,10 +817,10 @@ func _spawn(me: Vector3) -> bool:
 			return false
 	var d := at.distance_to(me)
 	var behind := (at - me).dot(player.call("forward") if player.has_method("forward") else Vector3.ZERO) < 0.0
-	if d > 400.0 or d < (50.0 if behind else 140.0):
+	if d > SPAWN_R or d < (50.0 if behind else 140.0):
 		return false
 	var central := Vector2(me.x, me.z).length() < CENTRE_R
-	if not r["c"] in ["trunk", "primary", "secondary", "tertiary"] and _rng.randf() < (0.6 if central else 0.75):
+	if not r["c"] in ["trunk", "primary", "secondary", "tertiary"] and _rng.randf() < (0.7 if central else 0.85):   # (most on the main roads)
 		return false                                                  # most traffic is on the bigger roads
 	var big: bool = r["c"] in ["trunk", "primary", "secondary"]
 	var roll := _rng.randf()
@@ -3146,9 +3151,10 @@ func _parked_ahead(v: Dictionary, pos: Vector3, fwd: Vector3) -> float:
 
 func _pk_hit(space: PhysicsDirectSpaceState3D) -> bool:
 	for h in space.intersect_shape(_pk_q, 4):
-		if h.get("collider") == streamer.parked_body:
-			return true
-	return false
+		var o = h.get("collider")
+		if o == streamer.parked_body or o is Node and (o as Node).is_in_group("traffic_obstacle"):
+			return true                                   # (a parked one; a police check's barricades: the user,
+	return false                                          #  2026-12-28, "vehicles getting into that")
 
 
 ## Two of them touching (their boxes overlap, flat): a crash, once (not again while they stay in contact). How

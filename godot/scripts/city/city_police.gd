@@ -39,6 +39,8 @@ var _age := 0.0
 var _warned := false
 var _stopped_for := 0.0
 var _done := false
+var _checked := false                       # (his papers were looked at: past through it without, and back, they check)
+var _called_back := false
 var _prev_past := -INF
 var _grounded := false
 var _fitted := false                        # (moved across so its barricades are on the road: _ground)
@@ -60,6 +62,9 @@ func _ready() -> void:
 	_next = randf_range(EVERY.x, EVERY.y)
 	if "--police" in OS.get_cmdline_user_args():
 		_next = 3.0                                     # testing: one straight away
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--policeafter="):             # (testing: once the story has put the car where it goes)
+			_next = float(a.get_slice("=", 1))
 	if "--policecheck" in OS.get_cmdline_user_args():
 		check_test.call_deferred()
 
@@ -83,6 +88,8 @@ func _process_timed(dt: float) -> void:
 				_spawn()
 		return
 	_age += dt
+	if "--policetraffic" in OS.get_cmdline_user_args():
+		_traffic_probe(dt)
 	var cp: Vector3 = car.global_position
 	var local: Vector3 = _set.global_transform.affine_inverse() * cp
 	var past := OFFICER.z - local.z                     # > 0 once you've passed the policeman (traffic goes −Z)
@@ -92,13 +99,19 @@ func _process_timed(dt: float) -> void:
 		_say("Slow, slow! Stop here, police checking!")
 		_whistle(1)
 	_people(dt, dist, past)
-	if not _done:
-		if _state == "post" and dist < 16.0 and absf(car.speed) < 1.0 and absf(local.x) < 9.0:
+	if _done and not _checked and not _called_back and dist < 60.0 and past > -20.0 and _prev_past > 0.0 \
+			and car.forward().dot(_set.global_transform.basis.z) > 0.3:   # (turned round, coming back: the user 2026-12-28)
+		_called_back = true
+		_say("You! The one who went through. Stop here. Papers.", 5.0)
+		_whistle(2)
+	if not _checked:                                    # (a stop by him, first time or back after going through)
+		if _state == "post" and dist < 16.0 and absf(car.speed) < 1.0 and absf(local.x) < 12.0:
 			_stopped_for += dt
 			if _stopped_for > 1.0:
 				_go_to_window()
 		else:
 			_stopped_for = 0.0
+	if not _done:
 		if _state in ["to_car", "papers"] and (absf(car.speed) > 3.0 or car.global_position.distance_to(_window) > 7.0):
 			_done = true                                 # (gone while he was at the window)
 			if fines:
@@ -117,9 +130,42 @@ func _process_timed(dt: float) -> void:
 				_say("Hey! Stop! Stop, I said!", 5.0)
 			_whistle(3)
 	_prev_past = past
-	if past > 150.0 or _age > 300.0 or dist > 900.0:
+	if past > 150.0 and _checked or past > 400.0 or _age > 300.0 or dist > 900.0:   # (kept up for a while if he went through)
 		_set.queue_free()
 		_set = null
+
+
+## (testing) --policetraffic: every 2 s, how many of the traffic stand inside a barricade, and how many are held near.
+var _tp_t := 0.0
+var _tp_in := 0
+var _tp_max_near := 0
+func _traffic_probe(dt: float) -> void:
+	_tp_t += dt
+	if _tp_t < 2.0:
+		return
+	_tp_t = 0.0
+	var tr = get_parent().get("traffic")
+	if tr == null:
+		return
+	var inside := 0
+	var near := 0
+	for v in tr.vehicles:
+		var lp: Vector3 = _set.global_transform.affine_inverse() * (v["pos"] as Vector3)
+		if absf(lp.z) < 25.0 and absf(lp.x) < 9.0:
+			near += 1
+		for b in BARRICADES:
+			var c: Vector3 = b[0]
+			var sz: Vector3 = b[1]
+			if absf(lp.x - c.x) < sz.x * 0.5 + 0.3 and absf(lp.z - c.z) < sz.z * 0.5 + 0.3:
+				inside += 1
+	var close := 0
+	for v in tr.vehicles:
+		if (v["pos"] as Vector3).distance_to(car.global_position) < 150.0:
+			close += 1
+	_tp_in += inside
+	print("POLICETRAFFIC close %d within 150 m" % close)
+	_tp_max_near = maxi(_tp_max_near, near)
+	print("POLICETRAFFIC t=%.0f inside %d near %d (total inside %d) of %d vehicles, %.0f m away" % [_age, inside, near, _tp_in, tr.vehicles.size(), car.global_position.distance_to(_set.global_position)])
 
 
 ## The two policemen through it: hand up as you come; to your window, your papers, the check; back.
@@ -224,6 +270,7 @@ func _whistle(blasts: int) -> void:
 
 func _check() -> void:
 	_done = true
+	_checked = true
 	if fines == null:
 		_say("Papers? ...Fine. Go, drive safely.", 5.0)
 		return
@@ -375,6 +422,8 @@ func place(at: Vector3, d: Vector3) -> void:
 	_set.add_child(mi)
 	var body := StaticBody3D.new()
 	_body = body
+	if not "--oldbarricades" in OS.get_cmdline_user_args():
+		body.add_to_group("traffic_obstacle")          # (the traffic stops short of the barricades and goes round)
 	_set.add_child(body)
 	for b in BARRICADES:
 		var cs := CollisionShape3D.new()
@@ -393,6 +442,8 @@ func place(at: Vector3, d: Vector3) -> void:
 	_age = 0.0
 	_warned = false
 	_done = false
+	_checked = false
+	_called_back = false
 	_stopped_for = 0.0
 	_prev_past = -INF
 
