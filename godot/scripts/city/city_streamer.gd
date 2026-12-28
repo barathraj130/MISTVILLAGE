@@ -2441,9 +2441,14 @@ func _walks(walks: Array, out: Dictionary, g: Array, dark_lanes := PackedVector2
 		pm.transform_format = MultiMesh.TRANSFORM_3D
 		pm.mesh = pool_mesh
 		pm.instance_count = lamps.size()
+		var psegs: Array = out.get("road_segs", [])
 		for i in lamps.size():
 			var lx: Transform3D = lamps[i]
-			pm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(9.5, 1.0, 9.5)), lx * Vector3(0, 0.13, 2.6)))   # (the road is drawn 9 cm over its centreline)
+			var pc: Vector3 = lx * Vector3(0, 0.13, 2.6)       # (the road is drawn 9 cm over its centreline)
+			var ry := _road_y(pc.x, pc.z, psegs) if not "--oldpools" in OS.get_cmdline_user_args() else -INF
+			if ry > -INF:                                      # (on the road itself, not the footpath's height out over it:
+				pc.y = minf(pc.y, ry + 0.12)                   #  it floated at his ankles, lighting them, the user 2026-12-28)
+			pm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(9.5, 1.0, 9.5)), pc))
 		out["lamp_pools"] = pm
 
 
