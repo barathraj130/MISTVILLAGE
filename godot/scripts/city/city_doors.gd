@@ -167,6 +167,13 @@ func _process_timed(dt: float) -> void:
 		var pay: String = money.offer(inside["room"], _room, w.global_position) if money and not at_door and sign == "" else ""
 		if pay != "":
 			sign = pay
+		var jobs = city.odd_jobs if "odd_jobs" in city else null   # (the mall's food court, when he's broke)
+		var job: String = jobs.offer(inside["room"], _room, w.global_position) if jobs and not at_door and sign == "" and todo.is_empty() else ""
+		if job != "":
+			sign = job
+		if jobs and jobs.busy:
+			_label.text = ""
+			return
 		if _things and is_instance_valid(_things) and _things.busy:
 			_label.text = ""
 			return
@@ -188,6 +195,8 @@ func _process_timed(dt: float) -> void:
 			_things.go(w)
 		elif pressed and greet != "":
 			social.greet()
+		elif pressed and job != "":
+			jobs.go()
 		elif pressed and pay != "":
 			money.go()
 		elif pressed and sign != "":

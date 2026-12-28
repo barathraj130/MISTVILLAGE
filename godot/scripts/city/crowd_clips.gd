@@ -191,6 +191,22 @@ static func hold(person: Node, what: String) -> void:
 		mi.material_override = Kit.mat("crowd_phone", Color(0.04, 0.04, 0.05), 0.25, 0.3, false)
 		mi.position = Vector3(0.0, 0.07, 0.025)
 		att.add_child(mi)
+	elif what == "crate":                               # a crate of soft drinks on his head, on a coiled cloth
+		var cb := BoxMesh.new()
+		cb.size = Vector3(0.45, 0.28, 0.32)
+		_part(top, cb, Kit.mat("crowd_crate", Color(0.7, 0.1, 0.08), 0.6), Vector3(0, 0.27, 0))
+		for b in 6:
+			var bt := CylinderMesh.new()
+			bt.top_radius = 0.03
+			bt.bottom_radius = 0.03
+			bt.height = 0.1
+			_part(top, bt, Kit.mat("crowd_bottle", Color(0.1, 0.4, 0.15), 0.2), Vector3(-0.15 + (b % 3) * 0.15, 0.45, -0.07 + (b / 3) * 0.14))
+		_part(top, _cyl(0.1, 0.03), Kit.mat("crowd_coil", Color(0.75, 0.2, 0.2), 0.95), Vector3(0, 0.12, 0))
+	elif what == "plates":                              # the plates of two tables, stacked, the glasses on top
+		var pm := Kit.mat("crowd_steel", Color(0.78, 0.78, 0.8), 0.25, 0.85, false)
+		for i in 5:
+			_part(att, _cyl(0.13, 0.012), pm, Vector3(0, 0.08, 0.06 + i * 0.014), Vector3(PI / 2, 0, 0))
+		_part(att, _cyl(0.035, 0.1), Kit.mat("crowd_glass", Color(0.85, 0.85, 0.8), 0.1, 0.0, false), Vector3(0.04, 0.08, 0.16), Vector3(PI / 2, 0, 0))
 	elif what == "parcel":                              # a food order: a white carry bag, its handles in the fingers, the
 		var pb := BoxMesh.new()                         #  foil boxes squaring it out, the hotel's stapled bill on the knot
 		pb.size = Vector3(0.26, 0.22, 0.17)

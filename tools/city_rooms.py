@@ -722,7 +722,8 @@ def mall(T, key):
     wall = mat("mall_wall", (0.9, 0.89, 0.86), 0.6)
     ceil = mat("ceiling_white", (0.93, 0.93, 0.9), 0.95)
     acc = mat("mall_accent_" + key, accent, 0.4, 0.2)
-    hall(W, D, h, floor, wall, ceil, door_w=4.0, door_h=3.6, door_x=0.0, frame=acc)
+    fc = key == "mall_sathy"                                             # (Kongu Mall: its food court through the back)
+    hall(W, D, h, floor, wall, ceil, door_w=4.0, door_h=3.6, door_x=0.0, frame=acc, back=[(FC_X, FC_W, FC_TOP)] if fc else ())
     glass = mat("glass", (0.6, 0.72, 0.75), 0.05, alpha=0.15)
     steel = mat("chrome", (0.82, 0.82, 0.84), 0.2, 0.6)
     # ground floor shops: the back wall (4) and each side (2 each, 2 on the front), first floor the same above
@@ -733,7 +734,8 @@ def mall(T, key):
         for j in range(3):
             if k >= len(names):
                 break
-            shopfront(-9.0 + j * 9.0, D / 2 - 1.4, z, 6.5, "-y", names[k], cols[k % 6], k)
+            if not (fc and level == 0 and j == 0):                       # (there: the way into the food court)
+                shopfront(-9.0 + j * 9.0, D / 2 - 1.4, z, 6.5, "-y", names[k], cols[k % 6], k)
             k += 1
         for s in (-1, 1):
             for j in range(2 if level == 0 else 1):
@@ -823,6 +825,222 @@ def mall(T, key):
     shot("wide", (-10.0, -D / 2 + 1.0, 2.0), (2.0, 4.0, 4.5))
     shot("up", (0.0, -8.0, 1.6), (0.0, 6.0, 6.0))
     shot("boxoffice", (-8.0, -8.5, 1.7), (-W / 2, -8.5, 2.4))
+    if fc:
+        food_court(T, W, D, acc)
+
+
+# ============================================================================ Kongu Mall's food court
+FC_X, FC_W, FC_TOP = -9.0, 6.6, 4.6                                     # the way in: through the atrium's back wall
+FC_D, FC_H = 18.0, 5.0
+FC_STALLS = (("KOVAI BIRIYANI HOUSE", (0.75, 0.32, 0.08), "biryani",
+              ("CHICKEN BIRIYANI  220", "MUTTON BIRIYANI  320", "EGG BIRIYANI  160", "VEG BIRIYANI  150", "RAITA  30")),
+             ("DOSA JUNCTION", (0.85, 0.62, 0.1), "dosa",
+              ("MASALA DOSA  110", "GHEE ROAST  140", "ONION RAVA  130", "IDLI (2)  60", "FILTER COFFEE  40")),
+             ("CHAAT STREET", (0.2, 0.55, 0.3), "chaat",
+              ("PANI PURI  60", "BHEL PURI  70", "PAV BHAJI  120", "SAMOSA CHAAT  80", "LASSI  70")),
+             ("NOODLE BOX", (0.7, 0.1, 0.12), "noodles",
+              ("VEG NOODLES  150", "CHICKEN NOODLES  190", "FRIED RICE  160", "CHILLI PANEER  180", "MOMOS (6)  120")),
+             ("SIRUVANI JUICE BAR", (0.15, 0.5, 0.75), "juice",
+              ("FRESH LIME  50", "WATERMELON  70", "MOSAMBI  80", "FALOODA  140", "KULFI  60")))
+
+
+def fc_stall(x, y_front, w, name, colour, kind, menu, k, T):
+    """A food court stall in the back wall: its counter (granite on a steel front), its lit fascia and menu board,
+    the cooking behind (each its own: the biriyani's copper handis, the dosa tawa, the chaat cart's pots, the wok's
+    flame, the juicer and the fruit), its own colour, its cook."""
+    yb = y_front + 2.3                                                    # its back wall
+    tone = mat("fc_tone_%d" % k, colour, 0.5)
+    lit = mat("fc_lit_%d" % k, (1, 1, 1), 0.3, emit=tuple(0.6 + 0.4 * c for c in colour), strength=2.5)
+    steel = mat("chrome", (0.82, 0.82, 0.84), 0.2, 0.6)
+    gran = mat("granite_black", (1, 1, 1), 0.15, tex=T["granite_black"])
+    box((x, yb - 0.04, FC_H / 2), (w, 0.06, FC_H), mat("fc_tile_%d" % k, tuple(0.55 + 0.45 * c for c in colour), 0.3))  # the tiled back
+    for s in (-1, 1):                                                     # partitions between stalls
+        box((x + s * w / 2, y_front + 1.15, 1.6), (0.12, 2.3, 3.2), mat("acp_grey", (0.3, 0.3, 0.32), 0.4, 0.3))
+    box((x, y_front + 0.35, 0.5), (w - 0.3, 0.7, 1.0), tone, 0.02)       # the counter
+    box((x, y_front + 0.35, 1.03), (w - 0.2, 0.78, 0.05), gran, 0.005)
+    box((x, y_front - 0.03, 0.15), (w - 0.3, 0.02, 0.3), steel)          # the kick plate
+    box((x, y_front + 0.1, 3.55), (w, 0.2, 0.9), mat("band_black", (0.05, 0.05, 0.06), 0.3))   # the fascia
+    text(name, (x, y_front - 0.01, 3.62), min(0.36, (w - 0.4) / (len(name) * 0.62)), lit, "-y")
+    box((x, y_front - 0.01, 3.2), (w - 0.2, 0.02, 0.06), lit)
+    mb = mat("fc_menu", (0.06, 0.06, 0.07), 0.3, emit=(0.06, 0.06, 0.07), strength=1.0)
+    box((x, yb - 0.08, 2.45), (w - 1.0, 0.03, 1.15), mb, 0.01)            # the menu board, lit white letters
+    ink = mat("fc_menu_ink", (0.97, 0.97, 0.97), 0.4, emit=(1, 1, 1), strength=0.8)
+    for i, line in enumerate(menu):
+        text(line, (x, yb - 0.1, 2.9 - i * 0.21), 0.15, ink, "-y")
+    box((x, y_front + 0.35, 1.75), (w - 0.3, 0.02, 1.3), mat("glass", (0.6, 0.72, 0.75), 0.05, alpha=0.12))  # sneeze glass
+    copper = mat("copper", (0.72, 0.38, 0.2), 0.3, 0.9)
+    black = mat("iron_black", (0.08, 0.08, 0.09), 0.5, 0.6)
+    if kind == "biryani":
+        for i, dx in enumerate((-1.4, 0.0, 1.4)):                         # the dum handis, lids sealed, one open
+            cyl((x + dx, y_front + 1.3, 1.3), 0.38, 0.55, copper, 28, r2=0.3)
+            cyl((x + dx, y_front + 1.3, 1.62), 0.32 if i else 0.28, 0.08, copper if i else mat("rice_saffron", (0.95, 0.75, 0.35), 0.8), 24)
+            cyl((x + dx, y_front + 1.3, 0.5), 0.36, 1.0, mat("brick_stand", (0.45, 0.25, 0.18), 0.9), 20)
+    elif kind == "dosa":
+        box((x - 0.6, y_front + 1.2, 0.95), (2.0, 0.9, 0.06), black)      # the long tawa
+        box((x - 0.6, y_front + 1.2, 0.46), (2.0, 0.9, 0.9), steel)
+        for dx in (-1.2, -0.6, 0.0):
+            cyl((x + dx, y_front + 1.2, 0.99), 0.22, 0.01, mat("dosa_gold", (0.85, 0.55, 0.2), 0.7), 24)
+        for dx in (0.9, 1.5):
+            cyl((x + dx, y_front + 1.2, 1.25), 0.2, 0.5, steel, 20)       # the batter and sambar vessels
+    elif kind == "chaat":
+        box((x, y_front + 1.2, 0.85), (2.4, 0.8, 0.1), mat("cart_wood", (0.55, 0.35, 0.18), 0.6))
+        for i in range(6):
+            cyl((x - 1.0 + i * 0.4, y_front + 1.2, 1.0), 0.13, 0.22, steel, 16)
+        for i in range(5):
+            cyl((x - 0.8 + i * 0.4, y_front + 1.6, 1.15), 0.12, 0.5, mat("puri_jar", (0.9, 0.85, 0.7), 0.1, alpha=0.5), 16)
+    elif kind == "noodles":
+        box((x, y_front + 1.4, 0.45), (2.6, 0.9, 0.9), steel)
+        for dx in (-0.7, 0.7):
+            cyl((x + dx, y_front + 1.4, 1.0), 0.32, 0.18, black, 24, r2=0.18)
+            cyl((x + dx, y_front + 1.4, 0.92), 0.2, 0.02, mat("flame_blue", (0.3, 0.5, 1), 0.3, emit=(0.3, 0.6, 1.0), strength=6), 20)
+        box((x, y_front + 1.4, 3.0), (2.8, 1.0, 0.5), steel, 0.02)        # the hood
+    elif kind == "juice":
+        for i, c in enumerate(((0.9, 0.6, 0.1), (0.2, 0.6, 0.2), (0.85, 0.15, 0.15), (0.95, 0.85, 0.2))):
+            for j in range(5):                                            # the fruit, heaped in its crates
+                cyl((x - 1.6 + i * 0.6 + (j % 2) * 0.15, y_front + 0.6 + (j // 2) * 0.12, 1.12 + 0.05 * (j % 3)), 0.06, 0.1, mat("fruit_%d" % i, c, 0.5), 12)
+        for dx in (0.9, 1.4):
+            cyl((x + dx, y_front + 1.3, 1.25), 0.1, 0.4, mat("glass", (0.6, 0.72, 0.75), 0.05, alpha=0.3), 16)
+            box((x + dx, y_front + 1.3, 1.05), (0.24, 0.24, 0.2), steel)
+    crowd("stand", x - w / 4, y_front + 1.0, math.pi)                    # the cooks, behind the counter
+    crowd("stand", x + w / 4, y_front + 1.0, math.pi)
+    lamp((x, y_front + 1.0, 3.0), "lamp")
+
+
+def fc_table(x, y, T, seats=4, dirty=None):
+    """A food court table of four: a laminated top on a steel pedestal, four chairs; dirty: the plates and glasses
+    left on it (Food_<dirty>: the game takes them away when they're cleared)."""
+    top = mat("fc_tabletop", (0.88, 0.84, 0.76), 0.35)
+    steel = mat("chrome", (0.82, 0.82, 0.84), 0.2, 0.6)
+    box((x, y, 0.74), (1.1, 0.8, 0.04), top, 0.01)
+    cyl((x, y, 0.37), 0.04, 0.72, steel, 10)
+    cyl((x, y, 0.02), 0.25, 0.04, steel, 16)
+    seat = mat("fc_chair", (0.55, 0.12, 0.1), 0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1) if seats == 4 else (-1,):
+            cx, cy = x + sx * 0.3, y + sy * 0.62
+            box((cx, cy, 0.45), (0.42, 0.42, 0.04), seat, 0.01)
+            box((cx, cy + sy * 0.2, 0.7), (0.42, 0.03, 0.45), seat, 0.01)
+            for lx in (-0.18, 0.18):
+                for ly in (-0.18, 0.18):
+                    cyl((cx + lx, cy + ly, 0.22), 0.012, 0.44, steel, 6)
+    if dirty:
+        parts = []
+        plate = mat("steel_plate", (0.8, 0.8, 0.82), 0.25, 0.8)
+        for dx, dy in ((-0.25, -0.15), (0.25, -0.12), (0.2, 0.18)):
+            parts.append(cyl((x + dx, y + dy, 0.77), 0.13, 0.015, plate, 20))
+            parts.append(cyl((x + dx + 0.02, y + dy, 0.79), 0.07, 0.01, mat("curry_smear", (0.6, 0.35, 0.12), 0.8), 14))
+        parts.append(cyl((x - 0.3, y + 0.2, 0.82), 0.035, 0.1, mat("glass", (0.6, 0.72, 0.75), 0.05, alpha=0.35), 12))
+        parts.append(box((x, y + 0.05, 0.765), (0.12, 0.09, 0.006), mat("paper_napkin", (0.95, 0.95, 0.93), 0.9)))
+        for i, o in enumerate(parts):
+            o.name = "Food_%s_part%d" % (dirty, i)
+        R.mark(dirty, x - 1.0, y, -math.pi / 2)                             # (where he stands to clear it: its free end)
+
+
+def food_court(T, W, D, acc):
+    y0, y1 = D / 2 + 0.15, D / 2 + 0.15 + FC_D
+    ym = (y0 + y1) / 2
+    t = 0.15
+    floor = mat("terrazzo", (1, 1, 1), 0.25, tex=T["terrazzo"], scale=1.2)
+    wall = mat("fc_wall", (0.93, 0.9, 0.84), 0.6)
+    box((0, ym, -0.05), (W, FC_D, 0.1), floor)
+    box((0, ym, FC_H + 0.05), (W, FC_D, 0.1), mat("ceiling_white", (0.93, 0.93, 0.9), 0.95))
+    wood = mat("fc_slats", (0.55, 0.36, 0.2), 0.55)
+    for k in range(48):                                                   # the timber-slat false ceiling
+        box((-W / 2 + 0.3 + k * 0.62, ym, FC_H - 0.25), (0.08, FC_D, 0.14), wood)
+    for s in (-1, 1):
+        box((s * (W / 2 + t / 2), ym, FC_H / 2), (t, FC_D, FC_H), wall)
+    box((0, y1 + t / 2, FC_H / 2), (W, t, FC_H), wall)
+    # the way in from the atrium: a lit board hung under the gallery, the opening's frame
+    box((FC_X, 8.3, 4.55), (4.6, 0.1, 0.62), acc, 0.01)
+    text("FOOD COURT", (FC_X, 8.24, 4.55), 0.34, mat("letters_lit", (1, 1, 1), 0.3, emit=(1, 1, 1), strength=3), "-y")
+    for s in (-1, 1):
+        cyl((FC_X + s * 2.0, 8.3, 4.95), 0.01, 0.2, mat("chrome", (0.82, 0.82, 0.84), 0.2, 0.6), 6)
+    fm = mat("acp_grey", (0.3, 0.3, 0.32), 0.4, 0.3)
+    box((FC_X, D / 2 - 0.05, FC_TOP + 0.08), (FC_W + 0.3, 0.3, 0.16), fm)
+    for s in (-1, 1):
+        box((FC_X + s * (FC_W / 2 + 0.08), D / 2 - 0.05, FC_TOP / 2), (0.16, 0.3, FC_TOP), fm)
+    # the five stalls along the back wall
+    sw = (W - 1.6) / len(FC_STALLS)
+    yf = y1 - 2.3
+    for k, (name, col, kind, menu) in enumerate(FC_STALLS):
+        fc_stall(-W / 2 + 0.8 + sw * (k + 0.5), yf, sw, name, col, kind, menu, k, T)
+    bx = -W / 2 + 0.8 + sw * 0.5                                         # the biriyani house: its owner, his crates
+    R.mark("fc_owner", bx + sw / 2 - 0.6, yf - 0.6, math.pi)
+    R.mark("fc_stall", bx + sw / 2 - 0.3, yf - 0.95, 0.0)
+    crate = mat("crate_red", (0.7, 0.1, 0.08), 0.6)
+    for i in range(3):                                                    # what's been carried so far (hidden at first)
+        o = box((bx + sw / 2 - 0.3, yf - 0.05 - 0.0, 0.16 + i * 0.3), (0.45, 0.32, 0.28), crate, 0.01)
+        o.name = "Food_crate_done%d_part0" % (i + 1)
+    # the right wall: the food court card counter, the staff door, the crates of soft drinks and water by it
+    rx = W / 2 - 0.5
+    box((rx - 0.3, y0 + 3.0, 0.55), (0.9, 3.2, 1.1), acc, 0.02)
+    box((rx - 0.3, y0 + 3.0, 1.12), (1.0, 3.3, 0.05), mat("granite_black", (1, 1, 1), 0.15, tex=T["granite_black"]))
+    sign("PAY HERE  .  FOOD COURT CARD", (W / 2 - 0.05, y0 + 3.0, 2.7), 3.4, 0.5, acc,
+         mat("letters_lit", (1, 1, 1), 0.3, emit=(1, 1, 1), strength=3), "-x", 0.2)
+    crowd("stand", rx + 0.15, y0 + 2.4, -math.pi / 2)
+    for j in range(3):
+        crowd("stand", rx - 1.3 - j * 0.65, y0 + 3.2, math.pi / 2)
+    dy = y0 + 10.5
+    box((W / 2 - 0.02, dy, 1.05), (0.04, 1.1, 2.1), mat("door_steel", (0.55, 0.57, 0.6), 0.4, 0.6))
+    sign("STAFF ONLY", (W / 2 - 0.05, dy, 2.35), 1.0, 0.22, mat("sign_red", (0.75, 0.1, 0.08), 0.5),
+         mat("letters_white", (0.97, 0.97, 0.97), 0.4), "-x", 0.12)
+    cx, cy = W / 2 - 0.55, dy + 1.4
+    water = mat("water_can", (0.35, 0.6, 0.85), 0.1, alpha=0.7)
+    for i in range(3):                                                    # the crates to carry (the top three: Food_crateN)
+        o = box((cx, cy, 0.16 + i * 0.3), (0.45, 0.32, 0.28), crate, 0.01)
+        o.name = "Food_crate%d_part0" % (3 - i)
+        for b in range(6):
+            p = cyl((cx - 0.15 + (b % 3) * 0.15, cy - 0.07 + (b // 3) * 0.14, 0.32 + i * 0.3), 0.03, 0.1,
+                    mat("bottle_green", (0.1, 0.4, 0.15), 0.2, alpha=0.8), 8)
+            p.name = "Food_crate%d_part%d" % (3 - i, b + 1)
+    for i in range(2):                                                    # the rest of the stock, not his to carry
+        box((cx, cy + 0.5, 0.16 + i * 0.3), (0.45, 0.32, 0.28), crate, 0.01)
+        cyl((cx, cy + 1.05, 0.27 + i * 0.55), 0.14, 0.52, water, 18)
+    R.mark("fc_crates", cx - 0.9, cy, -math.pi / 2)
+    # the left wall: the wash basins and mirror, the tray return and its supervisor
+    lx = -W / 2 + 0.35
+    for j in range(4):
+        by = y0 + 1.5 + j * 0.9
+        box((lx, by, 0.85), (0.5, 0.6, 0.12), mat("basin_white", (0.95, 0.95, 0.94), 0.2), 0.03)
+        cyl((lx - 0.12, by, 1.0), 0.015, 0.2, mat("chrome", (0.82, 0.82, 0.84), 0.2, 0.6), 8)
+    box((-W / 2 + 0.03, y0 + 2.85, 1.7), (0.02, 3.6, 1.0), mat("mirror", (0.85, 0.88, 0.9), 0.02, 1.0))
+    sign("WASH AREA", (-W / 2 + 0.05, y0 + 2.85, 2.5), 1.6, 0.25, acc, mat("letters_white", (0.97, 0.97, 0.97), 0.4), "+x", 0.14)
+    ty = y0 + 8.5
+    box((lx + 0.15, ty, 0.5), (0.8, 2.4, 1.0), mat("chrome", (0.82, 0.82, 0.84), 0.2, 0.6), 0.02)
+    for i in range(6):
+        box((lx + 0.15, ty - 0.9 + i * 0.36, 1.06), (0.5, 0.33, 0.03), mat("tray_brown", (0.35, 0.22, 0.12), 0.5))
+    sign("TRAY RETURN", (-W / 2 + 0.05, ty, 2.2), 1.8, 0.28, acc, mat("letters_white", (0.97, 0.97, 0.97), 0.4), "+x", 0.15)
+    R.mark("fc_tray", lx + 1.15, ty, math.pi / 2)
+    R.mark("fc_super", lx + 1.0, ty + 1.8, math.pi / 2)
+    bin_ = mat("bin_green", (0.15, 0.45, 0.25), 0.5)
+    cyl((lx + 0.2, ty + 1.7, 0.4), 0.25, 0.8, bin_, 18)
+    # the seating: four rows of tables, most of them full; four left with plates on them (the tables to clear)
+    dirty = {(1, 0): "fc_table1", (4, 1): "fc_table2", (2, 2): "fc_table3", (5, 3): "fc_table4"}
+    for r in range(4):
+        for c in range(6):
+            x = -10.0 + c * 4.0
+            y = y0 + 2.2 + r * 3.0
+            name = dirty.get((c, r))
+            fc_table(x, y, T, dirty=name)
+            if name is None and (r + c) % 4 != 3:                         # people at it: eating, talking
+                for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1))[: 2 + (r * 7 + c) % 3]:
+                    crowd("sit", x + sx * 0.3, y + sy * 0.62, 0.0 if sy < 0 else math.pi)
+    for x2, y2 in ((-13.9, y0 + 11.0), (13.9, y0 + 7.5), (-13.9, y0 + 6.0)):   # (against the walls, out of the way)
+        R.plant(x2, y2, 1.6)
+    for x2 in (-10.0, -4.0, 2.0, 8.0):                                   # pendants over the tables
+        for r in range(4):
+            yy = y0 + 2.2 + r * 3.0
+            cyl((x2 + 2.0, yy, FC_H - 0.9), 0.22, 0.25, mat("pendant", (0.15, 0.15, 0.15), 0.4, 0.4, emit=(1, 0.85, 0.6), strength=0.6), 20, r2=0.05)
+            cyl((x2 + 2.0, yy, FC_H - 0.55), 0.006, 0.6, mat("cord", (0.05, 0.05, 0.05), 0.5), 6)
+            lamp((x2 + 2.0, yy, FC_H - 1.1), "pend")
+    for x3, y3 in ((-8.0, y0 + 5.5), (3.0, y0 + 8.5), (9.5, y0 + 2.0)):  # people with trays, finding a table
+        crowd("stand", x3, y3, 0.4)
+    route("court", [(FC_X, D / 2 - 1.0), (FC_X, y0 + 1.0), (-2.0, y0 + 0.9), (0.0, y1 - 3.2), (8.0, y1 - 3.2),
+                    (12.0, y0 + 4.5), (4.0, y0 + 0.9)], loop=True)
+    shot("court", (-12.5, y0 + 0.6, 2.2), (4.0, y1 - 2.0, 1.5))
+    shot("stalls", (2.0, y0 + 6.5, 1.7), (0.0, y1, 2.2))
+    shot("crates", (8.5, y0 + 9.0, 1.7), (W / 2, y0 + 11.5, 0.8))
+    shot("way_in", (FC_X + 2.0, -6.0, 1.7), (FC_X, D / 2 + 4.0, 2.0))
 
 
 def mall_avinashi(T):

@@ -113,6 +113,7 @@ var bail                                    # his bail: signing, strikes, the di
 var hospital                                # the 108 and the hospital (hospital.gd)
 var citizens                                # the citizens with a day (citizens.gd)
 var gang                                    # Suresh's people as the case closes in (gang.gd)
+var odd_jobs                                # small paid jobs, found only when he's broke (city/odd_jobs.gd)
 var money                                   # his money after the arrest: the frozen account, bills (city/money.gd)
 var garage                                  # the vehicles he owns: fuel, wear, loans (city/garage.gd)
 var bunks                                   # the petrol bunks (city/fuel_bunks.gd)
@@ -584,6 +585,10 @@ func _ready() -> void:
 		money.name = "Money"
 		money.city = self
 		add_child(money)
+		odd_jobs = preload("res://scripts/city/odd_jobs.gd").new()   # a few rupees' work when he's broke (hidden)
+		odd_jobs.name = "OddJobs"
+		odd_jobs.city = self
+		add_child(odd_jobs)
 		garage = Garage.new()                        # the vehicles he owns, their fuel, wear and loans (garage.gd)
 		garage.name = "Garage"
 		garage.city = self
