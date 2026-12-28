@@ -192,20 +192,52 @@ func _people(dt: float, dist: float, past: float) -> void:
 					_said = 0
 					_say("Licence, RC book, insurance. Show.", 3.0)
 		"papers":
-			if _said == 0 and _st_t > 2.2:
+			if "--oldcheck" in OS.get_cmdline_user_args():
+				_papers_old()
+				return
+			# (the user 2026-12-28, "correct his checking": he faced away, his hand out at the cones, waving him on
+			#  while still telling him what he owed. Now: to him the whole while; the plate into the e-challan machine;
+			#  at night the breath test; his say; and only then a nod and his hand down the road the way he's going.)
+			if _said < 6:
+				_cop.face(car.global_position)
+			var night := _night()
+			if _said == 0 and _st_t > 2.4:
 				_said = 1
 				if hud:
-					hud.say("Karthik", "Here, sir.", 2.2)
-				Sfx.play(self, "paper_shuffle", _cop.global_position + Vector3.UP * 1.2, -6.0)
-				CrowdClips.hold(_cop.model, "pen")
-				_cop.play("crowd/Write")                     # (reading them, a note in his book)
+					hud.say("Karthik", "Here, sir. On my phone, DigiLocker.", 2.6)
+				CrowdClips.hold(_cop.model, "echallan")
+				_cop.play("crowd/PhoneLook")                 # (the plate typed in, the papers looked up)
+				Sfx.play(self, "paper_shuffle", _cop.global_position + Vector3.UP * 1.2, -10.0)
 			elif _said == 1 and _st_t > 6.0:
 				_said = 2
+				if night:
+					_cop.play("crowd/Give")                  # (the breathalyser held out to him)
+					_say("Blow. Long. Into this.", 2.6)
+				else:
+					_st_t = 9.0                              # (by day no breath test)
+			elif _said == 2 and _st_t > 8.0:
+				_said = 3
+				if hud:
+					hud.say("Karthik", "(He blows into it.)", 1.8)
+				_cop.play("crowd/PhoneLook")
+			elif _said == 3 and _st_t > 10.0:
+				_said = 4
+				_cop.play("Talk")
+				if night:
+					_say("Zero. Okay.", 1.6)
+			elif _said == 4 and _st_t > 11.8:
+				_said = 5
 				CrowdClips.hold(_cop.model, "")
 				_cop.play("Talk")
-				_check()
-			elif _said == 2 and _st_t > 8.5:
-				_cop.play("crowd/Wave")                      # (go on)
+				_line_end = _st_t + _check()
+			elif _said == 5 and _st_t > _line_end:
+				_said = 6
+				_cop.play("crowd/Nod")
+			elif _said == 6 and _st_t > _line_end + 1.0:
+				_said = 7
+				_cop.face(_cop.global_position + car.forward() * 10.0)   # (his hand down the road: go on)
+				_cop.play("crowd/Point")
+			elif _said == 7 and _st_t > _line_end + 2.8:
 				_back_to_post()
 		"back":
 			if not _cop.walking():
@@ -221,6 +253,35 @@ func _people(dt: float, dist: float, past: float) -> void:
 
 
 ## He stops: the policeman walks to the driver's side (round the front of the vehicle if it's between them).
+var _line_end := 0.0
+
+
+func _night() -> bool:
+	if fines == null or "--checkday" in OS.get_cmdline_user_args():
+		return false
+	var m := fmod(float(fines.sim.minute), 1440.0)
+	return m >= 19.0 * 60.0 or m < 5.0 * 60.0
+
+
+## The check as it was (--oldcheck: A/B).
+func _papers_old() -> void:
+	if _said == 0 and _st_t > 2.2:
+		_said = 1
+		if hud:
+			hud.say("Karthik", "Here, sir.", 2.2)
+		Sfx.play(self, "paper_shuffle", _cop.global_position + Vector3.UP * 1.2, -6.0)
+		CrowdClips.hold(_cop.model, "pen")
+		_cop.play("crowd/Write")
+	elif _said == 1 and _st_t > 6.0:
+		_said = 2
+		CrowdClips.hold(_cop.model, "")
+		_cop.play("Talk")
+		_check()
+	elif _said == 2 and _st_t > 8.5:
+		_cop.play("crowd/Wave")
+		_back_to_post()
+
+
 func _go_to_window() -> void:
 	var sp: Dictionary = Jeep.SPECS.get(car.vehicle, {})
 	var two := bool(car.two_wheeler)
@@ -268,23 +329,25 @@ func _whistle(blasts: int) -> void:
 			Sfx.play(self, "police_whistle", at, -2.0, 0.04))
 
 
-func _check() -> void:
+func _check() -> float:
 	_done = true
 	_checked = true
 	if fines == null:
-		_say("Papers? ...Fine. Go, drive safely.", 5.0)
-		return
+		_say("Papers? ...Fine. Go, drive safely.", 4.0)
+		return 4.0
 	var n: int = fines.challans.size()
 	if n == 0:
-		_say("All in order. Go, go. Drive safely.", 5.0)
-		return
+		_say("All in order. Go, go. Drive safely.", 3.5)
+		return 3.5
+	var owed: int = fines.owed()
 	var r: Array = fines.settle_challans()
 	if r[0] == n:
-		_say("You have challans pending. Pay them here, now.", 6.0)
+		_say("%d challans pending on this number. %s. Pay here, now: card or UPI." % [n, Fines.rupees(owed)], 5.0)
 		_sms("%d challan(s) paid at a police check: %s." % [r[0], Fines.rupees(r[1])])
 	else:
-		_say("That's all you have? Pay the rest online. This week.", 6.0)
+		_say("%d challans on this number. %s. That's all you have? Pay the rest online. This week." % [n, Fines.rupees(owed)], 5.5)
 		_sms("Paid %s at a police check. %s still due." % [Fines.rupees(r[1]), Fines.rupees(fines.owed())])
+	return 5.5
 
 
 func _say(text: String, secs := 4.0) -> void:
@@ -506,12 +569,14 @@ func check_test() -> void:
 	cam.fov = 55.0
 	add_child(cam)
 	cam.make_current()
-	for n in 10:
+	for n in 18:
 		await tree.create_timer(1.4).timeout
+		if _cop and _cop.anim:
+			print("PCHECK anim %s (has Point %s, PhoneLook %s, Give %s)" % [_cop.anim.current_animation, _cop.anim.has_animation("crowd/Point"), _cop.anim.has_animation("crowd/PhoneLook"), _cop.anim.has_animation("crowd/Give")])
 		var cp: Vector3 = car.global_position
 		cam.global_position = cp + xf.basis * Vector3(4.5, 2.6, 5.5)
 		cam.look_at(cp + xf.basis * Vector3(-1.0, 0.8, -2.0), Vector3.UP)
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://pcheck_%d.jpg" % n), 0.85)
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/pcheck/pcheck_%d.jpg" % n), 0.85)
 		print("PCHECK %d state %s cop at %s car speed %.2f done %s" % [n, _state, str(_cop.global_position.round()) if _cop else "-", car.speed, str(_done)])
 	tree.quit()

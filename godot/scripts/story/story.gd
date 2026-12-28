@@ -77,6 +77,7 @@ const Dealer := preload("res://scripts/story/dealer.gd")
 const Standing := preload("res://scripts/story/standing.gd")
 const Court := preload("res://scripts/story/court.gd")
 const Actor := preload("res://scripts/story/actor.gd")
+const Clips := preload("res://scripts/city/crowd_clips.gd")
 const Walker := preload("res://scripts/player.gd")
 const RoomSound := preload("res://scripts/city/room_sound.gd")
 const CHAPTER := "res://story/slice.json"
@@ -6219,6 +6220,8 @@ func _eat_out() -> void:
 func claims_e(p: Vector3) -> bool:
 	if not _door.is_empty():                             # (walking to the story's door: its E, not the city's)
 		return true
+	if str(cur.get("do", "")) == "gigs" and _gig_on_foot():   # (an order on foot: E is the counter's, the bag's, the door's)
+		return true
 	match str(cur.get("do", "")):
 		"home":
 			return true
@@ -6339,6 +6342,15 @@ func _gig_line() -> String:
 		"drop":
 			return ("ஆர்டர் #%d: %s-க்கு %s-க்குள் டெலிவரி" if ta else "Order #%d: deliver to %s by %s") % [_gig["no"],
 				tr_(data["places"][_gig["drop"]]), _clock12_of(float(_gig["by"]))]
+		"collect":
+			return ("ஆர்டர் #%d: கவுண்டர்ல வாங்குங்க" if ta else "Order #%d: collect it at the counter") % _gig["no"]
+		"stow":
+			return (("ஆர்டர் #%d: டெலிவரி பையில வைங்க" if ta else "Order #%d: put it in the delivery bag") if _gig_held else
+				("ஆர்டர் #%d: ஸ்கூட்டர்ல ஏறி கிளம்புங்க" if ta else "Order #%d: on the scooter and go")) % _gig["no"]
+		"unstow":
+			return ("ஆர்டர் #%d: பையிலிருந்து எடுங்க" if ta else "Order #%d: take it out of the bag") % _gig["no"]
+		"handover":
+			return ("ஆர்டர் #%d: வாசல்ல கொடுங்க" if ta else "Order #%d: hand it over at the door") % _gig["no"]
 	return "குவிக்பைட்: அடுத்த ஆர்டருக்கு காத்திருங்க" if ta else "QuickBite: waiting for the next order"
 
 
@@ -6353,11 +6365,12 @@ func _gigs(dt: float) -> void:
 		var now := _shift_now()
 		if not str(now["id"]).is_empty():
 			_shift0 = now
-	if _skip and city.walker and city.has_method("toggle_on_foot"):   # (testing: back on the scooter)
+	if _skip and city.walker and city.has_method("toggle_on_foot") and not _gig_on_foot():   # (testing: back on the scooter)
 		city.walker.global_position = car.global_position + Vector3.UP
 		city.toggle_on_foot()
 	var e := Input.is_key_pressed(KEY_E)
 	var q := Input.is_key_pressed(KEY_Q)
+	var e_tap := e and not _e_down                        # (E pressed this frame: on foot, at the counter, the bag, the door)
 	var e_hit := _gig_take == 1
 	var q_hit := _gig_take == 2
 	_gig_take = 0
@@ -6406,26 +6419,207 @@ func _gigs(dt: float) -> void:
 			if d < (15.0 if data["places"][key].has("park") else 45.0) + (60.0 if _skip else 0.0) and absf(car.speed) < 1.5 and (_jumped or not _skip):
 				_jumped = false
 				t_step = 0.0
+				if not "--oldgig" in OS.get_cmdline_user_args():   # (off the scooter, in on foot: the user 2026-12-28
+					_gig_arrive()                        #  "make him get the food from hotel and place it inside the
+					return                               #  bag and make the delivery")
 				if _gig["state"] == "pickup":
 					pass                                 # (the app moves on to the drop: _gig_goal)
 					_gig["state"] = "drop"
 					_gig_goal()
 				else:
-					var ontime := _since_noon(fines.sim.minute) <= _since_noon(float(_gig["by"]))
-					var early := _since_noon(float(_gig["by"])) - _since_noon(fines.sim.minute)
-					var tip: int = (40 if early >= FAST_EARLY else 10 + randi() % 3 * 10) if ontime else 0   # (fast: the full tip)
-					var paid: int = int(_gig["pay"]) + tip
-					if city.money:
-						city.money.earn(paid, cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}))
-					else:
-						fines.sim.money += paid
-					_gig_done += 1
-					_gig_earned += paid
-					city.phone.message(cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}),
-						{"en": "Order #%d delivered. ₹%d credited%s." % [_gig["no"], paid, ((" (₹%d tip, fast delivery)" if tip >= 40 else " (₹%d tip)") % tip) if tip else " (late: no tip)"],
-						"ta": "ஆர்டர் #%d டெலிவரி. ₹%d வந்துச்சு%s." % [_gig["no"], paid, (" (₹%d டிப்)" % tip) if tip else " (தாமதம்)"]})
-					print("STORY gig #%d %s → %s paid %d %s" % [_gig["no"], _gig["pick"], _gig["drop"], paid, "ontime" if ontime else "late"])
-					_gig_offer()
+					_gig_pay()
+		"collect", "stow", "unstow", "handover":
+			_gig_foot(e_tap)
+
+
+## The order paid into the app and the next one offered.
+func _gig_pay() -> void:
+	var ontime := _since_noon(fines.sim.minute) <= _since_noon(float(_gig["by"]))
+	var early := _since_noon(float(_gig["by"])) - _since_noon(fines.sim.minute)
+	var tip: int = (40 if early >= FAST_EARLY else 10 + randi() % 3 * 10) if ontime else 0   # (fast: the full tip)
+	var paid: int = int(_gig["pay"]) + tip
+	if city.money:
+		city.money.earn(paid, cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}))
+	else:
+		fines.sim.money += paid
+	_gig_done += 1
+	_gig_earned += paid
+	city.phone.message(cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}),
+		{"en": "Order #%d delivered. ₹%d credited%s." % [_gig["no"], paid, ((" (₹%d tip, fast delivery)" if tip >= 40 else " (₹%d tip)") % tip) if tip else " (late: no tip)"],
+		"ta": "ஆர்டர் #%d டெலிவரி. ₹%d வந்துச்சு%s." % [_gig["no"], paid, (" (₹%d டிப்)" % tip) if tip else " (தாமதம்)"]})
+	print("STORY gig #%d %s → %s paid %d %s" % [_gig["no"], _gig["pick"], _gig["drop"], paid, "ontime" if ontime else "late"])
+	_gig_offer()
+
+
+var _gig_man: Node3D                                     # the counter man at the pickup, the customer at the drop
+var _gig_held := false                                   # the parcel in Karthik's hand
+var _gig_wait := 0.0
+
+
+func _gig_on_foot() -> bool:
+	return str(_gig.get("state", "")) in ["collect", "stow", "unstow", "handover"]
+
+
+## Stopped at the pickup or the drop: someone at the kerb's side, and the rest on foot.
+func _gig_arrive() -> void:
+	var picking: bool = _gig["state"] == "pickup"
+	_gig["state"] = "collect" if picking else "unstow"
+	_gig_wait = 0.0
+	_beam.visible = false
+	if _gig_man and is_instance_valid(_gig_man):
+		_gig_man.queue_free()
+	_anchor()
+	var at := _w2([-2.81, 1.0])                         # (where the cook stood for the first order: the kerb side, ahead)
+	var a := Actor.new()
+	add_child(a)
+	var who := ("crowd_m%d" % (2 + randi() % 4)) if picking or randf() < 0.6 else ("crowd_w%d" % (1 + randi() % 3))
+	a.setup(who, "gig_counter" if picking else "gig_customer", Callable(city.streamer, "height_at"), Color(0.06, 0.05, 0.04))
+	if a.model == null:
+		a.setup("crowd_m2", "gig_counter", Callable(city.streamer, "height_at"), Color(0.06, 0.05, 0.04))
+	Clips.add(a.model, "w" if who.begins_with("crowd_w") else "m")
+	a.place(at, car.global_position)
+	if picking:
+		Clips.hold(a.model, "parcel")                    # (the order ready in his hand, in its carry bag)
+	a.play("Idle")
+	_gig_man = a
+	map.pin = Vector2(at.x, at.z)
+	_gig_goal()
+	print("STORY gig #%d %s: on foot, %s at %s" % [_gig["no"], _gig["state"], who, str(at.snapped(Vector3.ONE * 0.1))])
+
+
+func _gig_bag() -> Vector3:
+	var b: Node3D = car.get_node_or_null("DeliveryBag") as Node3D
+	return b.global_transform * Vector3(0, 0.1, 0) if b else car.global_position + Vector3.UP * 1.0
+
+
+func _gig_foot(e_tap: bool) -> void:
+	var w = city.walker
+	var st := str(_gig["state"])
+	_gig_wait -= get_process_delta_time()
+	goal.text = _gig_line()
+	if w == null:                                        # (still on it: off first)
+		if st == "stow" and _gig_held:                   # (on it with the parcel still in hand: into the bag as he gets on)
+			_gig_held = false
+			print("STORY gig #%d: in the bag (got on with it)" % _gig["no"])
+		if st == "stow" and not _gig_held:               # (the parcel in the bag: back on and away)
+			_gig["state"] = "drop"
+			if _gig_man and is_instance_valid(_gig_man):
+				_gig_man.queue_free()
+			_gig_man = null
+			_gig_goal()
+			return
+		goal.text += "\n" + _off_key()
+		if _skip and t_step > 1.0 and city.has_method("toggle_on_foot"):
+			car.speed = 0.0
+			city.toggle_on_foot()
+		return
+	if _gig_wait > 0.0:
+		return
+	var man: Node3D = _gig_man if _gig_man and is_instance_valid(_gig_man) else null
+	var bag := _gig_bag()
+	var hint := ""
+	match st:
+		"collect":
+			if man == null:
+				return
+			var near: bool = w.global_position.distance_to(man.global_position) < 2.2
+			if near:
+				man.face(w.global_position)
+				hint = "E: ஆர்டர் வாங்குங்க" if lang == "ta" else "E: collect the order"
+			if _skip and t_step > 1.5:
+				w.global_position = man.global_position + Vector3(man.global_basis.z.x, 0.0, man.global_basis.z.z).normalized() * 1.2 + Vector3.UP * 0.1
+				near = true
+				e_tap = true
+			if near and e_tap:
+				man.play("crowd/Give")
+				_say_gig(man, ["#%d? Here, two parottas, one chicken. Hot, careful.", "#%d. Biryani and raita. Keep it straight, anna.",
+					"Order %d, ready. Curd rice is packed separately.", "#%d? Take it. The gravy's tied tight."][randi() % 4] % _gig["no"])
+				w.reach(man.global_position + Vector3.UP * 1.0, "grip", 0.3)
+				_gig_wait = 1.0
+				_gig_held = true                             # (his: the bag goes into his hand as the reach gets there)
+				get_tree().create_timer(0.7).timeout.connect(func():
+					if is_instance_valid(man):
+						Clips.hold(man.model, "")
+					if city.walker and city.walker.model:
+						Clips.hold(city.walker.model, "parcel")
+					_gig_held = true
+					Sfx.play(self, "paper_shuffle", w.global_position + Vector3.UP, -8.0))
+				if _skip:                                   # (testing: a picture as it happens)
+					get_tree().create_timer(0.5).timeout.connect(_shot)
+				_gig["state"] = "stow"
+				t_step = 0.0
+				map.pin = Vector2(car.global_position.x, car.global_position.z)
+				return
+		"stow", "unstow":
+			var near: bool = Vector2(w.global_position.x - bag.x, w.global_position.z - bag.z).length() < 1.9
+			if st == "stow" and not _gig_held:
+				hint = _on_key()
+			elif near:
+				hint = ("E: பையில வைங்க" if lang == "ta" else "E: put it in the bag") if st == "stow" else ("E: பையிலிருந்து எடுங்க" if lang == "ta" else "E: take it out of the bag")
+			if _skip and t_step > 1.8 and (st == "unstow" or _gig_held):
+				w.global_position = car.global_position + car.global_basis.x * 1.1 + Vector3.UP * 0.1
+				near = true
+				e_tap = true
+			if _skip and st == "stow" and not _gig_held and t_step > 3.0 and city.has_method("toggle_on_foot"):
+				w.global_position = car.global_position + Vector3.UP
+				city.toggle_on_foot()
+				return
+			if near and e_tap and (st == "unstow" or _gig_held):
+				w.reach(bag, "grip", 0.35)
+				_gig_wait = 1.1
+				var putting := st == "stow"
+				_gig_held = not putting
+				get_tree().create_timer(0.55).timeout.connect(func():
+					if city.walker and city.walker.model:
+						Clips.hold(city.walker.model, "" if putting else "parcel")
+					Sfx.play(self, "paper_shuffle", bag, -6.0))
+				if _skip:                                   # (testing: a picture as it happens)
+					get_tree().create_timer(0.5).timeout.connect(_shot)
+				if not putting:
+					_gig["state"] = "handover"
+					t_step = 0.0
+					if man:
+						map.pin = Vector2(man.global_position.x, man.global_position.z)
+				print("STORY gig #%d: %s" % [_gig["no"], "in the bag" if putting else "out of the bag"])
+				return
+		"handover":
+			if man == null:
+				return
+			var near: bool = w.global_position.distance_to(man.global_position) < 2.2
+			if near:
+				man.face(w.global_position)
+				hint = "E: ஆர்டரைக் கொடுங்க" if lang == "ta" else "E: hand it over"
+			if _skip and t_step > 1.5:
+				w.global_position = man.global_position + Vector3(man.global_basis.z.x, 0.0, man.global_basis.z.z).normalized() * 1.2 + Vector3.UP * 0.1
+				near = true
+				e_tap = true
+			if near and e_tap:
+				w.reach(man.global_position + Vector3.UP * 1.0, "grip", 0.3)
+				_gig_wait = 99.0
+				get_tree().create_timer(0.6).timeout.connect(func():
+					if city.walker and city.walker.model:
+						Clips.hold(city.walker.model, "")
+					_gig_held = false
+					if is_instance_valid(man):
+						Clips.hold(man.model, "parcel")
+						man.play("crowd/Nod")
+					_say_gig(man, ["Thanks, anna.", "Super, still hot. Thank you!", "Thanks. Five stars, don't worry.", "Ah, finally. Thanks, bro."][randi() % 4]))
+				if _skip:                                   # (testing: a picture as it happens)
+					get_tree().create_timer(0.5).timeout.connect(_shot)
+				get_tree().create_timer(2.6).timeout.connect(func():
+					if is_instance_valid(man):
+						man.queue_free()
+					_gig_man = null
+					_gig_wait = 0.0
+					_gig_pay())
+				return
+	if hint != "":
+		goal.text += "\n" + hint
+
+
+func _say_gig(man: Node3D, text: String) -> void:
+	if city.hud:
+		city.hud.say("Counter" if str(_gig.get("state", "")) in ["collect"] else "Customer", text, 3.0)
 
 
 func _hhmm(s: String) -> float:

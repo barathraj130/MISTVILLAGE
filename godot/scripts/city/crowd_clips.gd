@@ -174,6 +174,13 @@ static func hold(person: Node, what: String) -> void:
 		"load":                                       # a cane basket on a coiled cloth, on the head
 			_part(top, _cyl(0.24, 0.16, 0.2), Kit.mat("crowd_basket", Color(0.6, 0.45, 0.25), 0.9), Vector3(0, 0.22, 0))
 			_part(top, _cyl(0.1, 0.03), Kit.mat("crowd_coil", Color(0.75, 0.2, 0.2), 0.95), Vector3(0, 0.13, 0))
+		"echallan":                                   # the e-challan machine: a grey handheld with its yellow face and
+			var e := BoxMesh.new()                    #  screen, in the left palm (the right hand types on it)
+			e.size = Vector3(0.085, 0.17, 0.03)
+			_part(left, e, Kit.mat("crowd_pos", Color(0.22, 0.23, 0.25), 0.4, 0.1, false), Vector3(0, 0.08, 0.03))
+			var sc := BoxMesh.new()
+			sc.size = Vector3(0.065, 0.07, 0.004)
+			_part(left, sc, Kit.mat("crowd_pos_screen", Color(0.3, 0.55, 0.7), 0.2, 0.0, false), Vector3(0, 0.11, 0.047))
 		"phone", "bag":
 			pass
 	if what == "phone":                                 # a black phone in the palm (the hand bone's +Y: the fingers)
@@ -184,6 +191,16 @@ static func hold(person: Node, what: String) -> void:
 		mi.material_override = Kit.mat("crowd_phone", Color(0.04, 0.04, 0.05), 0.25, 0.3, false)
 		mi.position = Vector3(0.0, 0.07, 0.025)
 		att.add_child(mi)
+	elif what == "parcel":                              # a food order: a white carry bag, its handles in the fingers, the
+		var pb := BoxMesh.new()                         #  foil boxes squaring it out, the hotel's stapled bill on the knot
+		pb.size = Vector3(0.26, 0.22, 0.17)
+		_part(att, pb, Kit.mat("crowd_parcel_bag", Color(0.93, 0.93, 0.9), 0.7), Vector3(0.0, 0.24, 0.0))
+		var hd := BoxMesh.new()
+		hd.size = Vector3(0.1, 0.09, 0.01)
+		_part(att, hd, Kit.mat("crowd_parcel_bag", Color(0.93, 0.93, 0.9), 0.7), Vector3(0.0, 0.09, 0.0))
+		var bill := BoxMesh.new()
+		bill.size = Vector3(0.06, 0.08, 0.003)
+		_part(att, bill, Kit.mat("crowd_bill", Color(0.98, 0.96, 0.85), 0.9), Vector3(0.0, 0.16, 0.088))
 	elif what == "bag":                                 # a cloth shopping bag hanging from the fingers
 		var bag := BoxMesh.new()
 		bag.size = Vector3(0.3, 0.32, 0.1)
