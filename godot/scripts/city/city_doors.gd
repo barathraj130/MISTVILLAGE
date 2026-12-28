@@ -60,6 +60,7 @@ var _label: Label
 var _home := Vector2(INF, INF)       # where Karthik's house stands (the story's "home" place)
 var _police := Vector2(INF, INF)     # Nagar Police Station (the story's "police" place): its building is the station
 var _bank := Vector2(INF, INF)       # Kovai Nagar Co-op Bank (the story's "bank"): its building is the bank's hall
+var _eats: Array[Vector2] = []       # the story's eateries (a place with a board: Hotel Anna Mess, the lunch messes): a mess inside
 
 
 func _ready() -> void:
@@ -76,6 +77,12 @@ func _ready() -> void:
 		var bk = (JSON.parse_string(f.get_as_text()) as Dictionary).get("places", {}).get("bank", {})
 		if bk is Dictionary and bk.has("x"):
 			_bank = Vector2(float(bk["x"]), float(bk["z"]))
+		f.seek(0)
+		var places: Dictionary = (JSON.parse_string(f.get_as_text()) as Dictionary).get("places", {})
+		for pk in places:                                 # (the user, 2026-12-28: E at the hotel came into a house)
+			var pv = places[pk]
+			if pv is Dictionary and pv.has("sign") and pv.has("x") and str(pk) != "bank":
+				_eats.append(Vector2(float(pv["x"]), float(pv["z"])))
 	for a in OS.get_cmdline_user_args():                # (testing: --doortest=N walks into N buildings near the start,
 		if a.begins_with("--soundtest="):              # (testing: every room sound written as WAVs into the folder)
 			RoomSound.save_all(a.get_slice("=", 1))
@@ -83,6 +90,8 @@ func _ready() -> void:
 			_walk_test.call_deferred()
 		if a.begins_with("--doortest="):                #  --doorat=<landmark> into that landmark; screenshots in --shots)
 			_door_test.call_deferred(int(a.get_slice("=", 1)))
+		if a == "--eaterycheck":                        # (testing: what each building by the story's eateries opens into)
+			_eatery_check.call_deferred()
 		if a == "--socialtest":                         # (testing: into the nearest office: social.gd's test)
 			_social_test.call_deferred()
 		if a.begins_with("--roomtest="):                # (testing: into the nearest of each kind of room, a picture
@@ -282,9 +291,17 @@ func door_near(p: Vector3) -> Dictionary:
 						bd = d
 						best = {"pos": Vector3(q.x, p.y, q.y), "out": Vector3(nrm.x, 0, nrm.y),
 							"room": "home" if centre.distance_to(_home) < 10.0 else ("police" if centre.distance_to(_police) < 25.0 else
-								("coopbank" if centre.distance_to(_bank) < 25.0 else _room_for(b, s))),
+								("coopbank" if centre.distance_to(_bank) < 25.0 else ("mess" if _eatery(centre) else _room_for(b, s)))),
 							"key": "%d,%d" % [roundi(centre.x), roundi(centre.y)]}
 	return best
+
+
+## A building of one of the story's eateries (its board within 12 m of the building's centre).
+func _eatery(c: Vector2) -> bool:
+	for e in _eats:
+		if c.distance_to(e) < 12.0:                     # (the eatery's own building, not its neighbours)
+			return true
+	return false
 
 
 ## Which room a building opens into (the same every time: picked by where it stands).
@@ -502,6 +519,23 @@ func _drop_room() -> void:
 ## (testing) Out of the car, then up to the wall of building after building (or the landmark of --doorat), in through
 ## its door, a look round, and out again: a screenshot outside and inside each time. --doordo: the outing there too
 ## (life.gd: the match, the film...), with screenshots of the offer, while it lasts and after.
+func _eatery_check() -> void:
+	await get_tree().create_timer(10.0).timeout
+	var s = city.streamer
+	for e in _eats:
+		city.car.global_position = Vector3(e.x + 12.0, city.car.global_position.y + 2.0, e.y + 12.0)
+		await get_tree().create_timer(12.0).timeout
+		for k in s.loaded:
+			var node: Node3D = s.loaded[k]
+			if node == null:
+				continue
+			for b in node.get_meta("bldinfo", []):
+				var c: Vector2 = b[1]
+				if c.distance_to(e) < 40.0:
+					var d := door_near(Vector3(b[0][0].x, 0, b[0][0].y))
+					print("EATERY %s building at %.0f,%.0f (%.0f m): %s" % [e, c.x, c.y, c.distance_to(e), d.get("room", "?")])
+
+
 func _door_test(n: int) -> void:
 	var tree := get_tree()
 	if city.fines:

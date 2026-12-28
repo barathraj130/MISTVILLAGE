@@ -143,6 +143,10 @@ func _process_timed(dt: float) -> void:
 	for b in bodies:
 		var r: Rect2 = b["box"]
 		var d := _rect_dist(r, p)
+		if b["node"] != null and b.get("banks", false) and _tiles_in(r.grow(12.0)):
+			b["banks"] = false
+			_banks(b)
+			return
 		if b["node"] == null and d < NEAR:
 			b["node"] = _build(b)
 			add_child(b["node"])
@@ -182,8 +186,7 @@ func _build(b: Dictionary) -> Node3D:
 	else:
 		_shore(node, b)
 		_scatter(node, _offset(poly, -11.0), 32.0, 0.75, ["lotus_1", "lotus_2"], L, rng, 4.0, Vector2(1.0, 1.6), 200.0)
-		_scatter(node, _offset(poly, 7.0), 15.0, 0.45, ["palmyra"], L + 0.75, rng, 3.0, Vector2(0.9, 1.15), 600.0, true)
-		_scatter(node, _offset(poly, 5.0), 6.0, 0.5, ["prosopis_1", "prosopis_2"], L + 0.55, rng, 2.0, Vector2(0.8, 1.3), 260.0, true)
+		b["banks"] = true                               # (the palmyras and scrub once the ground and its roads are in: _process)
 	return node
 
 
@@ -254,7 +257,8 @@ static func _offset(poly: PackedVector2Array, d: float) -> PackedVector2Array:
 func _scatter(node: Node3D, line: PackedVector2Array, step: float, prob: float, kinds: Array, y: float,
 		rng: RandomNumberGenerator, jitter: float, scale: Vector2, vis: float, land := false) -> void:
 	var by := {}
-	var n := line.size()
+	var segs_of := {}                                    # (a tile's roads: nothing planted on them, the user 2026-12-28:
+	var n := line.size()                                 #  a bank's palmyra stood in the widened road like a post)
 	var carry := 0.0
 	for i in n:
 		var a := line[i]
@@ -265,6 +269,9 @@ func _scatter(node: Node3D, line: PackedVector2Array, step: float, prob: float, 
 			if rng.randf() < prob:
 				var p := a.lerp(b, t / maxf(L, 1e-4)) + Vector2(rng.randf_range(-jitter, jitter), rng.randf_range(-jitter, jitter))
 				var yy := y
+				if land and streamer and _road_here(p, segs_of):
+					t += step
+					continue
 				if land and streamer:
 					var g: float = streamer.height_at(p.x, p.y)
 					if not is_nan(g):
@@ -294,6 +301,42 @@ func _scatter(node: Node3D, line: PackedVector2Array, step: float, prob: float, 
 		if vis < 200.0:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mmi)
+
+
+## The bank's palmyra palms and Prosopis scrub (a kuttai's), planted off the roads: the tiles round the water are in.
+func _banks(b: Dictionary) -> void:
+	var poly: PackedVector2Array = b["poly"]
+	var L: float = b["level"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(b["name"]) + int(poly[0].x * 13.0 + poly[0].y * 7.0) + 1
+	_scatter(b["node"], _offset(poly, 7.0), 15.0, 0.45, ["palmyra"], L + 0.75, rng, 3.0, Vector2(0.9, 1.15), 600.0, true)
+	_scatter(b["node"], _offset(poly, 5.0), 6.0, 0.5, ["prosopis_1", "prosopis_2"], L + 0.55, rng, 2.0, Vector2(0.8, 1.3), 260.0, true)
+
+
+## Every streamed tile under r loaded (or none of r in the city's tiles at all).
+func _tiles_in(r: Rect2) -> bool:
+	if streamer == null:
+		return true
+	for tx in range(floori(r.position.x / streamer.tile), floori(r.end.x / streamer.tile) + 1):
+		for tz in range(floori(r.position.y / streamer.tile), floori(r.end.y / streamer.tile) + 1):
+			var node = streamer.loaded.get(Vector2i(tx, tz))
+			if node == null or not is_instance_valid(node):
+				return false
+	return true
+
+
+## Is p on a road of the tiles round it (their roads as built, the full width, and 1.5 m more for the crown)?
+func _road_here(p: Vector2, segs_of: Dictionary) -> bool:
+	var k0 := Vector2i(floori(p.x / streamer.tile), floori(p.y / streamer.tile))
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var k: Vector2i = k0 + Vector2i(dx, dz)
+			if not segs_of.has(k):
+				var node = streamer.loaded.get(k)
+				segs_of[k] = Streamer._road_segs(node.get_meta("roads", [])) if node != null and is_instance_valid(node) else []
+			if Streamer._on_road(p.x, p.y, segs_of[k], 1.5):
+				return true
+	return false
 
 
 ## A village pond's bank: wet dark mud from under the water to 1.2 m out, then the city ground up to the bank

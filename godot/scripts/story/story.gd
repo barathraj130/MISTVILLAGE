@@ -106,6 +106,8 @@ var _jumped := false
 var _house_park: Array = []                          # where his two-wheeler stands outside his house (_out_the_door)
 var _cut_in := false                                # a "jump" just cut to the place: a "meet" there starts at once
 var on_time := true                 # the last deadline ("by") was met
+const FAST_EARLY := 8.0              # a gig delivered this many minutes before its time: the fast tip
+var _arrive_min := -1.0             # when he got there, for the last deadline (a fast delivery's tip: deliver_verdict)
 const DRIVE_CLOCK := 5.0            # game minutes a real minute at the wheel (30 on foot and waiting): GAME_RULES.md §1
 var _skip_minutes := 0.0            # (testing) game minutes a skipped real-time drive would have taken
 var _shot_n := 0
@@ -1260,11 +1262,17 @@ func _next() -> void:
 		"deliver_verdict":
 			var k := "ontime" if on_time else "late"
 			var pay := int(cur["pay"][k])
+			var tip := 0                                 # (there well before the deadline: the customer's tip, the user
+			var fast = cur["pay"].get("fast", {})        #  2026-12-28 "give extra tips for fast delivery")
+			if on_time and fast is Dictionary and _arrive_min >= 0.0 and _arrive_min <= _hhmm(str(fast.get("by", "00:00"))):
+				tip = int(fast.get("tip", 0))
+			pay += tip
 			if fines:
 				fines.sim.money += pay
+			print("STORY delivered: paid %d (tip %d)" % [pay, tip])
 			city.phone.message(cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}),
-				{"en": "Order delivered%s. ₹%d credited to your wallet." % ["" if on_time else " (late)", pay],
-				"ta": "ஆர்டர் டெலிவரி ஆச்சு%s. ₹%d வாலட்ல வந்துச்சு." % ["" if on_time else " (தாமதம்)", pay]})
+				{"en": "Order delivered%s. ₹%d credited to your wallet%s." % ["" if on_time else " (late)", pay, (", with a ₹%d tip for the fast delivery" % tip) if tip else ""],
+				"ta": "ஆர்டர் டெலிவரி ஆச்சு%s. ₹%d வாலட்ல வந்துச்சு%s." % ["" if on_time else " (தாமதம்)", pay, (", சீக்கிரம் வந்ததுக்கு ₹%d டிப்போட" % tip) if tip else ""]})
 			cur = {"do": "deliver_verdict", "lines": cur["lines"][k]}
 	_refresh()
 	_shot()
@@ -6256,7 +6264,8 @@ func _gig_offer() -> void:
 		city.phone.rider_offer(cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}), [
 			{"en": "Order #%d · pickup %s" % [_gig["no"], tr_(data["places"][pick])], "ta": "ஆர்டர் #%d · பிக்அப் %s" % [_gig["no"], tr_(data["places"][pick])]},
 			{"en": "Drop: %s, by %s" % [tr_(data["places"][drop]), _clock12_of(by)], "ta": "டிராப்: %s, %s-க்குள்" % [tr_(data["places"][drop]), _clock12_of(by)]},
-			{"en": "Pay ₹%d + tip" % pay, "ta": "கூலி ₹%d + டிப்" % pay}], {"en": "End shift", "ta": "ஷிஃப்ட் முடி"}))
+			{"en": "Pay ₹%d · fast tip +₹40 by %s" % [pay, _clock12_of(fmod(by - FAST_EARLY + 1440.0, 1440.0))],
+			"ta": "கூலி ₹%d · %s-க்குள் வந்தா +₹40 டிப்" % [pay, _clock12_of(fmod(by - FAST_EARLY + 1440.0, 1440.0))]}], {"en": "End shift", "ta": "ஷிஃப்ட் முடி"}))
 	map.pin = null
 	_beam.visible = false
 	goal.text = ""
@@ -6346,7 +6355,8 @@ func _gigs(dt: float) -> void:
 					_gig_goal()
 				else:
 					var ontime := _since_noon(fines.sim.minute) <= _since_noon(float(_gig["by"]))
-					var tip: int = (10 + randi() % 4 * 10) if ontime else 0
+					var early := _since_noon(float(_gig["by"])) - _since_noon(fines.sim.minute)
+					var tip: int = (40 if early >= FAST_EARLY else 10 + randi() % 3 * 10) if ontime else 0   # (fast: the full tip)
 					var paid: int = int(_gig["pay"]) + tip
 					if city.money:
 						city.money.earn(paid, cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}))
@@ -6355,7 +6365,7 @@ func _gigs(dt: float) -> void:
 					_gig_done += 1
 					_gig_earned += paid
 					city.phone.message(cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}),
-						{"en": "Order #%d delivered. ₹%d credited%s." % [_gig["no"], paid, (" (₹%d tip)" % tip) if tip else " (late: no tip)"],
+						{"en": "Order #%d delivered. ₹%d credited%s." % [_gig["no"], paid, ((" (₹%d tip, fast delivery)" if tip >= 40 else " (₹%d tip)") % tip) if tip else " (late: no tip)"],
 						"ta": "ஆர்டர் #%d டெலிவரி. ₹%d வந்துச்சு%s." % [_gig["no"], paid, (" (₹%d டிப்)" % tip) if tip else " (தாமதம்)"]})
 					print("STORY gig #%d %s → %s paid %d %s" % [_gig["no"], _gig["pick"], _gig["drop"], paid, "ontime" if ontime else "late"])
 					_gig_offer()
@@ -6430,6 +6440,7 @@ func _drive(dt: float) -> void:
 		if cur.has("by") and fines:
 			var hm: PackedStringArray = str(cur["by"]).split(":")
 			on_time = fines.sim.minute <= float(hm[0]) * 60.0 + float(hm[1])
+			_arrive_min = fines.sim.minute
 			var tf := str(cur.get("ontime_flag" if on_time else "late_flag", ""))   # (a deadline that changes what follows)
 			if tf != "":
 				flags[tf] = true

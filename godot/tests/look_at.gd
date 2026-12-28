@@ -104,4 +104,21 @@ func _go() -> void:
 	await tree.create_timer(6.0 if parts.size() <= 3 else 4.0).timeout
 	get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/look_%s.jpg" % nm, 0.85)
 	print("LOOKAT saved look_%s.jpg" % nm)
+	for arg in OS.get_cmdline_user_args():             # (--nearlist=x,z,r: every MultiMesh instance and mesh within r of x,z)
+		if arg.begins_with("--nearlist="):
+			var q := arg.get_slice("=", 1).split(",")
+			var c := Vector2(float(q[0]), float(q[1]))
+			var r := float(q[2])
+			for mm in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+				var m: MultiMesh = (mm as MultiMeshInstance3D).multimesh
+				if m == null or m.mesh == null:
+					continue
+				for i in m.instance_count:
+					var o: Vector3 = (mm as Node3D).global_transform * m.get_instance_transform(i).origin
+					if Vector2(o.x, o.z).distance_to(c) < r:
+						print("NEAR mm %s [%s] %d at %.1f,%.1f,%.1f size %s %s" % [mm.get_path(), m.mesh.resource_name, i, o.x, o.y, o.z, m.mesh.get_aabb().size, m.mesh.resource_path])
+			for mi in city.streamer.find_children("*", "MeshInstance3D", true, false):
+				var o2: Vector3 = (mi as Node3D).global_position
+				if Vector2(o2.x, o2.z).distance_to(c) < r and (mi as MeshInstance3D).get_aabb().size.y > 4.0:
+					print("NEAR mesh %s at %.1f,%.1f,%.1f h %.1f" % [mi.get_path(), o2.x, o2.y, o2.z, (mi as MeshInstance3D).get_aabb().size.y])
 	tree.quit()

@@ -245,7 +245,7 @@ func _rider_keys() -> Array:
 	var labels := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
 	for i in 12:
 		if labels[i] != "":
-			out.append([Rect2(s.position.x + 12.0 + (i % 3) * (w + 8.0), s.position.y + 230.0 + floori(i / 3.0) * 54.0, w, 46.0), labels[i]])
+			out.append([Rect2(s.position.x + 12.0 + (i % 3) * (w + 8.0), s.end.y - 214.0 + floori(i / 3.0) * 52.0, w, 44.0), labels[i]])   # (at the foot)
 	return out
 
 
@@ -989,6 +989,9 @@ func _draw_rider(s: Rect2, glass: Rect2) -> void:
 		Hud.text(self, Vector2(s.position.x + 12.0, y + 4.0), L("No order now.", "இப்போ ஆர்டர் இல்ல."), 14.0, dim)
 		Hud.text(self, Vector2(s.position.x + 12.0, y + 24.0), L("● Online", "● ஆன்லைன்"), 12.0, PK.GREEN, 700)
 		return
+	if mode == "otp":                                       # (a screen of its own: the order, the code, the keys)
+		_draw_rider_otp(s, brand, ink, dim)
+		return
 	var lines: Array = rider.get("lines", [])
 	var top := y - 18.0
 	var card_h := 30.0 if mode == "offer" else 0.0
@@ -1020,19 +1023,54 @@ func _draw_rider(s: Rect2, glass: Rect2) -> void:
 			var b := _rider_btn(1)
 			PK.pill(self, a, t_(rider["decline"]), Color(0.45, 0.46, 0.5), false, 15.0)
 			PK.pill(self, b, L("Accept", "ஏத்துக்கோ"), PK.GREEN, true, 17.0)
-		"otp":
-			Hud.text(self, Vector2(s.position.x + 12.0, s.position.y + 140.0), L("Customer's OTP", "வாடிக்கையாளர் OTP"), 12.0, dim, 700)
-			var t := str(rider.get("typed", ""))
-			var wrong := float(rider.get("wrong", 0.0))
-			for i in 4:
-				var bx := Rect2(s.position.x + 34.0 + i * 54.0 + sin(wrong * 30.0) * wrong * 6.0, s.position.y + 150.0, 44.0, 50.0)
-				var on := i == t.length()
-				PK.rr(self, bx, Color.WHITE, 10.0, PK.RED if wrong > 0.0 else (brand if on else Color(0.8, 0.8, 0.82)), 2.0 if on or wrong > 0.0 else 1.0)
-				if i < t.length():
-					Hud.text(self, Vector2(bx.position.x, bx.position.y + 35.0), t[i], 24.0, ink, 600, HORIZONTAL_ALIGNMENT_CENTER, bx.size.x)
-			for k in _rider_keys():
-				PK.rr(self, k[0], Color(0.9, 0.9, 0.92), 12.0)
-				Hud.text(self, (k[0] as Rect2).position + Vector2(0, 30), str(k[1]), 20.0, ink, 500, HORIZONTAL_ALIGNMENT_CENTER, (k[0] as Rect2).size.x)
+
+
+## The hand-over: the order in a card at the top, "Ask the customer for the OTP" over four boxes, a word under
+## them (what to do; or "Wrong OTP, ask again" in red), and the keypad at the foot of the screen (the user,
+## 2026-12-28: the boxes were drawn over the order's lines).
+func _draw_rider_otp(s: Rect2, brand: Color, ink: Color, dim: Color) -> void:
+	var x0 := s.position.x + 8.0
+	var w := s.size.x - 16.0
+	var lines: Array = rider.get("lines", [])
+	var card := Rect2(x0, s.position.y + 66.0, w, 22.0 + 20.0 * mini(lines.size(), 3))
+	PK.rr(self, Rect2(card.position + Vector2(0, 2), card.size), Color(0, 0, 0, 0.08), 14.0)
+	PK.rr(self, card, Color.WHITE, 14.0)
+	var y := card.position.y + 22.0
+	for i in mini(lines.size(), 3):
+		var big := i == 0
+		draw_circle(Vector2(x0 + 14.0, y - 5.0), 4.0 if big else 3.0, brand if big else (PK.GREEN if i == 1 else dim))
+		Hud.text(self, Vector2(x0 + 26.0, y), t_(lines[i]), 13.0 if big else 12.0, ink if i < 2 else dim, 700 if big else 400,
+			HORIZONTAL_ALIGNMENT_LEFT, w - 34.0)
+		y += 20.0
+	var keys := _rider_keys()
+	var key_top: float = (keys[0][0] as Rect2).position.y
+	var bw := 48.0
+	var gap := 10.0
+	var bx0 := s.position.x + (s.size.x - (bw * 4.0 + gap * 3.0)) * 0.5
+	var by := key_top - 92.0
+	Hud.text(self, Vector2(s.position.x, by - 14.0), L("Ask the customer for the OTP", "வாடிக்கையாளர் கிட்ட OTP கேளுங்க"), 14.0, ink, 700,
+		HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
+	var t := str(rider.get("typed", ""))
+	var wrong := float(rider.get("wrong", 0.0))
+	for i in 4:
+		var bx := Rect2(bx0 + i * (bw + gap) + sin(wrong * 30.0) * wrong * 6.0, by, bw, 54.0)
+		var on := i == t.length()
+		PK.rr(self, bx, Color(1.0, 0.97, 0.94) if on else Color.WHITE, 12.0,
+			PK.RED if wrong > 0.0 else (brand if on else Color(0.82, 0.82, 0.85)), 2.5 if on or wrong > 0.0 else 1.0)
+		if i < t.length():
+			Hud.text(self, Vector2(bx.position.x, bx.position.y + 38.0), t[i], 28.0, ink, 700, HORIZONTAL_ALIGNMENT_CENTER, bx.size.x)
+		elif on and fmod(_t, 1.0) < 0.55:                    # (the caret in the box being typed)
+			draw_line(bx.position + Vector2(bw * 0.5, 14.0), bx.position + Vector2(bw * 0.5, 40.0), brand, 2.0)
+	var note := L("Wrong OTP · ask again", "OTP தப்பு · மறுபடி கேளுங்க") if wrong > 0.0 else L("Tap the keys, or type 0-9", "கீ-ஐ தட்டுங்க, அல்லது 0-9 டைப் பண்ணுங்க")
+	Hud.text(self, Vector2(s.position.x, by + 74.0), note, 12.0, PK.RED if wrong > 0.0 else dim, 600 if wrong > 0.0 else 400,
+		HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
+	for k in keys:
+		var kr: Rect2 = k[0]
+		var back := str(k[1]) == "⌫"
+		PK.rr(self, Rect2(kr.position + Vector2(0, 2), kr.size), Color(0, 0, 0, 0.06), 12.0)
+		PK.rr(self, kr, Color(0.95, 0.95, 0.96) if back else Color.WHITE, 12.0, Color(0.86, 0.86, 0.88), 1.0)
+		Hud.text(self, kr.position + Vector2(0, kr.size.y * 0.5 + 8.0), str(k[1]), 22.0 if not back else 18.0, ink, 600,
+			HORIZONTAL_ALIGNMENT_CENTER, kr.size.x)
 
 
 func _thumb(i: int) -> Rect2:
