@@ -4077,11 +4077,17 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 	bm.roughness = 0.5
 	var board := MeshInstance3D.new()
 	var bx := BoxMesh.new()
-	bx.size = Vector3(float(sg.get("w", 4.6)), 1.0, 0.12)
+	var bh := float(sg.get("h", 1.0))                     # (a building of its own: the board's size and height on its
+	var by := float(sg.get("y", 3.3 if int(sg.get("crowd", 0)) > 0 else 3.05))   #  fascia, "h", "y"; "lit": a flex board
+	bx.size = Vector3(float(sg.get("w", 4.6)), bh, 0.12)                          #  lit from behind)
 	board.mesh = bx
+	if sg.get("lit", false):
+		bm.emission_enabled = true
+		bm.emission = col
+		bm.emission_energy_multiplier = 0.9
 	board.material_override = bm
 	root.add_child(board)
-	board.position = Vector3(0.0, 3.3 if int(sg.get("crowd", 0)) > 0 else 3.05, 0.1)
+	board.position = Vector3(0.0, by, 0.1 + float(sg.get("z", 0.0)))
 	var trim := MeshInstance3D.new()                    # (a light strip under it)
 	var tb := BoxMesh.new()
 	tb.size = Vector3(bx.size.x, 0.06, 0.16)
@@ -4093,8 +4099,10 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 	tm.emission_energy_multiplier = 1.2
 	trim.material_override = tm
 	root.add_child(trim)
-	trim.position = Vector3(0.0, 2.77 if int(sg.get("crowd", 0)) > 0 else 2.52, 0.12)
-	var lines := [[str(sg.get("en", "")), 0.17, 3.2], [str(sg.get("ta", "")), 0.13, 2.82]]
+	trim.position = Vector3(0.0, by - bh * 0.5 - 0.03, 0.12 + float(sg.get("z", 0.0)))
+	var tk := float(sg.get("type", 1.0))                  # (the lettering's size on a big board)
+	var lines := [[str(sg.get("en", "")), 0.17 * bh * tk, by + 0.15 * bh - (0.25 if int(sg.get("crowd", 0)) > 0 else 0.0)],
+		[str(sg.get("ta", "")), 0.13 * bh * tk, by - 0.23 * bh - (0.25 if int(sg.get("crowd", 0)) > 0 else 0.0)]]
 	for ln in lines:
 		if str(ln[0]) == "":
 			continue
@@ -4110,7 +4118,7 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 		lb.modulate = Color(1, 1, 1)
 		lb.double_sided = false
 		root.add_child(lb)
-		lb.position = Vector3(0.0, float(ln[2]) + (0.25 if int(sg.get("crowd", 0)) > 0 else 0.0), 0.17)
+		lb.position = Vector3(0.0, float(ln[2]) + (0.25 if int(sg.get("crowd", 0)) > 0 else 0.0), 0.17 + float(sg.get("z", 0.0)))
 	if sg.get("atm", false):                             # the ATM kiosk by the door: a lit box, its screen, "ATM"
 		var k := MeshInstance3D.new()
 		var kb := BoxMesh.new()
@@ -4146,7 +4154,7 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 		scr.material_override = sm
 		root.add_child(scr)
 		scr.position = Vector3(2.4, 1.35, 1.11)
-	if int(sg.get("crowd", 0)) > 0:                      # an eating place's front (the user, 2026-12-27: "it not look like
+	if int(sg.get("crowd", 0)) > 0 and sg.get("front", true):   # an eating place's front (the user, 2026-12-27: "it not look like
 		_mess_front(root, bx.size.x, col)                #  hotel"): an awning, a tube light, a menu board, tables outside
 	if int(sg.get("crowd", 0)) > 0:                      # people at its front: waiting for a table, talking after a meal
 		var body := StaticBody3D.new()                   #  (crowd.gd's people, standing and talking; solid)
@@ -4160,7 +4168,7 @@ func _sign_board(d: Dictionary, sg: Dictionary) -> Node3D:
 			root.add_child(mk)
 			mk.position = Vector3(float(spots[i][0]), 0.0, float(spots[i][1]))
 			mk.rotation.y = float(spots[i][2])
-		for j in 2:                                      # (two at the tables, eating: on the chairs facing them)
+		for j in (2 if sg.get("front", true) else 0):    # (two at the tables, eating: on the chairs facing them)
 			var mk := Node3D.new()
 			mk.name = "Crowd_sit_%d" % (20 + j)
 			root.add_child(mk)
@@ -4336,10 +4344,9 @@ func _door_search(key: String) -> Dictionary:
 		var gz: float = -float(lm["door"][1])
 		var out := Vector3(sn, 0, c)
 		var lp := Vector3(float(lm["x"]) + bx * c + gz * sn, 0.0, float(lm["z"]) - bx * sn + gz * c) + out * 0.7
-		var lg: float = s.ground_near(lp.x, car.global_position.y, lp.z, 1.5, 3.0)
-		if is_nan(lg):
-			lg = s.height_at(lp.x, lp.z)
-		lp.y = lg if not is_nan(lg) else car.global_position.y
+		var fy := float(lm.get("y", car.global_position.y))   # (from the landmark's own floor, not where the car is just
+		var lg: float = s.ground_near(lp.x, fy, lp.z, 3.0, 3.0)   #  then: the mess's board went up 7 m under the street)
+		lp.y = lg if not is_nan(lg) else fy + 0.45           # (its footpath, before the ground's collision is in)
 		return {"pos": lp, "out": out}
 	var anchor := stop_pos(key)
 	var here := Vector2(anchor.x, anchor.z)
