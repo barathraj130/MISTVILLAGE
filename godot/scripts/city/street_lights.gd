@@ -32,6 +32,8 @@ func _ready() -> void:
 		l.spot_angle_attenuation = 0.45
 		l.light_specular = 0.3
 		l.shadow_enabled = false
+		if not "--oldownlight" in OS.get_cmdline_user_args():
+			l.light_cull_mask = 0xFFFFF & ~(1 << 18)   # (not into his car's cabin through its roof: jeep.gd CABIN_LAYER)
 		l.rotation.x = -PI * 0.5
 		l.visible = false
 		l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF

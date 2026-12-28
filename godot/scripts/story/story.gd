@@ -761,6 +761,8 @@ func _next() -> void:
 						back = rh["park"]
 			if cur.has("start_at"):                      # (another vehicle waiting at a place of its own: sir's SUV in
 				_park_copy()                             #  his porch; the scooter stays where he left it, the user
+			var was_car: bool = car.get("two_wheeler") != true and city.walker == null
+			var was_xf: Transform3D = car.global_transform
 			car.configure(want, _owned_paint(want))      #  2026-12-20: "my scooter changed to car")
 			_sir_suv()                                   # (the porch's still copy gone before the real one comes down)
 			if cur.has("start_at"):
@@ -769,6 +771,17 @@ func _next() -> void:
 				_start_at(back)
 			_let_down()
 			_sir_suv()
+			if was_car and not back.is_empty() and car.get("two_wheeler") == true and city.has_method("leave_on_foot") \
+					and not "--oldwalkup" in OS.get_cmdline_user_args():   # (out of the car he parked, by its door, and
+				var side := was_xf.basis.x.normalized()  #  walk over to the scooter, F on it: not straight onto it, the
+				var foot := was_xf.origin + side * 1.5   #  user 2026-12-27 "after parking he came straight to the two
+				var bk := Vector3(float(back[0]), foot.y, float(back[1]))   #  wheeler")
+				if foot.distance_to(bk) > was_xf.origin.distance_to(bk):
+					foot = was_xf.origin - side * 1.5
+				if car.get("_rider") != null:
+					car._rider.visible = false
+				city.leave_on_foot(foot - Vector3.UP * 0.3, bk)
+				print("STORY out of the car at %s, the %s waits at %s" % [str(foot.snapped(Vector3.ONE * 0.1)), want, str(bk.snapped(Vector3.ONE * 0.1))])
 			if not cur.get("delivery", false) and str(cur["do"]) != "learn":   # (onto the scooter: a delivery shift, or not?)
 				city.ask_shift()
 	if not _house_park.is_empty() and str(cur["do"]) in ["drive", "gigs", "breakdown"]:

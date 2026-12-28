@@ -439,6 +439,7 @@ static func _available(kind: String) -> bool:
 
 ## Rebuild this car as another vehicle (GTA-style: you just got into it).
 func configure(kind: String, paint := Color(0, 0, 0, 0)) -> void:
+	_own_layer.call_deferred()                  # (once it's built: its lamps leave its own body out)
 	water_stalled = false                       # (another vehicle: whatever water the last one met isn't its)
 	water_depth = 0.0
 	_paint = paint
@@ -1988,6 +1989,10 @@ func set_delivery_bag(on: bool) -> void:
 
 func set_cockpit(on: bool) -> void:
 	cockpit = on
+	if on:
+		_own_layer()                                     # (him seated since it was built: his hands in the dark cabin too)
+	_cabin_glow_on()
+
 	if _glass_tint:                                          # (the tint's for outside: from his seat he sees the street)
 		_glass_tint.albedo_color.a = GLASS_IN if on else 0.86
 	if _driver:
@@ -2003,6 +2008,28 @@ func set_cockpit(on: bool) -> void:
 	if _glass:
 		_glass.visible = not on          # from inside, the tinted glass would veil the view
 	_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE if on else SubViewport.UPDATE_DISABLED
+
+
+## At night, from his seat: the instruments' faint glow on the wheel, his hands and the dash, and on nothing outside
+## (the cabin's layer only). Without it the dark cabin was black, the wheel lost in it.
+var _glow: OmniLight3D
+
+func _cabin_glow_on() -> void:
+	var want := cockpit and lights_on and not two_wheeler and not "--oldownlight" in OS.get_cmdline_user_args()
+	if want and _glow == null:
+		_glow = OmniLight3D.new()
+		_glow.name = "CabinGlow"
+		_glow.light_color = Color(0.62, 0.72, 0.95)
+		_glow.light_energy = 0.32
+		_glow.omni_range = 1.3
+		_glow.omni_attenuation = 1.4
+		_glow.light_specular = 0.15
+		_glow.shadow_enabled = false
+		_glow.light_cull_mask = CABIN_LAYER
+		add_child(_glow)
+	if _glow:
+		_glow.position = seat + Vector3(0, -0.3, 0.42)   # (between his eyes and the cluster, low)
+		_glow.visible = want
 
 
 ## Throttle actually applied (0..1), for fuel burn.
@@ -2199,6 +2226,7 @@ func _update_lamps(delta: float) -> void:
 func set_lights(on: bool) -> void:
 	lights_on = on
 	_beams()
+	_cabin_glow_on()
 
 
 ## What the lamps throw: both of them; one broken in a crash (the front past 0.45), the other and the low beam's spread
@@ -2208,8 +2236,38 @@ func one_lamp() -> bool:
 	return float(damage.get("front", 0.0)) >= 0.45
 
 
+## His own vehicle on a render layer of its own (20), which its lamps leave out: they light the road ahead, never their
+## own bonnet. The low beam's fill, hung above the lamps, had lit the bonnet and the dash as if a lamp stood over the
+## car, a pale glare from his seat at night (the user, 2026-12-27, a driver's view "at least like this": the cabin
+## dark, the road lit ahead). Everything else's lights reach it as before.
+## Its cabin (and him in it) on another, 19, which the street lamps leave out too: they have no shadows, so their light
+## came down through the roof and lit the dash tan under every lamp. Under a roof it's dark, as a real one is.
+const OWN_LAYER := 1 << 19
+const CABIN_LAYER := 1 << 18
+
+func _own_layer() -> void:
+	if "--oldownlight" in OS.get_cmdline_user_args():
+		return
+	for g in find_children("*", "GeometryInstance3D", true, false):
+		if g is GPUParticles3D or g is CPUParticles3D:
+			continue
+		var inside := false
+		var n: Node = g
+		while n != null and n != self:
+			var nm := String(n.name)
+			if nm in ["Interior", "Cabin", "Rider", "CabinLining", "CabinRoof"] or nm.begins_with("MergedInside") or n == _rider:
+				inside = true
+				break
+			n = n.get_parent()
+		(g as VisualInstance3D).layers = CABIN_LAYER if inside and not two_wheeler else OWN_LAYER
+	for l in _headlights:
+		(l as Light3D).light_cull_mask = 0xFFFFF & ~(OWN_LAYER | CABIN_LAYER)
+
+
 func _beams() -> void:
 	var on := lights_on and not burnt
+	if on and not _headlights.is_empty() and (_headlights[0] as Light3D).light_cull_mask & OWN_LAYER:
+		_own_layer()
 	for i in _headlights.size():
 		var s := _headlights[i] as SpotLight3D
 		s.visible = on and not (one_lamp() and i == 0)
