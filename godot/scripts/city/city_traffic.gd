@@ -295,6 +295,22 @@ func _overlap_probe(delta: float) -> void:
 				var k := "%s-%s %s" % [(v["body"] as Node).get_meta("model", v["kind"]), (o["body"] as Node).get_meta("model", o["kind"]),
 					"stunned" if float(v["stunned"]) > 0.0 or float(o["stunned"]) > 0.0 else ("same-way" if (v["fwd"] as Vector3).dot(o["fwd"]) > 0.7 else "across")]
 				_ov["worst"][k] = int(_ov["worst"].get(k, 0)) + 1
+	if streamer and streamer.parked_body and _tick % 10 == 0:   # (moving ones inside a parked one: its box, a little in)
+		if _pk_q == null:
+			_pk_q = PhysicsShapeQueryParameters3D.new()
+			_pk_q.shape = _pk_box
+		var space := get_world_3d().direct_space_state
+		for v in vehicles:
+			var vb: Vector2 = (v["body"] as Node3D).get_meta("vis", Vector2(v["half"], v["w"]))
+			_pk_box.size = Vector3(maxf(vb.y * 2.0 - 0.4, 0.3), 0.8, maxf(vb.x * 2.0 - 0.5, 0.3))
+			_pk_q.transform = Transform3D(Basis.looking_at(-(v["fwd"] as Vector3), Vector3.UP), (v["body"] as Node3D).global_position + Vector3.UP * 1.0)
+			_ov["pk_checks"] = int(_ov.get("pk_checks", 0)) + 1
+			for h in space.intersect_shape(_pk_q, 4):
+				if h.get("collider") == streamer.parked_body:
+					_ov["pk_in"] = int(_ov.get("pk_in", 0)) + 1
+					if int(_ov["pk_in"]) % 8 == 1:
+						print("PKIN %s parkgap %.1f held %.1f pass %.1f wroad %.1f" % [_ov_say(v), float(v.get("park_gap", INF)), float(v.get("held", 0.0)), float(v.get("pass", 0.0)), float(v["road"]["w"])])
+					break
 	var lc := _left_car(false)                              # (his own vehicle where he left it)
 	if lc:
 		var lf := -lc.global_basis.z
@@ -321,8 +337,8 @@ func _overlap_probe(delta: float) -> void:
 		var top := []
 		for k in w.slice(0, 6):
 			top.append("%s ×%d" % [k, _ov["worst"][k]])
-		print("OVERLAP %d vehicles, %d ticks: %.2f pairs overlapping per tick; nearest to his left car %.1f m; %s" % [vehicles.size(), _ov["samples"],
-			float(_ov["pair_samples"]) / maxf(_ov["samples"], 1), float(_ov.get("lc_min", INF)), ", ".join(top)])
+		print("OVERLAP %d vehicles, %d ticks: %.2f pairs overlapping per tick; nearest to his left car %.1f m; in a parked one %d of %d; %s" % [vehicles.size(), _ov["samples"],
+			float(_ov["pair_samples"]) / maxf(_ov["samples"], 1), float(_ov.get("lc_min", INF)), int(_ov.get("pk_in", 0)), int(_ov.get("pk_checks", 0)), ", ".join(top)])
 		_ov = {"samples": 0, "pairs": 0, "pair_samples": 0, "worst": {}}
 
 
@@ -2815,6 +2831,10 @@ func _drive(v: Dictionary, delta: float, me: Vector3, think := true) -> void:
 		var hc := _mine_half(left_car)
 		if alc > -hc and alc < 40.0 and absf(relc.dot(Vector3(fwd.z, 0, -fwd.x))) < float(v["w"]) + (0.5 if hc < 1.5 else 1.0) + 0.35:
 			gap = minf(gap, alc - hc - float(v["half"]) - 1.0)
+	if not "--oldparkstop" in OS.get_cmdline_user_args():   # a parked lorry, car or auto in my lane ahead: stop short of it
+		var pg := _parked_ahead(v, pos, fwd)              # and go round when the other way is clear (they drove into the
+		if pg < gap:                                      # lorries parked both sides of a narrow street: the user,
+			gap = pg                                      # 2026-12-28)
 	if gap < 40.0:                                        # (as far behind as this driver keeps: a time gap)
 		target = minf(target, maxf(0.0, (gap - 3.0) / float(dd["headway"])))
 		var can_brake: float = float(DYN.get(v["kind"], [2.0, 5.0, 1.0])[1]) * float(dd["brake"]) * 1.6
@@ -3063,7 +3083,8 @@ func _move(v: Dictionary, target: float, delta: float) -> void:
 ## seconds behind it, out to the right as far as a lane, when nothing's coming the other way, by it, and back in.
 func _pass(v: Dictionary, blocker, gap: float, dt: float) -> void:
 	var want := 0.0
-	if blocker != null and gap < 12.0 and float(blocker["speed"]) < 0.5 and float(blocker["stunned"]) > 0.0:
+	var parked := float(v.get("park_gap", INF)) < 12.0 and absf(float(v.get("park_gap", INF)) - gap) < 0.5
+	if parked or blocker != null and gap < 12.0 and float(blocker["speed"]) < 0.5 and float(blocker["stunned"]) > 0.0:
 		v["held"] = float(v["held"]) + dt
 		if float(v["held"]) > 3.0 and int(v["road"]["o"]) != 1 or float(v["held"]) > 3.0 and float(v["road"]["w"]) > 7.0:
 			var clear := true
@@ -3074,11 +3095,60 @@ func _pass(v: Dictionary, blocker, gap: float, dt: float) -> void:
 					clear = false
 			if clear:
 				want = 3.0
-	elif float(v.get("pass", 0.0)) > 0.0 and blocker != null and gap < 4.0:
+	elif float(v.get("pass", 0.0)) > 0.0 and (blocker != null and gap < 4.0 or float(v.get("park_side", 0.0)) > 0.0):
 		want = float(v["pass"])                             # (still alongside it)
 	else:
 		v["held"] = 0.0
 	v["pass"] = move_toward(float(v.get("pass", 0.0)), want, dt * 1.2)
+
+
+## How far ahead (to its nearest end, less mine) a parked vehicle stands in my way: three boxes of my width along my
+## lane, as I'd be in it (with any passing offset), out to 14 m, the parked bodies only. INF: none. Looked again each
+## think, 0.4 s at most apart; meanwhile the last. While passing one, "park_side" keeps the offset till it's behind.
+var _pk_q: PhysicsShapeQueryParameters3D
+var _pk_box := BoxShape3D.new()
+
+func _parked_ahead(v: Dictionary, pos: Vector3, fwd: Vector3) -> float:
+	if streamer == null or streamer.parked_body == null or not is_inside_tree():
+		return INF
+	var now := Time.get_ticks_msec()
+	if now - int(v.get("park_ms", -10000)) < 400:
+		return float(v.get("park_gap", INF))
+	v["park_ms"] = now
+	if _pk_q == null:
+		_pk_q = PhysicsShapeQueryParameters3D.new()
+		_pk_q.shape = _pk_box
+		_pk_q.collide_with_areas = false
+	var half: float = float(v["half"])
+	var w: float = float(v.get("w", 0.9))
+	var left := Vector3(fwd.z, 0.0, -fwd.x)
+	var c0: Vector3 = pos + left * -float(v.get("pass", 0.0)) + v.get("off", Vector3.ZERO)
+	var basis := Basis.looking_at(-fwd, Vector3.UP)
+	var found := INF
+	var beside := false
+	var space := get_world_3d().direct_space_state
+	for seg in [[half, half + 1.5], [half + 1.5, half + 5.0], [half + 5.0, half + 14.0]]:   # (ahead of my nose)
+		var a0: float = seg[0]
+		var a1: float = seg[1]
+		_pk_box.size = Vector3(w * 2.0 + 0.3, 1.2, a1 - a0)
+		_pk_q.transform = Transform3D(basis, c0 + fwd * ((a0 + a1) * 0.5) + Vector3.UP * 1.0)
+		if _pk_hit(space):
+			found = a0 - half
+			break
+	if float(v.get("pass", 0.0)) > 0.0:                   # (out round one: alongside it still, keep out where I am)
+		_pk_box.size = Vector3(w * 2.0 + 0.6, 1.2, half * 2.0 + 1.0)
+		_pk_q.transform = Transform3D(basis, pos + Vector3.UP * 1.0)
+		beside = _pk_hit(space)
+	v["park_side"] = 1.0 if beside and float(v.get("pass", 0.0)) > 0.0 else 0.0
+	v["park_gap"] = found
+	return found
+
+
+func _pk_hit(space: PhysicsDirectSpaceState3D) -> bool:
+	for h in space.intersect_shape(_pk_q, 4):
+		if h.get("collider") == streamer.parked_body:
+			return true
+	return false
 
 
 ## Two of them touching (their boxes overlap, flat): a crash, once (not again while they stay in contact). How

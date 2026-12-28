@@ -16,6 +16,7 @@ const UI := preload("res://scripts/ui/hud_style.gd")
 const Prof := preload("res://scripts/drive/prof.gd")
 const FOLD_SECS := 12.0
 
+const Jeep := preload("res://scripts/drive/jeep.gd")
 var car
 var fines                          # wallet and challans (fines.gd), when playing
 var life                           # Karthik's stress (life.gd)
@@ -178,6 +179,45 @@ func _draw_cluster(k: float, vs: Vector2) -> void:
 	var mode := "REV" if g == "R" else ("MANUAL" if car.manual else "AUTO")
 	UI.text(self, Vector2(c.x - rad, gb.end.y + 13.0 * k), mode, 9.0 * k, UI.DIM, 700, HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0)
 	_draw_status(k, Vector2(c.x + rad - 58.0 * k, c.y - rad - 12.0 * k))   # (clear of the phone's icon: DAMAGE was under it)
+	_draw_fuel(k, Vector2(c.x - rad - 14.0 * k, c.y + rad))
+
+
+## The tank beside the dial, while he drives (the user, 2026-12-28: "show the petrol and diesel level"): PETROL or
+## DIESEL as the engine takes, a bar from empty to full (amber under a quarter, red and blinking under a tenth), and
+## the litres left where it's one of his own (garage.gd keeps those), else how full.
+func _draw_fuel(k: float, br: Vector2) -> void:
+	var frac := clampf(float(car.get("fuel_frac")) if car.get("fuel_frac") != null else 1.0, 0.0, 1.0)
+	var eng := str((Jeep.DRIVE_OF.get(str(car.vehicle), ["petrol_car"]) as Array)[0])
+	var kind := "DIESEL" if eng.contains("diesel") else "PETROL"
+	var litres := ""
+	var c = _city()
+	if c and c.get("garage") != null and str(c.garage.current) != "":
+		var v: Dictionary = c.garage.vehicle(str(c.garage.current))
+		if not v.is_empty():
+			litres = "%.1f L" % float(v["fuel_l"])
+	if litres == "":
+		litres = "%d%%" % roundi(frac * 100.0)
+	var w := 132.0 * k
+	var h := 58.0 * k
+	var r := Rect2(br.x - w, br.y - h, w, h)
+	UI.panel(self, r, k * 0.6)
+	var col: Color = UI.GREEN
+	if frac < 0.1:
+		col = UI.RED if fmod(_t, 0.8) < 0.5 else UI.fade(UI.RED, 0.35)
+	elif frac < 0.25:
+		col = UI.AMBER
+	UI.text(self, Vector2(r.position.x + 12.0 * k, r.position.y + 19.0 * k), kind, 11.0 * k, UI.DIM, 700)
+	UI.text(self, Vector2(r.position.x, r.position.y + 19.0 * k), litres, 13.0 * k, col if frac < 0.25 else UI.INK, 700,
+		HORIZONTAL_ALIGNMENT_RIGHT, w - 12.0 * k)
+	var bar := Rect2(r.position.x + 12.0 * k, r.position.y + 29.0 * k, w - 24.0 * k, 8.0 * k)
+	draw_rect(bar, Color(1, 1, 1, 0.1))
+	if frac > 0.0:
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), col)
+	for q in [0.25, 0.5, 0.75]:
+		var x: float = bar.position.x + bar.size.x * float(q)
+		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(0, 0, 0, 0.45), 1.0 * k)
+	UI.text(self, Vector2(bar.position.x, bar.end.y + 13.0 * k), "E", 10.0 * k, UI.DIM, 700)
+	UI.text(self, Vector2(bar.position.x, bar.end.y + 13.0 * k), "F", 10.0 * k, UI.DIM, 700, HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x)
 
 
 ## The status chips over the cluster, right-aligned: only what is so right now.
