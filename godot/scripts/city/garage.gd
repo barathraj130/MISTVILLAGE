@@ -24,6 +24,14 @@ static func is_diesel(kind: String) -> bool:
 
 
 ## A litre for vehicle id, in paise: diesel or petrol as it takes.
+## Vehicles he drives that aren't his: their own tank, burning as he drives, filled on the owner's account at the bunk
+## (fuel_bunks.gd: "payer"). Raghavan sir's SUV while Karthik drives it for him; once it's given to him (the story's
+## "raghavan_suv"), his own, with the diesel that's in it.
+const LENT := {"luxury_suv": {"id": "raghavan_suv_lent", "payer": "raghavan", "fuel_l": 46.0, "plate": "TN 37 RG 0001",
+	"name": {"en": "Sir's white SUV", "ta": "சாரோட வெள்ள எஸ்யூவி"}}}
+var lent := {}                       # kind → the record, as vehicles' (with "payer")
+
+
 func paise_of(id: String) -> int:
 	var v := vehicle(id)
 	return DIESEL_PAISE if not v.is_empty() and is_diesel(str(v.get("kind", ""))) else PETROL_PAISE
@@ -68,11 +76,15 @@ func load_state(d: Dictionary) -> void:
 		if v is Dictionary:
 			vehicles.append(v)
 	current = str(d.get("current", ""))
+	lent = {}
+	var ld = d.get("lent", {})
+	if ld is Dictionary:
+		lent = ld
 	finance.load_data(d.get("loans", []))
 
 
 func save() -> void:
-	city.fines._save_data["garage"] = {"vehicles": vehicles, "current": current, "loans": finance.save_data()}
+	city.fines._save_data["garage"] = {"vehicles": vehicles, "current": current, "lent": lent, "loans": finance.save_data()}
 	city.fines.save()
 
 
@@ -82,7 +94,12 @@ func add_vehicle(v: Dictionary) -> Dictionary:
 		"rider": str(v.get("rider", "karthik")), "tank_l": float(v.get("tank_l", k["tank_l"])), "fuel_l": float(v.get("fuel_l", 1.0)),
 		"kmpl": float(v.get("kmpl", k["kmpl"])), "odo_km": float(v.get("odo_km", 0.0)), "condition": float(v.get("condition", 100.0)),
 		"loan": str(v.get("loan", "")), "seized": false, "bought_day": int(city.fines.sim.day), "paint": v.get("paint", null)}
+	if lent.has(rec["kind"]):                         # (the one he drove for its owner, now his: the fuel that's in it)
+		rec["fuel_l"] = float(lent[rec["kind"]]["fuel_l"])
+		rec["odo_km"] = maxf(float(rec["odo_km"]), float(lent[rec["kind"]]["odo_km"]))
+		lent.erase(rec["kind"])
 	vehicles.append(rec)
+	_last_kind = ""                                   # (he may be on that kind already, e.g. given the SUV he's in: look again)
 	save()
 	return rec
 
@@ -91,7 +108,27 @@ func vehicle(id: String) -> Dictionary:
 	for v in vehicles:
 		if str(v["id"]) == id:
 			return v
+	for k in lent:
+		if str(lent[k]["id"]) == id:
+			return lent[k]
 	return {}
+
+
+## The record for a vehicle of `kind` he's driving that isn't his (LENT), made the first time; {} if none of that kind
+## is lent, or he has one of his own (even seized: then it isn't anyone's to lend).
+func lent_of(kind: String) -> Dictionary:
+	if not LENT.has(kind):
+		return {}
+	for v in vehicles:
+		if str(v["kind"]) == kind:
+			return {}
+	if not lent.has(kind):
+		var l: Dictionary = LENT[kind]
+		var k: Dictionary = KINDS.get(kind, {"tank_l": 8.0, "kmpl": 40.0})
+		lent[kind] = {"id": l["id"], "kind": kind, "name": l["name"], "plate": l["plate"], "rider": "karthik", "payer": l["payer"],
+			"tank_l": float(k["tank_l"]), "fuel_l": float(l["fuel_l"]), "kmpl": float(k["kmpl"]), "odo_km": 18400.0,
+			"condition": 96.0, "loan": "", "seized": false, "bought_day": 0, "paint": null}
+	return lent[kind]
 
 
 func by_kind(kind: String) -> Dictionary:
@@ -124,6 +161,8 @@ func _physics_process(dt: float) -> void:
 		_last_kind = kind
 		_base_torque = float(car.torque_mul)
 		var v := by_kind(kind)
+		if v.is_empty():
+			v = lent_of(kind)
 		current = str(v.get("id", ""))
 		if not v.is_empty():
 			car.fuel_frac = float(v["fuel_l"]) / float(v["tank_l"])

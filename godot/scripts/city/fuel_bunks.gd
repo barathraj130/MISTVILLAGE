@@ -78,6 +78,8 @@ func _ready() -> void:
 		_survey.call_deferred()
 	if " ".join(OS.get_cmdline_user_args()).contains("--npcbunktest"):   # (--npcbunktest[=bunk id])
 		_npc_test.call_deferred()
+	if " ".join(OS.get_cmdline_user_args()).contains("--bunkroadcheck"):   # (--bunkroadcheck[=id,id])
+		_road_check.call_deferred()
 	if "--lowfuelshot" in OS.get_cmdline_user_args():
 		_low_shot.call_deferred()
 	if "--furnituretest" in OS.get_cmdline_user_args():
@@ -401,9 +403,26 @@ func _ask(v: Dictionary) -> void:
 	_btn(box, L("Not now", "இப்போ வேண்டாம்"), _close)
 
 
+## Whose account the fill goes on: "" his own, else the owner of the vehicle he's driving for them (garage.gd LENT).
+func _payer() -> String:
+	var g = city.garage
+	return str(g.vehicle(str(g.current)).get("payer", "")) if g else ""
+
+
 func _pay() -> void:
 	_state = "pay"
 	var box := _panel()
+	if _payer() == "raghavan":                          # (sir's car: his fuel card, kept in the glovebox)
+		_lbl(box, L("₹%d of %s. Sir's car: on his fuel card." % [_ask_rupees, _fuel_en()],
+			"₹%d %s. சாரோட கார்: அவரோட ஃப்யூயல் கார்டுல." % [_ask_rupees, _fuel_ta()]), 18)
+		var row0 := HBoxContainer.new()
+		row0.add_theme_constant_override("separation", 8)
+		box.add_child(row0)
+		_btn(row0, L("Raghavan sir's fuel card", "ராகவன் சாரோட ஃப்யூயல் கார்டு"), func() -> void:
+			_paid_how = "card_raghavan"
+			_start())
+		_btn(box, L("Not now", "இப்போ வேண்டாம்"), _close)
+		return
 	_lbl(box, L("₹%d of %s. Cash or UPI?" % [_ask_rupees, _fuel_en()], "₹%d %s. கேஷா, UPI-ஆ?" % [_ask_rupees, _fuel_ta()]), 18)
 	var cash: int = int(city.fines.sim.money)
 	var row := HBoxContainer.new()
@@ -457,7 +476,9 @@ func _fill(dt: float) -> void:
 	_label.text = L("Filling... ₹%.2f, %.2f L" % [rs, _put], "நிரப்புகிறது... ₹%.2f, %.2f லி." % [rs, _put])
 	if _put >= _ask_litres - 0.001 or float(r["litres"]) <= 0.0 and step > 0.0:
 		var rupees := int(ceil(rs - 0.001))
-		if _paid_how == "upi" and city.money:
+		if _paid_how == "card_raghavan":
+			pass                                           # (sir's card: nothing from Karthik's wallet)
+		elif _paid_how == "upi" and city.money:
 			if not city.money.pay_online(rupees, "Kongu Fuels"):
 				city.fines.sim.money = maxi(int(city.fines.sim.money) - rupees, 0)
 		else:
@@ -475,8 +496,12 @@ func _fill(dt: float) -> void:
 			float(g.vehicle(vid)["fuel_l"]), float(g.vehicle(vid)["tank_l"])])
 		filled.emit(vid, _put, rupees)
 		if city.get("hud") and city.hud.has_method("say"):
-			city.hud.say(L("Attendant", "பங்க் ஊழியர்"), L("₹%d, sir. Check the meter: zero to start, as you saw." % rupees,
-				"₹%d சார். மீட்டர் பாருங்க: பூஜ்யத்துல ஆரம்பிச்சது." % rupees), 3.0)
+			if _paid_how == "card_raghavan":
+				city.hud.say(L("Attendant", "பங்க் ஊழியர்"), L("₹%d on Raghavan sir's card. Here's the slip for him." % rupees,
+					"₹%d ராகவன் சாரோட கார்டுல. இந்தாங்க அவருக்கு ஸ்லிப்." % rupees), 3.0)
+			else:
+				city.hud.say(L("Attendant", "பங்க் ஊழியர்"), L("₹%d, sir. Check the meter: zero to start, as you saw." % rupees,
+					"₹%d சார். மீட்டர் பாருங்க: பூஜ்யத்துல ஆரம்பிச்சது." % rupees), 3.0)
 
 
 func _close() -> void:
@@ -500,7 +525,7 @@ func auto_fill() -> bool:
 		return false
 	_ask_litres = float(v["tank_l"]) - float(v["fuel_l"])
 	_ask_rupees = int(ceil(_ask_litres * _price() / 100.0))
-	_paid_how = "cash"
+	_paid_how = "card_raghavan" if _payer() == "raghavan" else "cash"
 	_start()
 	return true
 
@@ -523,6 +548,81 @@ func _low_fuel() -> void:
 
 
 # ---- testing ----
+## --bunkroadcheck: every bunk's lot (x ±12 m, z −9.8 back to +7.5 front, the price totem at (−10.3, +5.9)) against
+## the roads as drawn (their full width): how much of it a road covers, how far in from the front, and whether the
+## totem stands on one. "BUNKROAD <id> covered N m² deep D m totem T" and a picture from above (build/test_logs/bunkroad/).
+func _road_check() -> void:
+	var tree := get_tree()
+	var only := []
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bunkroadcheck="):
+			only = Array(a.get_slice("=", 1).split(","))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../build/test_logs/bunkroad"))
+	city.car.freeze = true
+	var cam := Camera3D.new()
+	city.add_child(cam)
+	for b in BUNKS:
+		var id := str(b["id"])
+		if not only.is_empty() and not id in only:
+			continue
+		for lm in city.streamer.landmarks:
+			if str(lm.get("name", "")) == "bunk_" + id:
+				city.car.global_position = Vector3(float(lm["x"]), float(lm["y"]) + 40.0, float(lm["z"]))
+		var t0 := Time.get_ticks_msec()
+		while not placed.has(id) and Time.get_ticks_msec() - t0 < 60000:
+			await tree.create_timer(0.5).timeout
+		if not placed.has(id):
+			print("BUNKROAD %s FAIL: not placed" % id)
+			continue
+		await tree.create_timer(3.0).timeout
+		var xf: Transform3D = placed[id]["xf"]
+		var inv := xf.affine_inverse()
+		var segs := []                                   # [a, b, half width, class] in the lot's frame
+		for k in city.streamer.loaded:
+			for r in (city.streamer.loaded[k] as Node3D).get_meta("roads", []):
+				if r.get("fly", false) or r.get("under", false):
+					continue
+				var pp: PackedFloat32Array = r["p"]
+				for i in pp.size() / 3 - 1:
+					var pa := inv * Vector3(pp[i * 3], xf.origin.y, pp[i * 3 + 2])
+					var pb := inv * Vector3(pp[i * 3 + 3], xf.origin.y, pp[i * 3 + 5])
+					if Vector2(pa.x, pa.z).length() > 90.0 and Vector2(pb.x, pb.z).length() > 90.0:
+						continue
+					segs.append([Vector2(pa.x, pa.z), Vector2(pb.x, pb.z), float(r["w"]) * 0.5, str(r["c"])])
+		var covered := 0
+		var deep := -1.0
+		var why := ""
+		var x := -12.0
+		while x <= 12.0:
+			var z := -9.8
+			while z <= 7.5:
+				var q := Vector2(x, z)
+				for sg in segs:
+					var c := Geometry2D.get_closest_point_to_segment(q, sg[0], sg[1])
+					if c.distance_to(q) < float(sg[2]):
+						covered += 1
+						if 7.5 - z > deep:
+							deep = 7.5 - z
+							why = "%s w %.1f" % [sg[3], float(sg[2]) * 2.0]
+						break
+				z += 0.5
+			x += 0.5
+		var totem := "clear"
+		for sg in segs:
+			var tq := Vector2(-10.3, 5.92)
+			var tc := Geometry2D.get_closest_point_to_segment(tq, sg[0], sg[1])
+			if tc.distance_to(tq) < float(sg[2]) + 0.8:
+				totem = "ON %s (%.1f m in)" % [sg[3], float(sg[2]) + 0.8 - tc.distance_to(tq)]
+				break
+		print("BUNKROAD %s covered %.0f m2 deep %.1f m (%s) totem %s" % [id, covered * 0.25, deep, why, totem])
+		cam.global_position = xf * Vector3(0.0, 38.0, 14.0)
+		cam.look_at(xf * Vector3(0.0, 0.0, 2.0))
+		cam.make_current()
+		await tree.create_timer(1.5).timeout
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/bunkroad/%s.jpg" % id))
+	tree.quit()
+
+
 ## --lowfuelshot: on the scooter at 10 % on a road some way from a bunk: the hint and the pump on the minimap's rim,
 ## then U: the route to it (build/test_logs/lowfuel_0.jpg, _1.jpg).
 func _low_shot() -> void:
@@ -554,7 +654,7 @@ func _test() -> void:
 	for a in OS.get_cmdline_user_args():                 # (--bunkkind=luxury_suv: the SUV's diesel)
 		if a.begins_with("--bunkkind="):
 			kind = a.get_slice("=", 1)
-	if city.garage.by_kind(kind).is_empty():
+	if city.garage.by_kind(kind).is_empty() and city.garage.lent_of(kind).is_empty():
 		city.garage.add_vehicle({"id": "test_" + kind, "kind": kind, "name": {"en": kind, "ta": kind}, "plate": "TN 38 T 0001",
 			"fuel_l": 20.0, "odo_km": 1000.0, "condition": 90.0})
 	city.car.configure(kind)
@@ -591,6 +691,13 @@ func _test() -> void:
 	city.fines.sim.money = maxi(money0, 1000)
 	money0 = int(city.fines.sim.money)
 	_bay = {"bunk": b["id"], "i": 0}
+	if _payer() != "":                                   # (someone else's car: the payment panel, pictured)
+		_ask_rupees = 1000
+		_pay()
+		for f in 4:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/bunk_pay_lent.jpg"), 0.85)
+		_close()
 	if not auto_fill():
 		print("BUNKTEST FAIL: not on an owned vehicle")
 		tree.quit()
@@ -606,7 +713,7 @@ func _test() -> void:
 		await tree.process_frame
 	v = g.vehicle(str(g.current))
 	var paid := money0 - int(city.fines.sim.money)
-	var expect := int(ceil(_put * _price() / 100.0 - 0.001))
+	var expect := 0 if _payer() != "" else int(ceil(_put * _price() / 100.0 - 0.001))
 	print("BUNKTEST filled %.2f L, paid ₹%d (expect ₹%d), tank %.2f / %.1f L, gauge %.2f" % [_put, paid, expect, float(v["fuel_l"]), float(v["tank_l"]), float(city.car.fuel_frac)])
 	print("BUNKTEST %s" % ("PASS" if paid == expect and absf(float(v["fuel_l"]) - float(v["tank_l"])) < 0.01 and absf(float(city.car.fuel_frac) - 1.0) < 0.01 else "FAIL"))
 	tree.quit()
@@ -794,7 +901,7 @@ func _survey() -> void:
 						var dir := Vector3(c.x - a.x, 0.0, c.z - a.z).normalized()
 						var n := Vector3(-dir.z, 0.0, dir.x)
 						for side in [1.0, -1.0]:
-							var o: Vector3 = on + n * side * (float(r["w"]) * 0.5 + 1.2 + 6.5)
+							var o: Vector3 = on + n * side * (float(r["w"]) * 0.5 + 2.0 + 7.5)   # (the front 2 m off the road's edge)
 							var ydir: Vector3 = n * side
 							var nb := _blocks_over(o, dir, ydir)
 							var s := float(RANK[str(r["c"])]) * 40.0 + float(nb) * 12.0 + d / 15.0
@@ -822,8 +929,9 @@ func _roads_over(o: Vector3, xdir: Vector3, ydir: Vector3, own: Dictionary) -> f
 	var inside := 0.0
 	for k in city.streamer.loaded:
 		for r in (city.streamer.loaded[k] as Node3D).get_meta("roads", []):
-			if r == own or r.get("fly", false) or r.get("under", false):
+			if r.get("fly", false) or r.get("under", false):
 				continue
+			var hw := float(r["w"]) * 0.5                 # (the road as drawn, its full width; its own road too, if it bends in)
 			var p: PackedFloat32Array = r["p"]
 			var n := p.size() / 3
 			for i in n - 1:
@@ -836,7 +944,9 @@ func _roads_over(o: Vector3, xdir: Vector3, ydir: Vector3, own: Dictionary) -> f
 					var q := a.lerp(b, (float(j) + 0.5) / steps) - Vector3(o.x, 0.0, o.z)
 					var lx := q.dot(xdir)
 					var ly := q.dot(ydir)
-					if absf(lx) < 13.0 and ly > -8.5 and ly < 10.8:
+					var ex := maxf(absf(lx) - 13.0, 0.0)
+					var ey := maxf(maxf(-8.5 - ly, ly - 10.8), 0.0)
+					if Vector2(ex, ey).length() < hw:
 						inside += a.distance_to(b) / steps
 	return inside
 
