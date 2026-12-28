@@ -2781,6 +2781,8 @@
     "ta": "ஸ்கூட்டர்ல வீட்டுக்கு"
    }
   },
+  {"do": "choose", "prompt": {"en": "Home. QuickBite has an order for 9:50 PM, and Amma has dinner ready.", "ta": "வீடு. குவிக்பைட்ல இரவு 9:50-க்கு ஒரு ஆர்டர், அம்மா சாப்பாடு ரெடியா வச்சிருக்காங்க."}, "options": [{"text": {"en": "Dinner first, then the order", "ta": "முதல்ல சாப்பாடு, அப்புறம் ஆர்டர்"}, "set": "dinner_first"}, {"text": {"en": "The order first, dinner when I'm back", "ta": "முதல்ல ஆர்டர், திரும்பி வந்து சாப்பாடு"}, "set": "order_first"}]},
+  {"do": "home", "room": "home", "at": "home", "start": "door", "cast": {"amma": {"mark": "amma_dinner", "anim": "Sit"}}, "visits": [{"to": "kitchen", "task": "meal", "home": true, "home_meal": true, "food": "dosa", "slot": "dinner", "minutes": 15, "goal": {"en": "Dinner first: Amma has it warm in the kitchen", "ta": "முதல்ல சாப்பாடு: அம்மா கிச்சன்ல சூடா வச்சிருக்காங்க"}, "prompt": {"en": "eat dinner", "ta": "சாப்பிடுங்க"}}], "keep": false, "when": "dinner_first"},
   {
    "do": "task",
    "task": "phone",
@@ -3000,7 +3002,7 @@
    ],
    "delivery": true
   },
-  {
+  {"unless": "dinner_first", 
    "do": "drive",
    "to": "home",
    "radius": 45,
@@ -3009,7 +3011,7 @@
     "ta": "வீடு. அம்மா சாப்பாடு வச்சிருக்காங்க"
    }
   },
-  {
+  {"unless": "dinner_first", 
    "do": "home",
    "room": "home",
    "at": "home",
@@ -3041,6 +3043,8 @@
    ],
    "keep": true
   },
+  {"do": "drive", "to": "home", "radius": 45, "when": "dinner_first", "goal": {"en": "Home. Amma's asleep: go in quietly", "ta": "வீடு. அம்மா தூங்கிட்டாங்க: மெதுவா உள்ள போங்க"}},
+  {"do": "home", "room": "home", "at": "home", "start": "door", "when": "dinner_first", "cast": {}, "visits": [{"to": "karthik_room", "auto": true, "reach": 1.4, "goal": {"en": "To your room, quietly", "ta": "மெதுவா உங்க ரூமுக்கு"}}], "keep": true},
   {
    "do": "call",
    "set_flag": "raghavan_dead",
