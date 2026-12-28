@@ -207,6 +207,25 @@ func rider_otp(app, lines: Array, code: String) -> void:
 	_open_app("rider")
 
 
+## DigiLocker (the government's own document wallet, its real name: a public service) open on his phone, held out
+## to a traffic constable: the licence, the vehicle's RC, its insurance, each marked as issued and verified.
+## docs: {"name", "dl", "plate", "model", "insurance"}. put_docs_away() closes it.
+var docs := {}
+
+
+func show_docs(d: Dictionary) -> void:
+	docs = d
+	hold(true)
+	_open_app("digilocker")
+
+
+func put_docs_away() -> void:
+	if app == "digilocker":
+		_open_app("")
+		hold(false)
+	docs = {}
+
+
 func rider_clear() -> void:
 	rider = {}
 	if app == "rider":
@@ -729,7 +748,7 @@ func _draw() -> void:
 	var glass := PK.body(self, r)
 	var s := _screen()
 	var busy := not ringing.is_empty() or not calling.is_empty()
-	var light := not busy and (app == "rider" or app == "nilam")
+	var light := not busy and (app == "rider" or app == "nilam" or app == "digilocker")
 	if busy:
 		PK.rr_grad(self, glass, PK.RADIUS - 6.0, [Color(0.1, 0.14, 0.26), Color(0.06, 0.08, 0.14), Color(0.03, 0.04, 0.07)])
 	elif app == "":
@@ -899,6 +918,8 @@ func _draw_content(s: Rect2, glass: Rect2) -> void:
 				Hud.text(self, Vector2(s.position.x, c.y + 104.0), L("Tap to record", "பதிவு செய்ய தட்டுங்க"), 13.0, PK.DIM, 400, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 		"rider":
 			_draw_rider(s, glass)
+		"digilocker":
+			_draw_docs(s, glass)
 		"nilam":
 			_draw_nilam(s, glass)
 		"photos":
@@ -971,6 +992,42 @@ func _draw_nilam(s: Rect2, glass: Rect2) -> void:
 	if str(nilam.get("msg", "")) != "":
 		_wrap(Vector2(x0, s.end.y - 92.0), str(nilam["msg"]), 12, Color(0.75, 0.15, 0.1), w, 3)
 	PK.pill(self, Rect2(x0, s.end.y - 50.0, w, 40.0), L("Pay ₹50 by UPI", "UPI-ல ₹50 கட்டு") if stage == "pay" else L("Submit", "சமர்ப்பி"), green)
+
+
+func _draw_docs(s: Rect2, glass: Rect2) -> void:
+	var brand := Color(0.12, 0.27, 0.55)
+	PK.header(self, glass, s.position.y + 56.0, brand)
+	var lk := s.position + Vector2(24, 36)                  # (its mark: a cloud with a lock)
+	draw_circle(lk + Vector2(-4, 1), 7.0, Color.WHITE)
+	draw_circle(lk + Vector2(5, -1), 9.0, Color.WHITE)
+	PK.rr(self, Rect2(lk + Vector2(-2, -2), Vector2(9, 8)), brand, 2.0)
+	Hud.text(self, s.position + Vector2(42, 42), "DigiLocker", 17.0, Color.WHITE, 700)
+	var ink := Color(0.1, 0.1, 0.12)
+	var dim := Color(0.4, 0.4, 0.45)
+	var y := s.position.y + 70.0
+	Hud.text(self, Vector2(s.position.x + 12.0, y + 6.0), L("Issued documents", "வழங்கப்பட்ட ஆவணங்கள்"), 13.0, dim, 600)
+	y += 16.0
+	var cards := [
+		[L("Driving Licence", "ஓட்டுநர் உரிமம்"), L("Transport Dept., Govt. of Tamil Nadu", "போக்குவரத்துத் துறை, தமிழ்நாடு அரசு"),
+			[str(docs.get("name", "KARTHIK")), "DL No. " + str(docs.get("dl", "TN38 20190004471")), L("Valid till 14-03-2039 · MCWG, LMV", "14-03-2039 வரை · MCWG, LMV")]],
+		[L("Registration Certificate", "பதிவுச் சான்றிதழ் (RC)"), L("Ministry of Road Transport", "சாலைப் போக்குவரத்து அமைச்சகம்"),
+			[str(docs.get("plate", "")), str(docs.get("model", "")), L("Owner: ", "உரிமையாளர்: ") + str(docs.get("owner", docs.get("name", "KARTHIK")))]],
+		[L("Insurance", "காப்பீடு"), L("Third party", "மூன்றாம் தரப்பு"), [str(docs.get("insurance", L("Valid till 02-08-2027", "02-08-2027 வரை")))]]]
+	for c in cards:
+		var rows: Array = c[2]
+		var h := 46.0 + rows.size() * 17.0
+		var cr := Rect2(s.position.x + 8.0, y, s.size.x - 16.0, h)
+		PK.rr(self, cr, Color.WHITE, 12.0, Color(0, 0, 0, 0.08), 1.0)
+		PK.rr(self, Rect2(cr.position, Vector2(5.0, h)), brand, 2.5)
+		Hud.text(self, Vector2(cr.position.x + 14.0, cr.position.y + 19.0), str(c[0]), 14.0, ink, 700)
+		Hud.text(self, Vector2(cr.position.x + 14.0, cr.position.y + 35.0), str(c[1]), 10.5, dim, 400, HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 24.0)
+		var badge := L("✓ Verified", "✓ சரிபார்க்கப்பட்டது")
+		var bw := Hud.width_of(badge, 10.0, 700) + 12.0
+		PK.rr(self, Rect2(cr.end.x - bw - 8.0, cr.position.y + 8.0, bw, 17.0), Color(PK.GREEN, 0.15), 8.0)
+		Hud.text(self, Vector2(cr.end.x - bw - 8.0, cr.position.y + 20.5), badge, 10.0, PK.GREEN, 700, HORIZONTAL_ALIGNMENT_CENTER, bw)
+		for k in rows.size():
+			Hud.text(self, Vector2(cr.position.x + 14.0, cr.position.y + 56.0 + k * 17.0), str(rows[k]), 12.5, ink, 500 if k == 0 else 400, HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 24.0)
+		y += h + 8.0
 
 
 func _draw_rider(s: Rect2, glass: Rect2) -> void:

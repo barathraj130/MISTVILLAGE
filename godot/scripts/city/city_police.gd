@@ -205,11 +205,13 @@ func _people(dt: float, dist: float, past: float) -> void:
 				_said = 1
 				if hud:
 					hud.say("Karthik", "Here, sir. On my phone, DigiLocker.", 2.6)
+				_show_docs(true)                             # (his phone held out: the licence, the RC, the insurance)
 				CrowdClips.hold(_cop.model, "echallan")
 				_cop.play("crowd/PhoneLook")                 # (the plate typed in, the papers looked up)
 				Sfx.play(self, "paper_shuffle", _cop.global_position + Vector3.UP * 1.2, -10.0)
 			elif _said == 1 and _st_t > 6.0:
 				_said = 2
+				_show_docs(false)
 				if night:
 					_cop.play("crowd/Give")                  # (the breathalyser held out to him)
 					_say("Blow. Long. Into this.", 2.6)
@@ -254,6 +256,33 @@ func _people(dt: float, dist: float, past: float) -> void:
 
 ## He stops: the policeman walks to the driver's side (round the front of the vehicle if it's between them).
 var _line_end := 0.0
+
+
+## Karthik's phone with DigiLocker open, out to the constable (the user 2026-12-28: "make him show the documents in
+## DigiLocker"): his licence, the vehicle's RC and insurance by its own plate; and away again.
+func _show_docs(on: bool) -> void:
+	if phone == null or not phone.has_method("show_docs"):
+		return
+	if not on:
+		phone.put_docs_away()
+		return
+	var plate := ""
+	var model := ""
+	var g = phone.city.garage if phone.city and "garage" in phone.city else null
+	if g and g.has_method("current_record"):
+		var rec: Dictionary = g.current_record()
+		plate = str(rec.get("plate", ""))
+	if plate == "" and g and "vehicles" in g:
+		for v in g.vehicles:
+			if str(v.get("kind", "")) == str(car.vehicle):
+				plate = str(v.get("plate", ""))
+	var kind := str(car.vehicle)
+	model = "Scooter · 110 cc · Petrol" if kind.contains("scooter") else ("Motorcycle · 125 cc · Petrol" if kind.contains("bike") \
+		else ("SUV · Diesel" if kind.contains("suv") else "Motor car · Petrol"))
+	var owner := "KARTHIK"
+	if car.vehicle == "luxury_suv":
+		owner = "RAGHAVAN DEVELOPERS PVT LTD"
+	phone.show_docs({"name": "KARTHIK", "plate": plate if plate != "" else "TN 38 R 4471", "model": model, "owner": owner})
 
 
 func _night() -> bool:
