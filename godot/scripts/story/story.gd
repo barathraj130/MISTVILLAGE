@@ -3166,6 +3166,42 @@ func _start_at(v: Array) -> void:
 	car.global_transform = Transform3D(basis, p)
 	car.reset_physics_interpolation()
 	print("STORY %s starts at %.1f, %.1f" % [car.vehicle, p.x, p.z])
+	if not "--oldseat" in OS.get_cmdline_user_args():
+		_reseat(Vector2(p.x, p.z))
+
+
+## Once the road there is in, the car set on it: placed before its collision had loaded it went by the terrain under
+## the city, which can lie below the road (the scooter stood half in the road at Ashwin's on a continue, the user
+## 2026-12-28). For ten seconds, every half second: a surface over its wheels' bottom lifts it there and lets it down.
+func _reseat(at: Vector2) -> void:
+	for i in 20:
+		await get_tree().create_timer(0.5).timeout
+		if not is_instance_valid(car) or Vector2(car.global_position.x, car.global_position.z).distance_to(at) > 1.5:
+			return                                       # (driven off, or put somewhere else)
+		var top: float = city.streamer.ground_near(at.x, car.global_position.y, at.y, 1.5, 3.0)   # (not a porch's roof)
+		if is_nan(top):
+			continue
+		if car.global_position.y < top + 0.35:           # (its origin under the road's top: in it)
+			car.freeze = false
+			car.sleeping = false
+			car.linear_velocity = Vector3.ZERO
+			car.global_position = Vector3(car.global_position.x, top + 0.8, car.global_position.z)
+			car.reset_physics_interpolation()
+			if "_park_t" in city:
+				city._park_t = 3.0                       # (down onto its wheels, then held: _settle_parked)
+			print("STORY reseated %s on the road at y %.2f" % [car.vehicle, top])
+		if "--seatshot" in OS.get_cmdline_user_args():   # (testing: a picture once it has settled)
+			await get_tree().create_timer(4.0).timeout
+			var cam := Camera3D.new()
+			city.add_child(cam)
+			cam.global_position = car.global_position + car.global_basis.x * 2.6 + Vector3.UP * 0.6
+			cam.look_at(car.global_position + Vector3.UP * 0.2, Vector3.UP)
+			cam.make_current()
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("res://../build/test_logs/seat.jpg", 0.85)
+			print("STORY seatshot, car at y %.2f" % car.global_position.y)
+		return
 
 
 ## Badly knocked about on the way, 60% or worse: "wrecked", and Senthil can come for it (the user, 2026-12-20: in a
@@ -6297,7 +6333,7 @@ func _gig_line() -> String:
 	var ta := lang == "ta"
 	match str(_gig.get("state", "")):
 		"offer":
-			return "புது ஆர்டர் ஃபோன்ல: E ஏத்துக்கோ · Q வேண்டாம்" if ta else "New order on the phone: E accept · Q pass"
+			return "புது ஆர்டர் ஃபோன்ல: E ஏத்துக்கோ · Q ஷிஃப்ட் முடி" if ta else "New order on the phone: E accept · Q end the shift"
 		"pickup":
 			return ("ஆர்டர் #%d: %s-ல பிக்அப்" if ta else "Order #%d: pick up at %s") % [_gig["no"], tr_(data["places"][_gig["pick"]])]
 		"drop":
