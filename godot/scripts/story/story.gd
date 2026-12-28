@@ -548,10 +548,11 @@ func _route_goal() -> void:
 ## the rest leave what's playing.
 const INVESTIGATE := ["evidence", "pin", "record", "dvr", "snapshot", "covert", "keypad", "spot", "table", "hide", "doorbell"]
 const PRESSED := ["bail", "gate", "provoke", "fight", "retry"]
-var _music_piece := ""
+var _music_piece := "-"                             # (not "": the first step fades out the menu's theme, the user
+#  2026-12-28: "remove music while playing road, give only scenario sounds")
 ## the score plays at these moments only, quietly (the user, 2026-12-15: it mustn't take the interest from the play);
 ## driving, looking into things and the pressure keep the street's and the room's own sound
-const KEY_MOMENTS := ["home_morning", "chase", "court", "verdict_won", "jail", "finale_hills"]
+const KEY_MOMENTS := ["home_morning", "court", "verdict_won", "jail", "finale_hills"]   # (no chase: the road has its own sound)
 
 
 func _score() -> void:

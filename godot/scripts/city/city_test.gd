@@ -625,6 +625,8 @@ func _ready() -> void:
 			add_child(map)
 			car.map_tex = map._vp.get_texture()       # (the same map on the car's own screen)
 		_nohud = "--nohud" in args                  # (trailers: the picture only; the story's own subtitles stay)
+		if not ("--story" in args or Engine.has_meta("story")):   # (free roam: the menu's theme fades, the city's sound)
+			preload("res://scripts/audio/music.gd").play(get_tree(), "", 3.0)
 		if "--story" in args or Engine.has_meta("story"):
 			story = Story.new()
 			story.name = "Story"

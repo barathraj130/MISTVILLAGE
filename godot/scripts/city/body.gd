@@ -33,6 +33,7 @@ var _beat_t := 0.0
 var _pulse := 0.0
 var _growl_t := 30.0
 var _heart: AudioStreamPlayer
+var _heart_on := "--heartbeat" in OS.get_cmdline_user_args()
 var _stomach: AudioStreamPlayer
 
 
@@ -73,8 +74,9 @@ func _process_timed(dt: float) -> void:
 		_beat_t += dt * (70.0 + 55.0 * stress) / 60.0
 		if _beat_t >= 1.0:
 			_beat_t -= 1.0
-			_heart.volume_db = lerpf(-26.0, -6.0, stress)
-			_heart.play()
+			if _heart_on:                                  # (off: the user, 2026-12-28, "remove heart beat sound")
+				_heart.volume_db = lerpf(-26.0, -6.0, stress)
+				_heart.play()
 			_pulse = 1.0
 	_pulse = maxf(_pulse - dt * 4.0, 0.0)
 	# blinks of a tired man: every 6–14 s over 70, each longer as he nears 100

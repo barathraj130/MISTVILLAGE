@@ -184,6 +184,10 @@ func _test_hooks() -> void:
 				"story":
 					Engine.set_meta("story", true)
 					_go("res://scenes/city_test.tscn")
+				"continue":                              # (as the Continue button: the save, from the menu's music)
+					Engine.set_meta("story", true)
+					Engine.set_meta("story_continue", true)
+					_go("res://scenes/city_test.tscn")
 				"drive":
 					_go(DRIVE_SCENE)
 				"resort":
