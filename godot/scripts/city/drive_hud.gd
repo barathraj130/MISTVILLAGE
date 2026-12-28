@@ -16,6 +16,7 @@ const UI := preload("res://scripts/ui/hud_style.gd")
 const Prof := preload("res://scripts/drive/prof.gd")
 const FOLD_SECS := 12.0
 
+const Settings := preload("res://scripts/settings.gd")
 const Jeep := preload("res://scripts/drive/jeep.gd")
 var car
 var fines                          # wallet and challans (fines.gd), when playing
@@ -40,7 +41,27 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+var _u_down := false
+
+
+## U: to the nearest bunk while low on fuel (city_map.gd route_bunk), U again back; filled, the old route comes back.
+func _fuel_keys() -> void:
+	var c = _city()
+	var m = c.get("map") if c else null
+	if m == null or car == null:
+		return
+	var frac := float(car.get("fuel_frac")) if car.get("fuel_frac") != null else 1.0
+	m.low_fuel = frac < 0.25 and not (c.walker != null or c.indoors)
+	var u := Input.is_key_pressed(KEY_U)
+	if u and not _u_down and (m.low_fuel or m.bunk_routed):
+		m.route_bunk(not m.bunk_routed)
+	_u_down = u
+	if m.bunk_routed and frac > 0.9:
+		m.route_bunk(false)
+
+
 func _process(dt: float) -> void:
+	_fuel_keys()
 	_t += dt
 	message_time = maxf(0.0, message_time - dt)
 	said_time = maxf(0.0, said_time - dt)
@@ -200,6 +221,22 @@ func _draw_fuel(k: float, br: Vector2) -> void:
 	var w := 132.0 * k
 	var h := 58.0 * k
 	var r := Rect2(br.x - w, br.y - h, w, h)
+	var m = c.get("map") if c else null
+	if m != null and frac < 0.25:                         # (low: where the nearest bunk is, and U to go there)
+		var nb: Dictionary = m.nearest_bunk()
+		if not nb.is_empty():
+			var me := Vector2(car.global_position.x, car.global_position.z)
+			var km: float = ((nb["at"] as Vector2) - me).length() / 1000.0
+			var ta: bool = Settings.lang() == "ta"
+			var line: String
+			if m.bunk_routed:
+				line = ("பங்க் %.1f கி.மீ · U: திரும்ப" if ta else "Bunk %.1f km · U: back to the goal") % km
+			else:
+				line = ("பக்கத்து பங்க் %.1f கி.மீ · U: வழி" if ta else "Nearest bunk %.1f km · U: route") % km
+			var lw := maxf(w, UI.width_of(line, 12.0 * k, 700) + 24.0 * k)
+			var lr := Rect2(br.x - lw, r.position.y - 34.0 * k, lw, 28.0 * k)
+			UI.panel(self, lr, k * 0.6)
+			UI.text(self, Vector2(lr.position.x, lr.position.y + 19.0 * k), line, 12.0 * k, UI.AMBER, 700, HORIZONTAL_ALIGNMENT_CENTER, lw)
 	UI.panel(self, r, k * 0.6)
 	var col: Color = UI.GREEN
 	if frac < 0.1:

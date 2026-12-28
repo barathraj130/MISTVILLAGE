@@ -14,6 +14,19 @@ extends Node
 
 const Finance := preload("res://scripts/city/finance.gd")
 const PETROL_PAISE := 10150          # ₹101.50 a litre (Coimbatore, 2026)
+const DIESEL_PAISE := 9310           # ₹93.10 a litre: the SUV's (its engine's a diesel, jeep.gd DRIVE_OF)
+const JeepT := preload("res://scripts/drive/jeep.gd")
+
+
+## Does this kind of vehicle take diesel? (its engine in jeep.gd DRIVE_OF: the SUVs' diesel_suv)
+static func is_diesel(kind: String) -> bool:
+	return str((JeepT.DRIVE_OF.get(kind, ["petrol_car"]) as Array)[0]).contains("diesel")
+
+
+## A litre for vehicle id, in paise: diesel or petrol as it takes.
+func paise_of(id: String) -> int:
+	var v := vehicle(id)
+	return DIESEL_PAISE if not v.is_empty() and is_diesel(str(v.get("kind", ""))) else PETROL_PAISE
 const POST_DAYS := 5                 # an instalment's bill arrives this many days before it's due
 const RELEASE_FEE := 3000            # ₹ to get a seized vehicle back, beyond the dues
 
@@ -26,6 +39,7 @@ var _last_kind := ""
 var _base_torque := 1.0
 var _log := "--fuellog" in OS.get_cmdline_user_args()   # (testing: the vehicle he's on, every 2 s)
 var _log_t := 0.0
+var _low_told := false               # (the low-fuel hint said, till it's filled again)
 
 ## What each kind holds and does (a 110 cc scooter's 5.3 L at ~50 km/l; a 125 cc commuter's 11 L at ~62 km/l).
 const KINDS := {
@@ -130,6 +144,14 @@ func _physics_process(dt: float) -> void:
 	v["condition"] = maxf(float(v["condition"]) - km * 0.01, 0.0)          # (a point every 100 km)
 	car.fuel_frac = float(v["fuel_l"]) / float(v["tank_l"])
 	car.out_of_fuel = float(v["fuel_l"]) <= 0.0
+	if car.fuel_frac < 0.15 and not _low_told:             # (running low: once, how to find the nearest bunk)
+		_low_told = true
+		if city.get("hud") != null:
+			var ta := str(city.story.lang if city.get("story") != null and city.story else "en") == "ta"
+			city.hud.warn("எரிபொருள் குறைவு: Tab-ல மேப், \"பெட்ரோல்\" தேடுங்க, பக்கத்து பங்க் முதல்ல" if ta
+				else "Low on fuel: Tab for the map, search \"petrol\": the nearest bunk comes first", 7.0)
+	elif car.fuel_frac > 0.3:
+		_low_told = false
 	car.torque_mul = _base_torque * (0.7 + 0.3 * clampf(float(v["condition"]) / 60.0, 0.0, 1.0)) * float(v.get("engine_k", 1.0))
 	#  (engine_k: a fault of its own, the story's: the old scooter dying in traffic 0, patched and coughing 0.8)
 	if _log:
@@ -148,13 +170,13 @@ func crashed(severity: float) -> void:
 		save()
 
 
-## Petrol into vehicle id: litres asked (or the tank's room); returns {litres, paise} actually put in.
+## Petrol or diesel (as it takes) into vehicle id: litres asked (or the tank's room); returns {litres, paise} actually put in.
 func refuel(id: String, litres: float) -> Dictionary:
 	var v := vehicle(id)
 	if v.is_empty():
 		return {"litres": 0.0, "paise": 0}
 	var put := clampf(litres, 0.0, float(v["tank_l"]) - float(v["fuel_l"]))
-	var paise := int(round(put * PETROL_PAISE))
+	var paise := int(round(put * paise_of(id)))
 	v["fuel_l"] = float(v["fuel_l"]) + put
 	if id == current and city.car:
 		city.car.fuel_frac = float(v["fuel_l"]) / float(v["tank_l"])

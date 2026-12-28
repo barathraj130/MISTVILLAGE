@@ -78,6 +78,8 @@ func _ready() -> void:
 		_survey.call_deferred()
 	if " ".join(OS.get_cmdline_user_args()).contains("--npcbunktest"):   # (--npcbunktest[=bunk id])
 		_npc_test.call_deferred()
+	if "--lowfuelshot" in OS.get_cmdline_user_args():
+		_low_shot.call_deferred()
 	if "--furnituretest" in OS.get_cmdline_user_args():
 		_furniture_test.call_deferred()
 
@@ -294,7 +296,7 @@ func _interact(dt: float) -> void:
 				if room < 0.2:
 					_label.text = L("The tank's full.", "டேங்க் நிறைஞ்சிருக்கு.")
 					return
-				_label.text = L("E: fill petrol", "E: பெட்ரோல் போடுங்க")
+				_label.text = L("E: fill " + _fuel_en(), "E: " + _fuel_ta() + " போடுங்க")
 				var e := Input.is_key_pressed(KEY_E)
 				if e and not _e_down:
 					_bay = {"bunk": id, "i": i}
@@ -352,23 +354,45 @@ func _btn(box: Control, t: String, cb: Callable) -> Button:
 	return b
 
 
+## What his vehicle takes, and its price a litre (diesel for the SUV: the user, 2026-12-28 "make the bunk say diesel").
+func _price() -> int:
+	var g = city.garage if city else null
+	return g.paise_of(str(g.current)) if g else PETROL_PAISE
+
+
+func _diesel() -> bool:
+	return _price() != PETROL_PAISE
+
+
+func _fuel_en() -> String:
+	return "diesel" if _diesel() else "petrol"
+
+
+func _fuel_ta() -> String:
+	return "டீசல்" if _diesel() else "பெட்ரோல்"
+
+
+func _rate() -> String:
+	return "%.2f" % (_price() / 100.0)
+
+
 func _ask(v: Dictionary) -> void:
 	_state = "ask"
 	var room := float(v["tank_l"]) - float(v["fuel_l"])
-	var full := int(ceil(room * PETROL_PAISE / 100.0))
+	var full := int(ceil(room * _price() / 100.0))
 	var box := _panel()
 	_lbl(box, L("Attendant", "பங்க் ஊழியர்"), 15, Color(0.6, 0.85, 0.65))
-	_lbl(box, L("How much, sir? Petrol ₹101.50 a litre. The tank takes %.1f L more." % room,
-		"எவ்வளவு சார்? பெட்ரோல் லிட்டர் ₹101.50. இன்னும் %.1f லி. போகும்." % room), 18)
+	_lbl(box, L("How much, sir? %s ₹%s a litre. The tank takes %.1f L more." % [_fuel_en().capitalize(), _rate(), room],
+		"எவ்வளவு சார்? %s லிட்டர் ₹%s. இன்னும் %.1f லி. போகும்." % [_fuel_ta(), _rate(), room]), 18)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
 	for amt in [100, 200, 500]:
-		if float(amt) * 100.0 / PETROL_PAISE > room + 0.05:
+		if float(amt) * 100.0 / _price() > room + 0.05:
 			continue
 		_btn(row, "₹%d" % amt, func() -> void:
 			_ask_rupees = amt
-			_ask_litres = float(amt) * 100.0 / PETROL_PAISE
+			_ask_litres = float(amt) * 100.0 / _price()
 			_pay())
 	_btn(row, L("Full tank (₹%d)" % full, "ஃபுல் டேங்க் (₹%d)" % full), func() -> void:
 		_ask_litres = room
@@ -380,7 +404,7 @@ func _ask(v: Dictionary) -> void:
 func _pay() -> void:
 	_state = "pay"
 	var box := _panel()
-	_lbl(box, L("₹%d of petrol. Cash or UPI?" % _ask_rupees, "₹%d பெட்ரோல். கேஷா, UPI-ஆ?" % _ask_rupees), 18)
+	_lbl(box, L("₹%d of %s. Cash or UPI?" % [_ask_rupees, _fuel_en()], "₹%d %s. கேஷா, UPI-ஆ?" % [_ask_rupees, _fuel_ta()]), 18)
 	var cash: int = int(city.fines.sim.money)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -424,12 +448,12 @@ func _fill(dt: float) -> void:
 	var step := minf(FLOW_LPS * dt, _ask_litres - _put)
 	var r: Dictionary = g.refuel(str(g.current), step)
 	_put += float(r["litres"])
-	var rs := _put * PETROL_PAISE / 100.0
+	var rs := _put * _price() / 100.0
 	var rec: Dictionary = placed.get(str(_bay.get("bunk", "")), {})
 	var screens: Array = rec.get("screens", [])
 	var i := int(_bay.get("i", 0))
 	if i < screens.size():
-		(screens[i] as Label3D).text = "%7.2f\n%5.2f L\n101.50" % [rs, _put]
+		(screens[i] as Label3D).text = "%7.2f\n%5.2f L\n%s" % [rs, _put, _rate()]
 	_label.text = L("Filling... ₹%.2f, %.2f L" % [rs, _put], "நிரப்புகிறது... ₹%.2f, %.2f லி." % [rs, _put])
 	if _put >= _ask_litres - 0.001 or float(r["litres"]) <= 0.0 and step > 0.0:
 		var rupees := int(ceil(rs - 0.001))
@@ -475,7 +499,7 @@ func auto_fill() -> bool:
 	if v.is_empty():
 		return false
 	_ask_litres = float(v["tank_l"]) - float(v["fuel_l"])
-	_ask_rupees = int(ceil(_ask_litres * PETROL_PAISE / 100.0))
+	_ask_rupees = int(ceil(_ask_litres * _price() / 100.0))
 	_paid_how = "cash"
 	_start()
 	return true
@@ -499,12 +523,41 @@ func _low_fuel() -> void:
 
 
 # ---- testing ----
+## --lowfuelshot: on the scooter at 10 % on a road some way from a bunk: the hint and the pump on the minimap's rim,
+## then U: the route to it (build/test_logs/lowfuel_0.jpg, _1.jpg).
+func _low_shot() -> void:
+	var tree := get_tree()
+	await tree.create_timer(6.0).timeout
+	city.car.configure("karthik_scooter")
+	await tree.create_timer(1.0).timeout
+	var v: Dictionary = city.garage.vehicle(city.garage.current)
+	if not v.is_empty():
+		v["fuel_l"] = float(v["tank_l"]) * 0.1
+	await tree.create_timer(8.0).timeout
+	for i in 2:
+		var img := get_viewport().get_texture().get_image()
+		img.save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/lowfuel_%d.jpg" % i))
+		print("LOWFUEL shot %d: frac %.2f, routed %s, pin %s, nearest %s" % [i, float(city.car.fuel_frac), city.map.bunk_routed,
+			str(city.map.pin), str(city.map.nearest_bunk().get("en", ""))])
+		if i == 0:
+			city.map.route_bunk(true)
+			await tree.create_timer(5.0).timeout
+	tree.quit()
+
+
 ## --bunktest: on the old scooter, at the Ganapathy bunk once it's found its place: stopped in a bay, a full tank paid
 ## in cash; pictures of the bunk and of the pump's screen (user://bunk_*.jpg).
 func _test() -> void:
 	var tree := get_tree()
 	await tree.create_timer(4.0).timeout
-	city.car.configure("karthik_scooter")
+	var kind := "karthik_scooter"
+	for a in OS.get_cmdline_user_args():                 # (--bunkkind=luxury_suv: the SUV's diesel)
+		if a.begins_with("--bunkkind="):
+			kind = a.get_slice("=", 1)
+	if city.garage.by_kind(kind).is_empty():
+		city.garage.add_vehicle({"id": "test_" + kind, "kind": kind, "name": {"en": kind, "ta": kind}, "plate": "TN 38 T 0001",
+			"fuel_l": 20.0, "odo_km": 1000.0, "condition": 90.0})
+	city.car.configure(kind)
 	var b: Dictionary = BUNKS[1]
 	for lm in city.streamer.landmarks:                 # (to its lot: where the survey stood it)
 		if str(lm.get("name", "")) == "bunk_" + str(b["id"]):
@@ -553,7 +606,7 @@ func _test() -> void:
 		await tree.process_frame
 	v = g.vehicle(str(g.current))
 	var paid := money0 - int(city.fines.sim.money)
-	var expect := int(ceil(_put * PETROL_PAISE / 100.0 - 0.001))
+	var expect := int(ceil(_put * _price() / 100.0 - 0.001))
 	print("BUNKTEST filled %.2f L, paid ₹%d (expect ₹%d), tank %.2f / %.1f L, gauge %.2f" % [_put, paid, expect, float(v["fuel_l"]), float(v["tank_l"]), float(city.car.fuel_frac)])
 	print("BUNKTEST %s" % ("PASS" if paid == expect and absf(float(v["fuel_l"]) - float(v["tank_l"])) < 0.01 and absf(float(city.car.fuel_frac) - 1.0) < 0.01 else "FAIL"))
 	tree.quit()

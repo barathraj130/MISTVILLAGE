@@ -37,6 +37,9 @@ var bridge_segs := PackedVector2Array()
 var water: Array = []                      # PackedVector2Array polygons
 var labels: Array = []                     # [Vector2 pos, angle, class, text]
 var pin = null                             # Vector2 destination, or null
+var low_fuel := false                      # (drive_hud.gd: under a quarter of a tank, the nearest bunk shown at the rim)
+var _pin_before = null                     # the destination before U routed him to a bunk (U again: back to it)
+var bunk_routed := false
 var traffic: Node                          # city_traffic.gd: its road graph finds the way to the pin (gps_path)
 var route := PackedVector2Array()          # the way to the pin, drawn on both maps (worked out every 2 s)
 var _route_t := 0.0
@@ -697,6 +700,53 @@ func _build_places() -> void:
 		places.append({"en": t, "ta": t, "kind": "road", "at": best})
 
 
+const FUEL_WORDS := ["petrol", "diesel", "fuel", "bunk", "pump", "gas", "பெட்ரோல்", "டீசல்", "பங்க்"]
+
+
+## A fuel pump's mark at p: an amber disc, a pump's body and nozzle on it (sc: its size; unturn: undoes the map's turn,
+## so it stands upright on a heading-up minimap).
+const PUMP := Color(0.95, 0.72, 0.32)
+
+func _pump(cv: CanvasItem, p: Vector2, sc: float, unturn: Transform2D) -> void:
+	cv.draw_circle(p, 11.0 * sc, Color(0.06, 0.06, 0.07, 0.9))
+	cv.draw_circle(p, 9.0 * sc, PUMP)
+	var u := func(v: Vector2) -> Vector2: return p + unturn.basis_xform(v * sc)
+	var body := PackedVector2Array([u.call(Vector2(-4.5, -5.5)), u.call(Vector2(1.5, -5.5)), u.call(Vector2(1.5, 5.5)), u.call(Vector2(-4.5, 5.5))])
+	cv.draw_colored_polygon(body, Color(0.08, 0.08, 0.09))
+	cv.draw_colored_polygon(PackedVector2Array([u.call(Vector2(-3.2, -4.2)), u.call(Vector2(0.2, -4.2)), u.call(Vector2(0.2, -1.2)), u.call(Vector2(-3.2, -1.2))]), PUMP)
+	cv.draw_polyline(PackedVector2Array([u.call(Vector2(1.5, -3.0)), u.call(Vector2(4.5, -1.0)), u.call(Vector2(4.5, 3.5))]), Color(0.08, 0.08, 0.09), 1.6 * sc)
+
+
+## The nearest bunk to him: {en, ta, kind, at} ({} if none).
+func nearest_bunk() -> Dictionary:
+	var me := _me() if target else _centre
+	var best := {}
+	var bd := INF
+	for p in places:
+		if p["kind"] == "fuel" and ((p["at"] as Vector2) - me).length() < bd:
+			bd = ((p["at"] as Vector2) - me).length()
+			best = p
+	return best
+
+
+## U while driving low on fuel: the route to the nearest bunk; U again (or once filled), back to where he was going.
+func route_bunk(on: bool) -> void:
+	if on == bunk_routed:
+		return
+	if on:
+		var nb := nearest_bunk()
+		if nb.is_empty():
+			return
+		_pin_before = pin
+		pin = nb["at"]
+	else:
+		pin = _pin_before
+		_pin_before = null
+	bunk_routed = on
+	_route_t = 0.0
+	route = PackedVector2Array()
+
+
 func _label(p: Dictionary) -> String:
 	return str(p["ta"]) if Settings.lang() == "ta" else str(p["en"])
 
@@ -712,6 +762,16 @@ func _find() -> void:
 	var words := q.split(" ", false)
 	var me := Vector2(target.global_position.x, target.global_position.z) if target else _centre
 	var scored: Array = []
+	for w in words:                                  # (fuel, petrol, diesel, bunk...: every bunk, the nearest first:
+		if FUEL_WORDS.any(func(f): return f.begins_with(w) and w.length() >= 3):   #  the user, 2026-12-28 "how to find
+			for p in places:                         #  near by bunk")
+				if p["kind"] == "fuel":
+					scored.append([((p["at"] as Vector2) - me).length(), p])
+			scored.sort_custom(func(a, b): return a[0] < b[0])
+			for i in mini(scored.size(), 8):
+				_hits.append(scored[i][1])
+			full.queue_redraw()
+			return
 	for p in places:
 		var hay := (str(p["en"]) + " " + str(p["ta"])).to_lower()
 		var ok := true
@@ -821,10 +881,20 @@ func _draw_mini_timed() -> void:
 	_draw_roads(mini, near, ppm)
 	if route.size() > 1:
 		mini.draw_polyline(_route_ahead(me), Color(ROUTE, 0.9), 6.0 * k / ppm, true)
+	for fp in places:                                   # the bunks near: a fuel pump's mark, amber
+		if fp["kind"] == "fuel" and ((fp["at"] as Vector2) - me).length() < 420.0:
+			_pump(mini, fp["at"], 1.0 / ppm * k, Transform2D(-head - PI * 0.5, Vector2.ONE, 0.0, Vector2.ZERO).inverse())
 	if pin != null:
 		mini.draw_circle(pin, 10.0 / ppm, Color(DEST, 0.35))
 		mini.draw_circle(pin, 5.5 / ppm, DEST)
 	mini.draw_set_transform_matrix(Transform2D())
+	if low_fuel and not bunk_routed:                    # (low on fuel: the nearest bunk off the map, a pump on the rim)
+		var nb := nearest_bunk()
+		if not nb.is_empty():
+			var bd: float = ((nb["at"] as Vector2) - me).length()
+			if bd * ppm > sz.x * 0.5 - 14.0 * _ui:
+				var bdir: Vector2 = ((nb["at"] as Vector2) - me).normalized().rotated(-head - PI * 0.5)
+				_pump(mini, mid + bdir * (sz.x * 0.5 - 22.0 * _ui), _ui * 1.7, Transform2D())
 	_arrow(mini, mid, face - head - PI * 0.5, 14.0 * _ui)
 	var dist := ""
 	if pin != null:
