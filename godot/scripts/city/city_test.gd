@@ -114,6 +114,7 @@ var hospital                                # the 108 and the hospital (hospital
 var citizens                                # the citizens with a day (citizens.gd)
 var gang                                    # Suresh's people as the case closes in (gang.gd)
 var odd_jobs                                # small paid jobs, found only when he's broke (city/odd_jobs.gd)
+var bus_ride                                # town buses from the shelters (city/bus_ride.gd)
 var money                                   # his money after the arrest: the frozen account, bills (city/money.gd)
 var garage                                  # the vehicles he owns: fuel, wear, loans (city/garage.gd)
 var bunks                                   # the petrol bunks (city/fuel_bunks.gd)
@@ -589,6 +590,10 @@ func _ready() -> void:
 		odd_jobs.name = "OddJobs"
 		odd_jobs.city = self
 		add_child(odd_jobs)
+		bus_ride = preload("res://scripts/city/bus_ride.gd").new()   # a town bus from a shelter to the map's pin
+		bus_ride.name = "BusRide"
+		bus_ride.city = self
+		add_child(bus_ride)
 		garage = Garage.new()                        # the vehicles he owns, their fuel, wear and loans (garage.gd)
 		garage.name = "Garage"
 		garage.city = self

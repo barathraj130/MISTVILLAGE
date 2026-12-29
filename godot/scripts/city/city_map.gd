@@ -64,6 +64,7 @@ var _hit_rects: Array = []                 # their rows on the screen (for the c
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
 var _was_paused := false
 var north_up := false                      # N: the minimap north-up instead of turning with you
+var bus_stops: Array = []                  # (bus_ride.gd, on foot: the loaded city's bus shelters, Vector2)
 var road_here := ""                        # the road you're on (its name on the map), for the HUD too
 var _road_t := 0.0
 
@@ -717,6 +718,19 @@ func _pump(cv: CanvasItem, p: Vector2, sc: float, unturn: Transform2D) -> void:
 	cv.draw_polyline(PackedVector2Array([u.call(Vector2(1.5, -3.0)), u.call(Vector2(4.5, -1.0)), u.call(Vector2(4.5, 3.5))]), Color(0.08, 0.08, 0.09), 1.6 * sc)
 
 
+## A bus stop's mark at p: a blue disc, a white bus side-on on it (its windows, two wheels), upright on the map.
+const BUS_BLUE := Color(0.2, 0.5, 0.95)
+
+func _bus_mark(cv: CanvasItem, p: Vector2, sc: float, unturn: Transform2D) -> void:
+	cv.draw_circle(p, 11.0 * sc, Color(0.06, 0.06, 0.07, 0.9))
+	cv.draw_circle(p, 9.0 * sc, BUS_BLUE)
+	var u := func(v: Vector2) -> Vector2: return p + unturn.basis_xform(v * sc)
+	cv.draw_colored_polygon(PackedVector2Array([u.call(Vector2(-5.5, -3.5)), u.call(Vector2(5.5, -3.5)), u.call(Vector2(5.5, 3.0)), u.call(Vector2(-5.5, 3.0))]), Color.WHITE)
+	cv.draw_colored_polygon(PackedVector2Array([u.call(Vector2(-4.3, -2.4)), u.call(Vector2(4.3, -2.4)), u.call(Vector2(4.3, -0.4)), u.call(Vector2(-4.3, -0.4))]), BUS_BLUE)
+	cv.draw_circle(u.call(Vector2(-3.0, 3.2)), 1.4 * sc, Color(0.08, 0.08, 0.09))
+	cv.draw_circle(u.call(Vector2(3.0, 3.2)), 1.4 * sc, Color(0.08, 0.08, 0.09))
+
+
 ## The nearest bunk to him: {en, ta, kind, at} ({} if none).
 func nearest_bunk() -> Dictionary:
 	var me := _me() if target else _centre
@@ -884,6 +898,14 @@ func _draw_mini_timed() -> void:
 	for fp in places:                                   # the bunks near: a fuel pump's mark, amber
 		if fp["kind"] == "fuel" and ((fp["at"] as Vector2) - me).length() < 420.0:
 			_pump(mini, fp["at"], 1.0 / ppm * k, Transform2D(-head - PI * 0.5, Vector2.ONE, 0.0, Vector2.ZERO).inverse())
+	var unturn := Transform2D(-head - PI * 0.5, Vector2.ONE, 0.0, Vector2.ZERO).inverse()
+	var stop_near := Vector2.INF
+	for bs in bus_stops:                                # on foot: the bus stops, a blue bus mark
+		var bd2: float = ((bs as Vector2) - me).length()
+		if bd2 < 300.0:
+			_bus_mark(mini, bs, 1.0 / ppm * k, unturn)
+		if bd2 < (stop_near - me).length():
+			stop_near = bs
 	if pin != null:
 		mini.draw_circle(pin, 10.0 / ppm, Color(DEST, 0.35))
 		mini.draw_circle(pin, 5.5 / ppm, DEST)
@@ -895,6 +917,9 @@ func _draw_mini_timed() -> void:
 			if bd * ppm > sz.x * 0.5 - 14.0 * _ui:
 				var bdir: Vector2 = ((nb["at"] as Vector2) - me).normalized().rotated(-head - PI * 0.5)
 				_pump(mini, mid + bdir * (sz.x * 0.5 - 22.0 * _ui), _ui * 1.7, Transform2D())
+	if stop_near != Vector2.INF and (stop_near - me).length() * ppm > sz.x * 0.5 - 14.0 * _ui:   # (the nearest, off the
+		var sdir: Vector2 = (stop_near - me).normalized().rotated(-head - PI * 0.5)        #  map: on the rim)
+		_bus_mark(mini, mid + sdir * (sz.x * 0.5 - 22.0 * _ui), _ui * 1.5, Transform2D())
 	_arrow(mini, mid, face - head - PI * 0.5, 14.0 * _ui)
 	var dist := ""
 	if pin != null:

@@ -204,6 +204,12 @@ func _process_timed(dt: float) -> void:
 		elif pressed and not todo.is_empty():
 			life.go(todo, _room)
 		return
+	var bus = city.bus_ride if "bus_ride" in city else null   # (the bus his: its line, its E)
+	if bus and bus.busy:
+		_label.text = bus.label()
+		if pressed:
+			bus.press()
+		return
 	if _story_busy():
 		_label.text = ""
 		return
@@ -211,6 +217,13 @@ func _process_timed(dt: float) -> void:
 	if _t <= 0.0:
 		_t = 0.15
 		_near = door_near(w.global_position)
+	if bus and _near.is_empty():                        # (at a bus shelter, no door near: the stop's own line)
+		var bl: String = bus.offer(w)
+		if bl != "":
+			_label.text = bl
+			if pressed and bl.begins_with("E"):
+				bus.press()
+			return
 	_label.text = ("E: go into %s" % NAMES.get(_near.get("room", ""), "the building")) if not _near.is_empty() else ""
 	var day_now: int = int(city.fines.sim.day) if city.fines else 0
 	if not _near.is_empty() and Social.ROOMS.has(str(_near.get("room", ""))) and Social.barred(str(_near.get("key", "")), day_now):

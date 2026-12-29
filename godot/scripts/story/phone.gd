@@ -28,6 +28,7 @@ signal nilam_done(ok: bool, form: Dictionary)  # a Tamil Nilam application paid 
 
 const W := 300.0
 const H := 560.0
+var e_blocked := false                 # (bus_ride.gd: E is the bus stop's, not the ringing phone's)
 var APPS := ["notes", "messages", "contacts", "map", "camera", "recorder", "photos", "rider"]   # (+ "case" from the night
                                                                                                   #  of the murder, "nilam")
 const APP_NAME := {"notes": ["Notes", "குறிப்பு"], "messages": ["Messages", "மெசேஜ்"], "contacts": ["Contacts", "தொடர்புகள்"],
@@ -597,7 +598,7 @@ func _tap(q: Vector2) -> void:
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not is_open or not (e is InputEventKey) or not e.pressed or e.echo:
 		return
-	if not ringing.is_empty() and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER or e.keycode == KEY_E):
+	if not ringing.is_empty() and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER or (e.keycode == KEY_E and not e_blocked)):
 		answer()
 		get_viewport().set_input_as_handled()
 	elif app == "rider" and str(rider.get("mode", "")) == "otp" and (e.keycode >= KEY_0 and e.keycode <= KEY_9 or e.keycode == KEY_BACKSPACE):
