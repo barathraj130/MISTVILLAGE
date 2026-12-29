@@ -8,7 +8,6 @@ extends Control
 
 signal closed
 
-const SHOWN_DAY_SLICE := 24                # (the main story's days as the player sees them: story.gd SHOWN_DAY_SLICE)
 const DIR := "user://doorbell_e05"
 const FRAMES := 8
 const GAP := 0.45                          # seconds between the clip's frames
@@ -123,8 +122,8 @@ func close() -> void:
 ## What a picture of the tablet shows: that night's clip, him at the door, and its clock.
 func frame_tag() -> Dictionary:
 	var at := clock(float(_meta.get("minute", 1341.0)))
-	return {"tag": "E05", "label": {"en": "Doorbell, Saravanampatti: me at Ashwin's door, Day %d %s" % [int(_meta.get("day", 1)) + SHOWN_DAY_SLICE, at],
-		"ta": "டோர்பெல், சரவணம்பட்டி: அஷ்வின் வாசல்ல நான், நாள் %d %s" % [int(_meta.get("day", 1)) + SHOWN_DAY_SLICE, at]}}
+	return {"tag": "E05", "label": {"en": "Doorbell, Saravanampatti: me at Ashwin's door, %s" % at,
+		"ta": "டோர்பெல், சரவணம்பட்டி: அஷ்வின் வாசல்ல நான், %s" % at}}
 
 
 func _process(dt: float) -> void:
@@ -257,10 +256,9 @@ func _draw_over() -> void:
 	if _frames.is_empty():
 		c.draw_rect(s, Color(0.1, 0.1, 0.1))
 		Hud.text(c, s.position + Vector2(0, s.size.y * 0.5), L("Clip not available", "கிளிப் இல்லை"), 18.0 * k, Kit.DIM, 500, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
-	var day := int(_meta.get("day", 1)) + SHOWN_DAY_SLICE   # (the day as the player sees it: story.gd shown_day)
 	var m := float(_meta.get("minute", 1341.0))
 	var secs := int(_pos * GAP * FRAMES)
-	var stamp := "FRONT DOOR   DAY %d   %02d:%02d:%02d" % [day, int(m) / 60, int(m) % 60, 4 + secs]
+	var stamp := "FRONT DOOR   %02d:%02d:%02d" % [int(m) / 60, int(m) % 60, 4 + secs]
 	c.draw_rect(Rect2(s.position + Vector2(10, 10) * k, Vector2(Hud.width_of(stamp, 14.0 * k, 600) + 20.0 * k, 26.0 * k)), Color(0, 0, 0, 0.5))
 	Hud.text(c, s.position + Vector2(20.0 * k, 28.0 * k), stamp, 14.0 * k, Color(1, 1, 1, 0.95), 600)
 	var badge := Rect2(s.end.x - 110.0 * k, s.position.y + 10.0 * k, 100.0 * k, 26.0 * k)
@@ -273,7 +271,7 @@ func _draw_over() -> void:
 	var sb := _scrub()
 	Kit.progress(c, sb, _pos, k, Color(0.18, 0.6, 0.72))
 	c.draw_circle(Vector2(sb.position.x + sb.size.x * _pos, sb.get_center().y), 7.0 * k, Kit.INK)
-	Hud.text(c, Vector2(sb.position.x, sb.end.y + 30.0 * k), L("Motion at the door", "வாசல்ல அசைவு") + "  ·  " + L("Day %d", "நாள் %d") % day + "  ·  " + clock(m),
+	Hud.text(c, Vector2(sb.position.x, sb.end.y + 30.0 * k), L("Motion at the door", "வாசல்ல அசைவு") + "  ·  " + clock(m),
 		Kit.T_CAPTION * k, Kit.INK, 600)
 	Hud.text(c, Vector2(sb.position.x, sb.end.y + 30.0 * k), "0:0%d / 0:0%d" % [secs, int(GAP * FRAMES)], Kit.T_CAPTION * k, Kit.DIM, 500,
 		HORIZONTAL_ALIGNMENT_RIGHT, sb.size.x)
@@ -282,9 +280,9 @@ func _draw_over() -> void:
 	var lw := a.end.x - lx - 20.0 * k
 	var ly := s.position.y
 	Hud.text(c, Vector2(lx, ly + 14.0 * k), L("CLIPS · KEPT 7 DAYS", "கிளிப்கள் · 7 நாள்"), Kit.T_LABEL * k, Kit.DIM, 700)
-	var rows := [[day + 5, "6:04 AM", L("Milk delivery", "பால் போடறவர்")], [day + 4, "7:52 PM", L("Courier", "கூரியர்")],
-		[day + 2, "6:02 AM", L("Milk delivery", "பால் போடறவர்")], [day, clock(m), L("Motion at the door", "வாசல்ல அசைவு")],
-		[day, "6:03 AM", L("Milk delivery", "பால் போடறவர்")]]
+	var rows := [[L("Today", "இன்று"), "6:04 AM", L("Milk delivery", "பால் போடறவர்")], [L("Yesterday", "நேற்று"), "7:52 PM", L("Courier", "கூரியர்")],
+		[L("3 days ago", "3 நாள் முன்"), "6:02 AM", L("Milk delivery", "பால் போடறவர்")], [L("5 days ago", "5 நாள் முன்"), clock(m), L("Motion at the door", "வாசல்ல அசைவு")],
+		[L("5 days ago", "5 நாள் முன்"), "6:03 AM", L("Milk delivery", "பால் போடறவர்")]]   # (when, counted back: no day numbers)
 	var rh := 62.0 * k
 	for i in rows.size():
 		var r := Rect2(lx, ly + 30.0 * k + i * (rh + 8.0 * k), lw, rh)
@@ -297,7 +295,7 @@ func _draw_over() -> void:
 			c.draw_rect(th, Color(0.16, 0.17, 0.2))
 			c.draw_circle(th.get_center(), 6.0 * k, Color(1, 1, 1, 0.12))
 		var tx := th.end.x + 12.0 * k
-		Hud.text(c, Vector2(tx, r.position.y + 26.0 * k), "%s %d · %s" % [L("Day", "நாள்"), rows[i][0], rows[i][1]], Kit.T_CAPTION * k, Kit.INK if on else Kit.DIM, 600,
+		Hud.text(c, Vector2(tx, r.position.y + 26.0 * k), "%s · %s" % [rows[i][0], rows[i][1]], Kit.T_CAPTION * k, Kit.INK if on else Kit.DIM, 600,
 			HORIZONTAL_ALIGNMENT_LEFT, r.end.x - tx - 8.0 * k)
 		Hud.text(c, Vector2(tx, r.position.y + 47.0 * k), str(rows[i][2]), Kit.T_LABEL * k, Kit.AMBER if on else Hud.fade(Kit.DIM, 0.8), 500,
 			HORIZONTAL_ALIGNMENT_LEFT, r.end.x - tx - 8.0 * k)

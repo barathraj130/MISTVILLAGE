@@ -259,8 +259,16 @@ func _post(ln: Dictionary, k: int) -> void:
 		"label": {"en": "%s's EMI (%d of %d)" % [str(nm.get("en", "")).capitalize(), k, int(ln["months"])],
 			"ta": "%s EMI (%d / %d)" % [str(nm.get("ta", nm.get("en", ""))), k, int(ln["months"])]},
 		"from": {"en": str(ln["lender"]), "ta": str(ln["lender"])},
-		"text": {"en": "EMI %d of %d: %s due on day %d. Keep the balance ready." % [k, int(ln["months"]), Finance.rupees(amount * 100, false), Finance.due_day(ln, k)],
-			"ta": "EMI %d / %d: %s கட்ட வேண்டிய நாள் %d. இருப்பு வைத்திருக்கவும்." % [k, int(ln["months"]), Finance.rupees(amount * 100, false), Finance.due_day(ln, k)]}})
+		"text": {"en": "EMI %d of %d: %s due in %s. Keep the balance ready." % [k, int(ln["months"]), Finance.rupees(amount * 100, false), _in_days(ln, k, "en")],
+			"ta": "EMI %d / %d: %s, %s கட்ட வேண்டும். இருப்பு வைத்திருக்கவும்." % [k, int(ln["months"]), Finance.rupees(amount * 100, false), _in_days(ln, k, "ta")]}})
+
+
+## When an EMI falls due, counted from today (no day numbers on screen).
+func _in_days(ln: Dictionary, k: int, lang: String) -> String:
+	var n: int = maxi(0, Finance.due_day(ln, k) - int(city.fines.sim.day))
+	if lang == "ta":
+		return "இன்று" if n == 0 else ("நாளை" if n == 1 else "%d நாளில்" % n)
+	return "today" if n == 0 else ("1 day" if n == 1 else "%d days" % n)
 
 
 ## money.gd: a loan's bill paid (whole, with any late charge on it).

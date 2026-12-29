@@ -511,7 +511,7 @@ func _process_timed(dt: float) -> void:
 				print("STORY done: comfort %.1f stars, on time %s, wallet %d, clock %s day %d" % [stars, on_time,
 					fines.sim.money if fines else 0, _clock12(), fines.sim.day if fines else 1])
 				get_tree().quit()
-	clock.text = "%s %d   %s" % ["Day" if lang == "en" else "நாள்", shown_day(), _clock12()]
+	clock.text = _clock12()                          # (the clock only: no day number)
 	_route_goal()
 
 
