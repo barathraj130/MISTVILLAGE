@@ -36,7 +36,7 @@ NODE_KEYS = ("amenity", "shop", "tourism", "public_transport", "highway", "railw
 
 
 def run(cfg):
-    src = path(cfg["source"]["pbf"])
+    src = os.environ.get("MV_CITY_PBF") or path(cfg["source"]["pbf"])   # (tools/setup_city.sh: another extract)
     if not os.path.exists(src):
         raise SystemExit("missing %s (download it first)" % src)
     out_dir = build_dir(cfg)

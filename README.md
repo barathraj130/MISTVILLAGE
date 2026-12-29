@@ -153,6 +153,18 @@ The site runs road → gate → parking → reception → courtyard → villas �
 Controls: WASD move · Shift run · Space jump · N golden hour ↔ night · C replay intro · Esc free the mouse.
 When you export a build, add `*.json` to the export preset's *Filters to export non-resource files* so `scene.json` is included.
 
+## After a fresh clone: build the Coimbatore city
+
+The city's streaming tiles (`godot/assets/city/`, about 300 MB) and the raw map data (`mapdata/`) are not in git, so a fresh clone has no city. Build it once:
+
+```bash
+tools/setup_city.sh
+```
+
+It asks before each download, then runs the `tools/citygen` pipeline in order (about an hour; it needs ~1.5 GB of free disk while it runs). If it stops, run it again and it carries on from the last finished stage (`--restart` starts over). It downloads only two files: the SRTM elevation tile (13 MB) and Geofabrik's southern-zone OSM extract (~560 MB). It also creates `.venv` from `tools/citygen/requirements.txt` if there is no `.venv`. `--inputs DIR` takes the raw files from a folder laid out like `mapdata/` instead.
+
+The city in the game was built from the 2026-10-09 extract, which Geofabrik no longer hosts. If `mapdata/cbe/2026-10-09/southern-zone.osm.pbf` is present, it is used; otherwise the script downloads the archived 2026-10-01 extract, and a few streets can differ. The rest of `mapdata/` (Poly Haven, CC0 and Sketchfab sources, `osm.json`, `town_*.json`) is only an input to the asset tools; the game doesn't read it, and the Sketchfab files can't be redistributed.
+
 ## Start menu
 
 The game opens on a title screen: **Drive up from Coimbatore** (the road trip) or **Start at The Mist Village** (the resort, as before). F10 returns to the menu from either.

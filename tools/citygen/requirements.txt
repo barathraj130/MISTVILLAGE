@@ -1,0 +1,10 @@
+# Python packages for tools/citygen (the Coimbatore city pipeline); installed by tools/setup_city.sh
+numpy==2.5.4
+scipy==1.18.1
+shapely==2.2.0
+pyproj==3.8.0
+pandas==3.0.6
+pyogrio==0.13.0
+geopandas==1.2.0
+osmium==4.3.1
+PyYAML==6.0.3
