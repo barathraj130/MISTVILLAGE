@@ -2623,6 +2623,14 @@ var water_depth := 0.0                  # (deepest over a wheel's contact, m)
 var water_stalled := false
 var _dry_t := 0.0
 var _spray_t := 0.0
+var _mud_held := false
+var _dry_pos := Vector3.INF                         # (the last place it stood out of the water: pushed back to it)
+var _push_to := Vector3.INF
+var push_hold := false                              # (testing: pushing without the keys)
+var _push_clear := 0.0
+var _bank_held := false
+var _held_wheels: Array = []
+var _bank_brake := false
 
 
 func wading_depth() -> float:
@@ -2634,11 +2642,18 @@ func wading_depth() -> float:
 
 
 func _through_water(delta: float, v: float) -> void:
+	if _bank_brake:
+		if in_throttle > 0.15 or in_brake > 0.15:
+			_bank_brake = false
+		else:
+			brake = maxf(brake, brake_full * 1.5)
 	var deepest := 0.0
 	var width := 0.0
-	for w in _wheels:
-		var vw := w as VehicleWheel3D
-		var d := WaterPhysics.submerged(vw.global_position - Vector3.UP * vw.wheel_radius)
+	for wi in _wheels.size():
+		var vw := _wheels[wi] as VehicleWheel3D
+		# (frozen, pushed: the physics keeps setting the wheels where they were; where they sat on it when it stopped)
+		var wp := (global_transform * (_held_wheels[wi] as Vector3)) if freeze and wi < _held_wheels.size() else vw.global_position
+		var d := WaterPhysics.submerged(wp - Vector3.UP * vw.wheel_radius)
 		if d > 0.0:
 			deepest = maxf(deepest, d)
 			width += 0.5 if two_wheeler else 0.45                 # (each wheel's share of what meets the water)
@@ -2650,12 +2665,25 @@ func _through_water(delta: float, v: float) -> void:
 		aq_t = clampf((v - 12.5) / 9.0, 0.0, 1.0) * clampf(deepest / 0.04, 0.0, 1.0)
 	aqua = maxf(aq_t, move_toward(aqua, 0.0, delta * 2.5))
 	_aqua_grip()
+	if _mud_held:                                        # (drowned and stuck: W or S and he pushes it back out the
+		if _push_out(delta):                             #  way it came, at a walking pace)
+			return
 	if deepest <= 0.01:
+		if _mud_held:                                    # (out of it: towed, or put elsewhere by the story)
+			_mud_held = false
+			_bank_held = true
+		if not _bank_held:
+			_dry_pos = global_position
 		if water_stalled:
 			_dry_t += delta
 			if _dry_t > 4.0:                                     # (out, dried a little: it turns over again)
 				water_stalled = false
 				print("VEHICLE %s: the engine turns over again" % vehicle)
+		if _bank_held and not water_stalled:
+			_bank_held = false
+			_bank_brake = true                           # (on the brake, not rolling back in, till he rides off)
+			freeze = false
+			linear_velocity = Vector3.ZERO
 		return
 	_dry_t = 0.0
 	var wet_front := width * minf(deepest, 0.9)                  # (m²: the wheels and the underside in the water)
@@ -2668,7 +2696,20 @@ func _through_water(delta: float, v: float) -> void:
 		print("VEHICLE %s: water in the engine at %.2f m: stalled" % [vehicle, deepest])
 	if water_stalled:
 		engine_force = 0.0
-	_spray_t -= delta
+		if deepest > wading_depth() and not "--oldwade" in OS.get_cmdline_user_args():
+			brake = maxf(brake, brake_full * 1.3)     # (drowned in the mud of the bed: it stays where it stopped, not
+			if v < 1.5 and not _mud_held:                # (stopped: held, sunk in the mud; out of the water, it's free)
+				_mud_held = true
+				_held_wheels = []
+				for w2 in _wheels:
+					_held_wheels.append(to_local((w2 as Node3D).global_position))
+				linear_velocity = Vector3.ZERO
+				angular_velocity = Vector3.ZERO
+				set_deferred("freeze", true)
+				var sc := get_tree().current_scene if is_inside_tree() else null
+				if sc and "hud" in sc and sc.hud and sc.hud.has_method("warn") and not autopilot:
+					sc.hud.warn("Engine's drowned · hold W or S to push it out of the water", 6.0)
+	_spray_t -= delta                                #  rolling on down the slope till it's two metres under)
 	if v > 2.0 and _spray_t <= 0.0 and is_inside_tree():         # (spray from the wheels, more the faster)
 		_spray_t = 0.22
 		for w in _wheels:
@@ -2676,6 +2717,39 @@ func _through_water(delta: float, v: float) -> void:
 			var top := WaterPhysics.surface_at(vw2.global_position)
 			if not is_nan(top):
 				Splash.burst(get_parent(), Vector3(vw2.global_position.x, top, vw2.global_position.z), clampf(v / 12.0, 0.2, 1.0))
+
+
+## Drowned in a pond: with W or S held, it goes back to the last dry place it stood, at a walking pace (he's
+## pushing it), along the ground; true while it's on its way, then it's let go and the engine dries out.
+func _push_out(delta: float) -> bool:
+	if _dry_pos == Vector3.INF or (absf(in_throttle) < 0.3 and in_brake < 0.3 and not push_hold):
+		return false
+	var sc := get_tree().current_scene
+	var st = sc.get("streamer") if sc else null
+	if _push_to == Vector3.INF:                          # (to the last dry place and 2.5 m on, up the bank)
+		var back := _dry_pos - global_position
+		back.y = 0.0
+		_push_to = _dry_pos + (back.normalized() * 2.5 if back.length() > 0.05 else Vector3.ZERO)
+		var g0: float = st.height_at(global_position.x, global_position.z) if st else NAN
+		_push_clear = 0.0 if is_nan(g0) else global_position.y - g0
+	var to := _push_to - global_position
+	to.y = 0.0
+	if to.length() < 0.3:
+		_push_to = Vector3.INF                           # (on the bank: it stands there, held, till the engine's dried
+		_mud_held = false                                #  out and turns over; let go now it rolled straight back in)
+		_bank_held = true
+		return false
+	var p := global_position + to.normalized() * minf(1.1 * delta, to.length())
+	var g: float = st.height_at(p.x, p.z) if st else NAN
+	if not is_nan(g):
+		p.y = g + _push_clear
+	var f := forward()                                   # (he turns it round as he pushes: nose up the bank)
+	f.y = 0.0
+	if f.length() > 0.1:
+		var turn := clampf(f.normalized().signed_angle_to(to.normalized(), Vector3.UP), -1.6 * delta, 1.6 * delta)
+		global_basis = Basis(Vector3.UP, turn) * global_basis
+	global_position = p
+	return true
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:

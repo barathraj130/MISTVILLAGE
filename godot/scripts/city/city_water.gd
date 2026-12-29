@@ -34,6 +34,24 @@ func _exit_tree() -> void:
 	WaterPhysics.clear()
 
 
+## (testing) --waterprobe=x,z: the water bodies near (x, z), what the physics knows there, every 5 s for 40 s.
+func _probe(xz: String) -> void:
+	var x := float(xz.get_slice(",", 0))
+	var z := float(xz.get_slice(",", 1))
+	for b in bodies:
+		var box: Rect2 = b["box"]
+		if box.grow(80.0).has_point(Vector2(x, z)):
+			print("WATERPROBE body '%s' level %.2f box %s inside %s" % [b.get("name", ""), float(b["level"]), str(box),
+				str(Geometry2D.is_point_in_polygon(Vector2(x, z), b["poly"]))])
+	for k in 8:
+		await get_tree().create_timer(5.0).timeout
+		var g: float = streamer.height_at(x, z) if streamer else NAN
+		var bd := WaterPhysics.body_at(x, z)
+		print("WATERPROBE %ds: physics bodies %d, body here %s, level %s, ground %.2f, depth %.2f" % [(k + 1) * 5,
+			WaterPhysics._bodies.size(), str(not bd.is_empty()), str(bd.get("level", "-")), g,
+			WaterPhysics.depth_at(Vector3(x, g, z))])
+
+
 func _ready() -> void:
 	var f := FileAccess.open("res://assets/city/water.bin", FileAccess.READ)
 	if f == null:
@@ -103,6 +121,12 @@ func _ready() -> void:
 		_wade_test.call_deferred()
 	if "--drivewadetest" in OS.get_cmdline_user_args():
 		_drive_wade_test.call_deferred()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--drivewadetest="):              # (the pond at x,z, his scooter only, pictures each 2 s)
+			_drive_wade_test.call_deferred(a.get_slice("=", 1))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--waterprobe="):
+			_probe.call_deferred(a.get_slice("=", 1))
 	for nm in ["reeds_1", "reeds_2", "reeds_3", "hyacinth_1", "hyacinth_2", "lotus_1", "lotus_2", "egret_stand",
 			"egret_feed", "palmyra", "prosopis_1", "prosopis_2", "theppakulam"]:
 		meshes[nm] = _mesh("res://assets/ponds/%s.glb" % nm)
@@ -732,7 +756,7 @@ uniform sampler2D patches : repeat_enable;
 uniform vec3 deep : source_color = vec3(0.022, 0.04, 0.026);
 uniform vec3 tint : source_color = vec3(0.55, 0.62, 0.42);
 uniform vec3 scum : source_color = vec3(0.07, 0.1, 0.03);
-uniform float murk = 0.9;
+uniform float murk = 1.3;
 varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -755,6 +779,11 @@ void fragment() {
 	float sc = smoothstep(0.45, 0.62, texture(patches, wpos.xz / 31.0).r * shore * 1.4);
 	ALBEDO = mix(deep * t, scum, sc);
 	EMISSION = under * tint * (1.0 - t) * (1.0 - sc);
+	// the waterline: a pale broken foam where the water meets the bank and anything in it (a scooter, his legs): at
+	// night the clear shallows showed no water at all, the user 2026-12-29 "check the water phsics"
+	float foam = (1.0 - smoothstep(0.0, 0.14, thick)) * (0.45 + 0.55 * texture(patches, wpos.xz / 2.7 + vec2(TIME * 0.03, 0.0)).r);
+	ALBEDO = mix(ALBEDO, vec3(0.72, 0.75, 0.7), foam * 0.6);
+	EMISSION += vec3(0.05, 0.06, 0.06) * foam;
 	ROUGHNESS = mix(0.04, 0.75, sc);
 	SPECULAR = mix(0.5, 0.2, sc);
 	NORMAL_MAP = nm;
@@ -858,7 +887,7 @@ func _wade_test() -> void:
 ## (testing) --drivewadetest: a vehicle driven into water (the same pond as --wadetest): the city's car, then his
 ## scooter, each from 25 m back on the bank at a steady throttle for 14 s; its speed, the water over its wheels and
 ## whether its engine has drowned, every second ("DRIVEWADE ..."), pictures (user://wade/drive_*.jpg).
-func _drive_wade_test() -> void:
+func _drive_wade_test(at := "") -> void:
 	var tree := get_tree()
 	var city := get_parent()
 	await tree.create_timer(3.0).timeout
@@ -870,6 +899,11 @@ func _drive_wade_test() -> void:
 		if int(b["style"]) == 0 and area > 3000.0 and area < 20000.0 and box.get_center().length() < best:
 			best = box.get_center().length()
 			pick = b
+	if at != "":
+		var q := Vector2(float(at.get_slice(",", 0)), float(at.get_slice(",", 1)))
+		for b in bodies:
+			if (b["box"] as Rect2).has_point(q) and Geometry2D.is_point_in_polygon(q, b["poly"]):
+				pick = b
 	var poly: PackedVector2Array = pick["poly"]
 	var c := Vector2.ZERO
 	for q in poly:
@@ -904,7 +938,7 @@ func _drive_wade_test() -> void:
 			edge = e
 			break
 	var out_dir := (edge - c).normalized()
-	for kind in ["", "karthik_scooter"]:
+	for kind in (["karthik_scooter"] if at != "" else ["", "karthik_scooter"]):
 		var car = city.car
 		if kind != "":
 			car.configure(kind)
@@ -921,6 +955,12 @@ func _drive_wade_test() -> void:
 			car.global_transform = Transform3D(Basis.looking_at(-face, Vector3.UP), Vector3(start.x, gy + 1.0, start.y))
 		car.linear_velocity = Vector3.ZERO
 		car.freeze = false
+		if at != "" and city.walker:                        # (on foot after a continue: onto it first)
+			city.walker.global_position = car.global_position + Vector3.UP
+			city.toggle_on_foot()
+			await tree.create_timer(2.5).timeout
+			car.global_transform = Transform3D(car.global_basis, Vector3(start.x, gy + 1.0, start.y))
+			car.linear_velocity = Vector3.ZERO
 		await tree.create_timer(1.5).timeout
 		car.autopilot = true
 		car.in_brake = 0.0
@@ -931,9 +971,27 @@ func _drive_wade_test() -> void:
 		for k in 14:
 			await tree.create_timer(1.0).timeout
 			print("DRIVEWADE %s %2d s: %.1f km/h, water over the wheels %.2f m, engine %s" % [car.vehicle, k + 1, absf(float(car.speed)) * 3.6, float(car.water_depth), "drowned" if car.water_stalled else "running"])
-			if k == 7 or k == 11:
+			if k == 7 or k == 11 or (at != "" and k % 2 == 1):
 				await RenderingServer.frame_post_draw
-				get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("user://wade/drive_%s_%02d.jpg" % [car.vehicle, k + 1]), 0.85)
+				var cam3 := get_viewport().get_camera_3d()
+				print("DRIVEWADE   camera at y %.2f, water %.2f, his seat %.2f" % [cam3.global_position.y if cam3 else 0.0, float(pick["level"]), car.global_position.y])
+				get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/wade/drive_%s_%02d.jpg" % [car.vehicle, k + 1]) if at != "" else ProjectSettings.globalize_path("user://wade/drive_%s_%02d.jpg" % [car.vehicle, k + 1]), 0.85)
 		car.in_throttle = 0.0
+		if at != "":                                     # (and out again: S held, he pushes it back to the bank)
+			car.push_hold = true
+			for k in 30:
+				await tree.create_timer(1.0).timeout
+				if not car._mud_held:
+					break
+			car.push_hold = false
+			print("DRIVEWADE pushed out: %s, water %.2f m" % [str(not car._mud_held), float(car.water_depth)])
+			await tree.create_timer(6.0).timeout
+			print("DRIVEWADE after drying: engine %s, water %.2f m, held %s" % ["drowned" if car.water_stalled else "running", float(car.water_depth), str(car.freeze)])
+			car.in_throttle = 0.6
+			await tree.create_timer(2.0).timeout
+			car.in_throttle = 0.0
+			print("DRIVEWADE drove off the bank at %.1f km/h" % (absf(float(car.speed)) * 3.6))
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://../build/test_logs/wade/drive_out.jpg"), 0.85)
 	print("DRIVEWADE done")
 	tree.quit()

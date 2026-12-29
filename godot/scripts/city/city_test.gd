@@ -2741,6 +2741,9 @@ func _drive_camera(dt: float) -> void:
 			var pivot := jt.origin + Vector3.UP * 1.6
 			cam.global_position = _clear_view(pivot, cam.global_position)
 			cam.global_position.y = maxf(cam.global_position.y, jt.origin.y + up * 0.5)   # (never down at the wheels)
+			var wtop: float = WaterPhys.surface_at(cam.global_position)   # (nor under a pond's surface: it isn't drawn
+			if not is_nan(wtop):                              #  from below, the sky went black, the user 2026-12-29)
+				cam.global_position.y = maxf(cam.global_position.y, wtop + 0.8)
 			if _old_chase:
 				cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.85) + h * (6.0 if cam_mode == 0 else 0.0))   # (past the vehicle: the road ahead)
 			else:                                             # (well down the road, low: the vehicle low in the picture, what's
@@ -2988,6 +2991,7 @@ func _process(dt: float) -> void:
 ## something holds a wheel up: a kerb); until then it settles under its own weight.
 var _park_t := 0.0
 var _old_chase := "--oldchase" in OS.get_cmdline_user_args()
+const WaterPhys := preload("res://scripts/physics/water_physics.gd")
 
 
 func _settle_parked() -> void:
