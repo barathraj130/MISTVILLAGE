@@ -2741,7 +2741,10 @@ func _drive_camera(dt: float) -> void:
 			var pivot := jt.origin + Vector3.UP * 1.6
 			cam.global_position = _clear_view(pivot, cam.global_position)
 			cam.global_position.y = maxf(cam.global_position.y, jt.origin.y + up * 0.5)   # (never down at the wheels)
-			cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.85) + h * (6.0 if cam_mode == 0 else 0.0))   # (past the vehicle: the road ahead)
+			if _old_chase:
+				cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.85) + h * (6.0 if cam_mode == 0 else 0.0))   # (past the vehicle: the road ahead)
+			else:                                             # (well down the road, low: the vehicle low in the picture, what's
+				cam.look_at(jt.origin + Vector3.UP * (car.chase_up * 0.62) + h * (14.0 if cam_mode == 0 else 0.0))   #  ahead above it)
 			cam.fov = lerpf(cam.fov, float(cfg["fov_chase"]) + clampf(absf(car.speed) / 30.0, 0.0, 1.0) * 10.0, 1.0 - exp(-dt * 1.5))
 		1, 2:
 			# (a driver's eye: ~62 deg tall, ~95 across at 16:9; the 72 the other views use was ~104 across, a fish-eye
@@ -2838,7 +2841,28 @@ func _viewat_step(dt: float) -> void:
 	get_tree().quit()
 
 
+## (testing) --chaseshot=FILE: the chase view a while after the start (on the vehicle, standing on its road), one picture.
+var _chase_shot := false
+func _chase_shot_go(path: String) -> void:
+	await get_tree().create_timer(18.0).timeout
+	if walker != null:
+		walker.global_position = car.global_position + Vector3.UP
+		toggle_on_foot()
+		await get_tree().create_timer(3.0).timeout
+	cam_mode = 0
+	await get_tree().create_timer(3.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(path, 0.85)
+	print("CHASESHOT %s %s back %.2f up %.2f" % [path, str(car.vehicle), car.chase_back, car.chase_up])
+	get_tree().quit()
+
+
 func _process(dt: float) -> void:
+	if not _chase_shot:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--chaseshot="):
+				_chase_shot = true
+				_chase_shot_go.call_deferred(a.get_slice("=", 1))
 	_viewat_step(dt)
 	_seat_view()
 	if car and car.get("_rider") != null and is_instance_valid(car._rider) and not car.mounting:
@@ -2963,6 +2987,7 @@ func _process(dt: float) -> void:
 ## Out of the car: it's frozen where it stands, but only once all its tyres are on the ground (or after 3 s, if
 ## something holds a wheel up: a kerb); until then it settles under its own weight.
 var _park_t := 0.0
+var _old_chase := "--oldchase" in OS.get_cmdline_user_args()
 
 
 func _settle_parked() -> void:

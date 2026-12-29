@@ -707,6 +707,10 @@ func _camera_rig(sp: Dictionary) -> void:
 			H = maxf(H if H != 1.6 else 0.0, float(b[1].y) + float(b[0].y) * 0.5)
 	chase_back = clampf(0.9 + L * 0.95, 3.0, 13.5)       # (as the big driving games sit: a car's length and a bit behind,
 	chase_up = clampf(0.55 + H * 0.85, 1.6, 5.5)         #  a little over the roof, looking along the road, not down at it)
+	if not "--oldchase" in OS.get_cmdline_user_args():   # (higher, looking further on: the one ahead seen over the roof,
+		var top := maxf(H, 1.85) if sp.get("rider", false) else H   #  over his helmet and the delivery box; the
+		chase_back = clampf(1.3 + L * 0.95, 3.7, 14.0)   #  user 2026-12-29 "i can't see front vechile")
+		chase_up = clampf(0.75 + top * 0.95, 2.45, 6.2)
 	bonnet = Vector3(0, H * 0.72 + 0.1, L * 0.5 - 0.5)
 	if sp.get("rider", false):
 		bonnet = sp.get("bonnet", Vector3(0, 1.45, 0.3))   # (a two-wheeler's: a camera on the bars)
