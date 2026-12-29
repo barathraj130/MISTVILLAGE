@@ -1200,10 +1200,11 @@ static func _register(c: CanvasItem, r: Rect2, s: float, spec: Dictionary, lang:
 	text(c, Vector2(x0, y + 54.0 * s), "Register No. 14  ·  Page 37", 10.5 * s, FINE, 600, HORIZONTAL_ALIGNMENT_RIGHT, x1 - x0)
 	y += 70.0 * s
 	rule(c, y, x0, x1, s, true, NAVY)
-	# the columns: Sl. | Date / Day | Time | Name, Cr. No. | Signature (the signing box's own column)
+	# the columns: Sl. | Time | Name, Cr. No. | Signature (the signing box's own column). No day column: no day
+	# numbers on screen (the user, 2026-12-29); the story's "Day" fields are left unread.
 	var sig_x := box.position.x - 6.0 * s
-	var cols := [x0, x0 + 50.0 * s, x0 + 150.0 * s, x0 + 240.0 * s, sig_x, x1]
-	var heads := [["Sl.", "வ.எ."], ["Day", "நாள்"], ["Time", "நேரம்"], ["Name · Cr. No.", "பெயர் · குற்ற எண்"], ["Signature", "கையொப்பம்"]]
+	var cols := [x0, x0 + 50.0 * s, x0 + 150.0 * s, sig_x, x1]
+	var heads := [["Sl.", "வ.எ."], ["Time", "நேரம்"], ["Name · Cr. No.", "பெயர் · குற்ற எண்"], ["Signature", "கையொப்பம்"]]
 	var top := y + 10.0 * s
 	var hh := 36.0 * s
 	c.draw_rect(Rect2(x0, top, x1 - x0, hh), Color(0.2, 0.25, 0.45, 0.1))
@@ -1213,7 +1214,6 @@ static func _register(c: CanvasItem, r: Rect2, s: float, spec: Dictionary, lang:
 	# this evening's values (bail.gd sends Date "Day N" and Time; the story's steps send Day)
 	var crime := ""
 	var name := ""
-	var day := ""
 	var time := ""
 	for f in spec.get("fields", []):
 		var lab := t_(f[0], "en").to_lower()
@@ -1221,8 +1221,6 @@ static func _register(c: CanvasItem, r: Rect2, s: float, spec: Dictionary, lang:
 			crime = _val(f, lang)
 		elif "name" in lab:
 			name = _val(f, lang)
-		elif "day" in lab or "date" in lab:
-			day = _val(f, lang).trim_prefix("Day ").strip_edges()
 		elif "time" in lab:
 			time = _val(f, lang)
 	var rows_top := top + hh
@@ -1233,16 +1231,14 @@ static func _register(c: CanvasItem, r: Rect2, s: float, spec: Dictionary, lang:
 		var ry := rows_top + row_h * i
 		var o: Array = others[i]
 		hand(c, Vector2(float(cols[0]) + 10.0 * s, ry + row_h * 0.62), str(n0 + i), 15.0 * s, PEN, i)
-		hand(c, Vector2(float(cols[1]) + 8.0 * s, ry + row_h * 0.62), day if day != "" else "-", 15.0 * s, PEN, i + 3)
-		hand(c, Vector2(float(cols[2]) + 8.0 * s, ry + row_h * 0.62), ["6:05 PM", "6:12 PM", "6:31 PM"][i], 15.0 * s, PEN, i + 6)
-		hand(c, Vector2(float(cols[3]) + 8.0 * s, ry + row_h * 0.62), "%s · %s" % [o[0], o[1]], 15.0 * s, PEN, i + 9)
-		signature(c, Vector2(float(cols[4]) + 40.0 * s, ry + row_h * 0.7), 170.0 * s, str(o[0]), PEN_BLACK, s)
+		hand(c, Vector2(float(cols[1]) + 8.0 * s, ry + row_h * 0.62), ["6:05 PM", "6:12 PM", "6:31 PM"][i], 15.0 * s, PEN, i + 6)
+		hand(c, Vector2(float(cols[2]) + 8.0 * s, ry + row_h * 0.62), "%s · %s" % [o[0], o[1]], 15.0 * s, PEN, i + 9)
+		signature(c, Vector2(float(cols[3]) + 40.0 * s, ry + row_h * 0.7), 170.0 * s, str(o[0]), PEN_BLACK, s)
 		c.draw_line(Vector2(x0, ry + row_h), Vector2(x1, ry + row_h), RULE, maxf(1.0, s))
 	var cy := box.position.y + box.size.y * 0.62           # today's line: written in by the constable
 	hand(c, Vector2(float(cols[0]) + 10.0 * s, cy), str(n0 + 3), 16.0 * s, PEN, 1)
-	hand(c, Vector2(float(cols[1]) + 8.0 * s, cy), day, 16.0 * s, PEN, 2)
-	hand(c, Vector2(float(cols[2]) + 8.0 * s, cy), time if time != "" else "", 16.0 * s, PEN, 3)
-	flow(c, Vector2(float(cols[3]) + 8.0 * s, cy - 10.0 * s), "%s · %s" % [name, crime], 16.0 * s, PEN, sig_x - float(cols[3]) - 14.0 * s, 20.0 * s, "hand", 4)
+	hand(c, Vector2(float(cols[1]) + 8.0 * s, cy), time if time != "" else "", 16.0 * s, PEN, 3)
+	flow(c, Vector2(float(cols[2]) + 8.0 * s, cy - 10.0 * s), "%s · %s" % [name, crime], 16.0 * s, PEN, sig_x - float(cols[2]) - 14.0 * s, 20.0 * s, "hand", 4)
 	var bottom := box.end.y + 6.0 * s
 	c.draw_line(Vector2(x0, bottom), Vector2(x1, bottom), RULE, maxf(1.0, s))
 	for i in range(1, cols.size() - 1):
@@ -1250,7 +1246,7 @@ static func _register(c: CanvasItem, r: Rect2, s: float, spec: Dictionary, lang:
 	c.draw_rect(Rect2(x0, top, x1 - x0, bottom - top), RULE, false, maxf(1.0, 1.4 * s))
 	text(c, Vector2(x0, r.end.y - 14.0 * s), "Accused on bail to sign between 6 and 7 PM daily  ·  ஜாமீனில் உள்ளவர் தினமும் மாலை 6 முதல் 7 மணிக்குள் கையொப்பமிட வேண்டும்",
 		10.0 * s, FINE, 500)
-	round_stamp(c, Vector2(float(cols[3]) + 150.0 * s, rows_top + row_h * 1.4), 46.0 * s, "NAGAR POLICE STATION ★ COIMBATORE CITY ★ ",
+	round_stamp(c, Vector2(float(cols[2]) + 150.0 * s, rows_top + row_h * 1.4), 46.0 * s, "NAGAR POLICE STATION ★ COIMBATORE CITY ★ ",
 		["S.H.O.", "நகர் கா.நி."], s, VIOLET, 0.4)
 
 
