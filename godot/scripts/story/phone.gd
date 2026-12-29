@@ -23,6 +23,7 @@ signal call_answered
 signal opened_app(app: String)
 signal rider_answer(accepted: bool)            # the delivery app: an order taken (or turned down)
 signal otp_done                                # the delivery app: the customer's code typed in right
+signal rider_cancel                            # the delivery app: the order under way cancelled (its fine: the story)
 signal dialled(contact: Dictionary)            # a call he made (a contact tapped): it rings out, then they speak
 signal nilam_done(ok: bool, form: Dictionary)  # a Tamil Nilam application paid for (ok: the land is where he said)
 
@@ -198,8 +199,10 @@ func rider_offer(app, lines: Array, decline = null) -> void:
 	_open_app("rider")
 
 
-func rider_job(app, lines: Array) -> void:
+func rider_job(app, lines: Array, cancel = null) -> void:
 	rider = {"mode": "job", "app": app, "lines": lines}
+	if cancel != null:                         # (what cancelling now costs, shown on its button: a tap, then a second
+		rider["cancel"] = cancel               #  tap to be sure, the user 2026-12-29 "cancel a delivery midway")
 
 
 func rider_otp(app, lines: Array, code: String) -> void:
@@ -267,6 +270,23 @@ func _rider_keys() -> Array:
 		if labels[i] != "":
 			out.append([Rect2(s.position.x + 12.0 + (i % 3) * (w + 8.0), s.end.y - 214.0 + floori(i / 3.0) * 52.0, w, 44.0), labels[i]])   # (at the foot)
 	return out
+
+
+## The order under way: its Cancel button, the width of the screen at its foot.
+func _rider_cancel_btn() -> Rect2:
+	var s := _screen()
+	return Rect2(s.position.x + 12.0, s.end.y - 80.0, s.size.x - 24.0, 56.0)
+
+
+## A tap on Cancel: the first asks again (the fine in red), a second within 4 s cancels it.
+func rider_cancel_tap() -> void:
+	if str(rider.get("mode", "")) != "job" or not rider.has("cancel"):
+		return
+	if float(rider.get("confirm", 0.0)) <= 0.0:
+		rider["confirm"] = 4.0
+		return
+	rider = {"mode": "job", "app": rider["app"], "lines": [{"en": "Order cancelled", "ta": "ஆர்டர் ரத்து"}]}
+	rider_cancel.emit()
 
 
 func _rider_btn(i: int) -> Rect2:
@@ -442,6 +462,8 @@ func _process_timed(dt: float) -> void:
 	_flash = maxf(_flash - dt * 3.0, 0.0)
 	if rider.has("wrong"):
 		rider["wrong"] = maxf(float(rider["wrong"]) - dt * 2.0, 0.0)
+	if float(rider.get("confirm", 0.0)) > 0.0:
+		rider["confirm"] = maxf(float(rider["confirm"]) - dt, 0.0)
 	if recording:
 		_rec_t += dt
 	if not calling.is_empty():                     # it rings at their end; then they pick up (the talk is theirs)
@@ -593,6 +615,9 @@ func _tap(q: Vector2) -> void:
 					for k in _rider_keys():
 						if (k[0] as Rect2).has_point(q):
 							_rider_key(str(k[1]))
+				"job":
+					if rider.has("cancel") and _rider_cancel_btn().has_point(q):
+						rider_cancel_tap()
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -1081,6 +1106,14 @@ func _draw_rider(s: Rect2, glass: Rect2) -> void:
 			var b := _rider_btn(1)
 			PK.pill(self, a, t_(rider["decline"]), Color(0.45, 0.46, 0.5), false, 15.0)
 			PK.pill(self, b, L("Accept", "ஏத்துக்கோ"), PK.GREEN, true, 17.0)
+		"job":
+			if rider.has("cancel"):
+				var sure := float(rider.get("confirm", 0.0)) > 0.0
+				if sure:
+					Hud.text(self, Vector2(s.position.x + 14.0, _rider_cancel_btn().position.y - 12.0),
+						t_(rider["cancel"]), 13.0, Color(0.75, 0.12, 0.1), 700)
+				PK.pill(self, _rider_cancel_btn(), L("Tap again to cancel", "ரத்து செய்ய மறுபடி தட்டு") if sure else L("Cancel order", "ஆர்டர் ரத்து"),
+					Color(0.75, 0.12, 0.1), sure, 15.0)
 
 
 ## The hand-over: the order in a card at the top, "Ask the customer for the OTP" over four boxes, a word under

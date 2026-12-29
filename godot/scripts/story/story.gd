@@ -114,6 +114,10 @@ var _skip_minutes := 0.0            # (testing) game minutes a skipped real-time
 var _shot_n := 0
 var _gig := {}                       # the delivery shift ("gigs"): the order on offer or under way
 var _gig_done := 0                   # orders delivered this shift
+var _gig_test_cancelled := false
+var _gig_due := 0                    # cancellation fines the wallet couldn't cover: taken from the next payouts
+const GIG_FINE := 50                 # an order cancelled on the way to the pickup
+const GIG_FINE_FOOD := 150           # cancelled with the food in his bag: the fine and the restaurant's bill
 var _gig_earned := 0                 # and what they paid
 var _q_down := false
 var _peek := -1                     # (testing) the house visit the walker was set down near
@@ -6325,10 +6329,14 @@ func _gig_goal() -> void:
 	goal.text = _gig_line()                              # (on the rider app and the map's pin, and in the objective box:
 	match str(_gig.get("state", "")):                    #  the user, 2026-12-28, "instruction box absent")
 		"pickup":
-			city.phone.rider_job(app, [{"en": "Order #%d: pick up at" % _gig["no"], "ta": "ஆர்டர் #%d: பிக்அப்" % _gig["no"]}, data["places"][_gig["pick"]]])
+			city.phone.rider_job(app, [{"en": "Order #%d: pick up at" % _gig["no"], "ta": "ஆர்டர் #%d: பிக்அப்" % _gig["no"]}, data["places"][_gig["pick"]]],
+				{"en": "Cancelling costs a ₹%d fine" % GIG_FINE, "ta": "ரத்து செஞ்சா ₹%d அபராதம்" % GIG_FINE})
 		"drop":
 			city.phone.rider_job(app, [{"en": "Order #%d: deliver to" % _gig["no"], "ta": "ஆர்டர் #%d: டெலிவரி" % _gig["no"]}, data["places"][_gig["drop"]],
-				{"en": "by " + by, "ta": by + "-க்குள்"}])
+				{"en": "by " + by, "ta": by + "-க்குள்"}],
+				{"en": "₹%d: the fine and the food's bill" % GIG_FINE_FOOD, "ta": "₹%d: அபராதமும் சாப்பாட்டு பில்லும்" % GIG_FINE_FOOD})
+	if not city.phone.rider_cancel.is_connected(_gig_cancel):
+		city.phone.rider_cancel.connect(_gig_cancel)
 
 
 ## The shift's objective, for the box at the top left: the order waiting (E take, Q pass), the pickup, the drop.
@@ -6409,6 +6417,12 @@ func _gigs(dt: float) -> void:
 			map.pin = Vector2(p.x, p.z)
 			_beam.visible = true
 			_beam.global_position = Vector3(p.x, (g if not is_nan(g) else car.global_position.y) + 35.0, p.z)
+			if _skip and t_step > 1.0 and not _gig_test_cancelled and ("--gigcancel=" + str(_gig["state"])) in OS.get_cmdline_user_args():
+				_gig_test_cancelled = true               # (testing: the first order cancelled at that stage, both taps)
+				_shot()
+				city.phone.rider_cancel_tap()
+				city.phone.rider_cancel_tap()
+				return
 			if _skip and t_step > 2.0 and not _jumped:  # (testing: jump there, spending the ride's minutes)
 				var mins := Vector2(car.global_position.x - p.x, car.global_position.z - p.z).length() * 1.3 / 1000.0 / float(cur.get("speed_kmh", 25.0)) * 60.0
 				if _place_at(p):
@@ -6432,21 +6446,52 @@ func _gigs(dt: float) -> void:
 			_gig_foot(e_tap)
 
 
+## The order under way cancelled on the rider app (its Cancel button, tapped twice): on the way to the pickup a
+## fine; with the food in his bag, the fine and the restaurant's bill. Out of the wallet, and what it can't cover
+## out of the next payouts; the shift's earnings less it; the next order offered (the user, 2026-12-29: "cancel
+## delivery midway and pay fine").
+func _gig_cancel() -> void:
+	if str(cur.get("do", "")) != "gigs" or not str(_gig.get("state", "")) in ["pickup", "drop"]:
+		return
+	var food: bool = _gig["state"] == "drop"
+	var fine := GIG_FINE_FOOD if food else GIG_FINE
+	var took := 0
+	if not (city.money and city.money.get("frozen")):
+		took = fines.pay(fine) if fines else 0
+	_gig_due += fine - took
+	_gig_earned -= fine
+	var app = cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"})
+	var rest := fine - took
+	city.phone.message(app, {
+		"en": "Order #%d cancelled. Fine ₹%d%s%s." % [_gig["no"], fine, " (the fine and the food's bill)" if food else "",
+			(": ₹%d from your next payouts" % rest) if rest > 0 else " taken from your wallet"],
+		"ta": "ஆர்டர் #%d ரத்து. அபராதம் ₹%d%s%s." % [_gig["no"], fine, " (அபராதமும் சாப்பாட்டு பில்லும்)" if food else "",
+			(": ₹%d அடுத்த பேமென்ட்ல பிடிக்கப்படும்" % rest) if rest > 0 else " வாலெட்டிலிருந்து எடுக்கப்பட்டது"]})
+	print("STORY gig #%d cancelled (%s): fine %d, paid %d, due %d" % [_gig["no"], "food in the bag" if food else "before pickup", fine, took, _gig_due])
+	_jumped = false
+	_gig_offer()
+
+
 ## The order paid into the app and the next one offered.
 func _gig_pay() -> void:
 	var ontime := _since_noon(fines.sim.minute) <= _since_noon(float(_gig["by"]))
 	var early := _since_noon(float(_gig["by"])) - _since_noon(fines.sim.minute)
 	var tip: int = (40 if early >= FAST_EARLY else 10 + randi() % 3 * 10) if ontime else 0   # (fast: the full tip)
 	var paid: int = int(_gig["pay"]) + tip
+	var held := mini(_gig_due, paid)                   # (a cancellation fine still owed: out of this payout first)
+	_gig_due -= held
+	paid -= held
 	if city.money:
 		city.money.earn(paid, cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}))
 	else:
 		fines.sim.money += paid
 	_gig_done += 1
-	_gig_earned += paid
+	_gig_earned += paid + held                         # (the fine came off the shift's earnings when it was cancelled)
 	city.phone.message(cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}),
-		{"en": "Order #%d delivered. ₹%d credited%s." % [_gig["no"], paid, ((" (₹%d tip, fast delivery)" if tip >= 40 else " (₹%d tip)") % tip) if tip else " (late: no tip)"],
-		"ta": "ஆர்டர் #%d டெலிவரி. ₹%d வந்துச்சு%s." % [_gig["no"], paid, (" (₹%d டிப்)" % tip) if tip else " (தாமதம்)"]})
+		{"en": "Order #%d delivered. ₹%d credited%s%s." % [_gig["no"], paid, ((" (₹%d tip, fast delivery)" if tip >= 40 else " (₹%d tip)") % tip) if tip else " (late: no tip)",
+			(", ₹%d held for a cancellation fine" % held) if held > 0 else ""],
+		"ta": "ஆர்டர் #%d டெலிவரி. ₹%d வந்துச்சு%s%s." % [_gig["no"], paid, (" (₹%d டிப்)" % tip) if tip else " (தாமதம்)",
+			(", ₹%d அபராதத்துக்கு பிடிச்சது" % held) if held > 0 else ""]})
 	print("STORY gig #%d %s → %s paid %d %s" % [_gig["no"], _gig["pick"], _gig["drop"], paid, "ontime" if ontime else "late"])
 	_gig_offer()
 
@@ -6462,6 +6507,8 @@ func _gig_on_foot() -> bool:
 
 ## Stopped at the pickup or the drop: someone at the kerb's side, and the rest on foot.
 func _gig_arrive() -> void:
+	city.phone.rider.erase("cancel")                   # (there now, on foot: the order's done from here, no cancelling)
+	city.phone.rider.erase("confirm")
 	var picking: bool = _gig["state"] == "pickup"
 	_gig["state"] = "collect" if picking else "unstow"
 	_gig_wait = 0.0
