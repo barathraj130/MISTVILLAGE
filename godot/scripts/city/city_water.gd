@@ -184,9 +184,10 @@ func _build(b: Dictionary) -> Node3D:
 	if st == 1:
 		_walkway(node, b)
 	else:
-		_shore(node, b)
+		if _old_shore:
+			_shore(node, b)
 		_scatter(node, _offset(poly, -11.0), 32.0, 0.75, ["lotus_1", "lotus_2"], L, rng, 4.0, Vector2(1.0, 1.6), 200.0)
-		b["banks"] = true                               # (the palmyras and scrub once the ground and its roads are in: _process)
+		b["banks"] = true                               # (the bank, palmyras and scrub once the ground and its roads are in: _process)
 	return node
 
 
@@ -305,6 +306,8 @@ func _scatter(node: Node3D, line: PackedVector2Array, step: float, prob: float, 
 
 ## The bank's palmyra palms and Prosopis scrub (a kuttai's), planted off the roads: the tiles round the water are in.
 func _banks(b: Dictionary) -> void:
+	if not _old_shore:
+		_shore(b["node"], b)
 	var poly: PackedVector2Array = b["poly"]
 	var L: float = b["level"]
 	var rng := RandomNumberGenerator.new()
@@ -339,8 +342,30 @@ func _road_here(p: Vector2, segs_of: Dictionary) -> bool:
 	return false
 
 
+## Is p on a road of the tiles round it, or within SHORE_CLEAR of its edge (its kerb and footpath)?
+func _near_road(p: Vector2, segs_of: Dictionary) -> bool:
+	var k0 := Vector2i(floori(p.x / streamer.tile), floori(p.y / streamer.tile))
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var k: Vector2i = k0 + Vector2i(dx, dz)
+			if not segs_of.has(k):
+				var node = streamer.loaded.get(k)
+				segs_of[k] = Streamer._road_segs(node.get_meta("roads", [])) if node != null and is_instance_valid(node) else []
+			if Streamer._on_road(p.x, p.y, segs_of[k], SHORE_CLEAR):
+				return true
+	return false
+
+
 ## A village pond's bank: wet dark mud from under the water to 1.2 m out, then the city ground up to the bank
-## height 6 m out (water.bin) — finer than the 8 m terrain grid, which it covers.
+## height 6 m out (water.bin) — finer than the 8 m terrain grid, which it covers. Where a road runs nearer the water
+## than that, the bank stops short of it and its footpath: it reached under the road, and its rim (the ground's height
+## 6 m out, as the land was before the road was cut down into it) stood a little over the asphalt, a line of grass
+## with a shadow splitting the road in two (the user, 2026-12-29: "check the road", by the pond west of Gandhipuram).
+## Built once the tiles round the water are in (their roads known: _process). --oldshore: as before.
+var _old_shore := "--oldshore" in OS.get_cmdline_user_args()
+const SHORE_CLEAR := 2.3                               # m past a road's edge the bank keeps off (kerb, footpath)
+
+
 func _shore(node: Node3D, b: Dictionary) -> void:
 	var poly: PackedVector2Array = b["poly"]
 	var L: float = b["level"]
@@ -348,6 +373,26 @@ func _shore(node: Node3D, b: Dictionary) -> void:
 	var a := _offset(poly, -1.2)
 	var m := _offset(poly, 1.2)
 	var o := _offset(poly, 6.0)
+	var obank: PackedFloat32Array = b["bank"].duplicate()
+	if not _old_shore and streamer != null:            # (each outer point back towards the water till it's off the roads)
+		var segs_of := {}
+		for i in o.size():
+			if not _near_road(o[i], segs_of):
+				continue
+			var lo := 0.0                                  # (fraction of the way from 1.2 m out to 6 m out: lo off a road)
+			var hi := 1.0
+			if _near_road(m[i], segs_of):
+				hi = 0.0
+			else:
+				for it in 8:
+					var t := (lo + hi) * 0.5
+					if _near_road(m[i].lerp(o[i], t), segs_of):
+						hi = t
+					else:
+						lo = t
+			var ym := L + 0.12 + 0.09 * 1.2 + 0.05
+			o[i] = m[i].lerp(o[i], lo)
+			obank[i] = lerpf(ym - 0.08, bank[i], lo)       # (its height the same slope, only shorter)
 	var wet := SurfaceTool.new()
 	wet.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var dry := SurfaceTool.new()
@@ -365,7 +410,7 @@ func _shore(node: Node3D, b: Dictionary) -> void:
 		_quad(wet, Vector3(a[i].x, L - 0.45, a[i].y), Vector3(a[j].x, L - 0.45, a[j].y),
 			Vector3(m[j].x, ym_j, m[j].y), Vector3(m[i].x, ym_i, m[i].y), run, seg)
 		_quad(dry, Vector3(m[i].x, ym_i, m[i].y), Vector3(m[j].x, ym_j, m[j].y),
-			Vector3(o[j].x, bank[j] + 0.08, o[j].y), Vector3(o[i].x, bank[i] + 0.08, o[i].y), run, seg)
+			Vector3(o[j].x, obank[j] + 0.08, o[j].y), Vector3(o[i].x, obank[i] + 0.08, o[i].y), run, seg)
 		run += seg
 	_add(node, wet.commit(), _mat("mud"))
 	_add(node, dry.commit(), streamer.ground_mat if streamer and streamer.ground_mat else _mat("mud"))
