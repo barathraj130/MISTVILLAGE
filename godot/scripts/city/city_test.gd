@@ -526,7 +526,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot="]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -2911,6 +2911,14 @@ func _health_test_go(dir: String) -> void:
 
 
 var _health_test := false
+func _hud_shot(at: float) -> void:
+	await get_tree().create_timer(at).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg("/private/tmp/claude-501/s/526538598278/scratchpad/hud.jpg", 0.85)
+	print("HUDSHOT saved")
+	get_tree().quit()
+
+
 func _through_ground_go() -> void:
 	await get_tree().create_timer(25.0).timeout
 	if walker == null:
@@ -2939,9 +2947,17 @@ func _process(dt: float) -> void:
 			if a.begins_with("--chaseshot="):
 				_chase_shot = true
 				_chase_shot_go.call_deferred(a.get_slice("=", 1))
+			if a.begins_with("--hudshot=") and not _health_test:   # (testing: a picture, HUD and all, at N s; then quit)
+				_health_test = true
+				_hud_shot.call_deferred(float(a.get_slice("=", 1)))
 			if a == "--throughground" and not _health_test:   # (testing: he's dropped under the ground: rescue_fallen)
 				_health_test = true
 				_through_ground_go.call_deferred()
+			if a == "--spikeprobe" and not _health_test:     # (testing: the main thread's time by the city's parts)
+				_health_test = true
+				var sp = load("res://tests/spike_probe.gd").new()
+				sp.city = self
+				add_child(sp)
 			if a == "--peoplesizes" and not _health_test:
 				_health_test = true
 				add_child(load("res://tests/people_size_probe.gd").new())
@@ -3063,6 +3079,7 @@ func _process(dt: float) -> void:
 		_mount_test.call_deferred()
 	var _p0 := Time.get_ticks_usec()
 	_process_timed(dt)
+	Prof.frame_end()
 	if _park_t > 0.0:
 		_park_t -= dt
 		_settle_parked()
@@ -3508,6 +3525,7 @@ func _log_and_shots(dt: float) -> void:
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0,
 			int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
 		print("PROF %s" % Prof.report(maxi(Engine.get_frames_drawn() - _prof_frames, 1)))
+		print("PROFWORST %s" % Prof.worst_report())
 		Prof.totals.clear()
 		_prof_frames = Engine.get_frames_drawn()
 		print("PRIMS %dk gpu=%.1fms cpu=%.1fms" % [int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000),

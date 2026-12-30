@@ -43,22 +43,59 @@ static func seat(drawn: Node3D, model_name: String, rng: RandomNumberGenerator) 
 	if not SEATS.has(model_name) or not ResourceLoader.exists(PEOPLE):
 		return
 	var key := "%s%d" % [model_name, rng.randi() % SETS]
-	if not _made.has(key):
-		_made[key] = _build(SEATS[model_name], hash(key))
+	_lock.lock()
+	var have = _made.get(key)
+	_lock.unlock()
+	if have == null:
+		have = _build(SEATS[model_name], hash(key))
+		_lock.lock()
+		_made[key] = have
+		_lock.unlock()
+	_made_now = have
 	for i in 2:
-		if _made[key][i] == null:
+		if _made_now[i] == null:
 			continue
 		var mi := MeshInstance3D.new()
 		mi.name = ["Driver", "Riders"][i]
-		mi.mesh = _made[key][i]
+		mi.mesh = _made_now[i]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = SEEN * float(FAR.get(model_name, 1.0))
 		drawn.add_child(mi)
 
 
+static var _lock := Mutex.new()
+static var _made_now: Array = []
+
+
+## Every vehicle's sets of people built on a worker thread at the start, so the first of each on the road doesn't
+## build them in a frame (up to 40 ms, the user 2026-12-30).
+static func build_all_later() -> void:
+	WorkerThreadPool.add_task(func():
+		for m in SEATS:
+			for i in SETS:
+				var key := "%s%d" % [m, i]
+				_lock.lock()
+				var done := _made.has(key)
+				_lock.unlock()
+				if done:
+					continue
+				var built := _build(SEATS[m], hash(key))
+				_lock.lock()
+				if not _made.has(key):
+					_made[key] = built
+				_lock.unlock())
+
+
 static func _build(row: Dictionary, seed_: int) -> Array:
+	_lock.lock()
+	_build_people()
+	_lock.unlock()
+	return _build_set(row, seed_)
+
+
+static func _build_people() -> void:
 	if _people.is_empty():
-		var sc := (load(PEOPLE) as PackedScene).instantiate()
+		var sc := (preload("res://scripts/drive/fleet.gd").scene_of(PEOPLE)).instantiate()
 		for mi in sc.find_children("*", "MeshInstance3D", true, false):
 			_people[String(mi.name)] = (mi as MeshInstance3D).mesh
 		sc.free()
@@ -66,6 +103,9 @@ static func _build(row: Dictionary, seed_: int) -> Array:
 		_mat.vertex_color_use_as_albedo = true
 		_mat.roughness = 0.85
 		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+static func _build_set(row: Dictionary, seed_: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var at: Array = row["at"]

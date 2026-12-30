@@ -99,13 +99,44 @@ static func model(kind: String, paint: Color, model_name := "") -> Node3D:
 	return model_named(MODEL[kind], paint)
 
 
+## Every fleet model's file, and the seated people's, asked for on a loading thread (the city's start): the first of
+## each on the road then only puts it together, not reads it (up to 110 ms in a frame, the user 2026-12-30).
+static func preload_all() -> void:
+	var paths := {}
+	for k in MODEL:
+		paths[DIR % MODEL[k]] = true
+	for k in VARIANTS:
+		for v in VARIANTS[k]:
+			paths[DIR % v[0]] = true
+	paths["res://assets/people/seated_people.glb"] = true
+	for p in paths:
+		if ResourceLoader.exists(p) and not _scenes.has(p):
+			ResourceLoader.load_threaded_request(p, "", true)
+			_scenes[p] = null                       # (asked for: load_threaded_get when it's wanted)
+
+
+static func scene_of(path: String) -> PackedScene:
+	_lock.lock()
+	var sc := _scene_of_locked(path)
+	_lock.unlock()
+	return sc
+
+
+static func _scene_of_locked(path: String) -> PackedScene:
+	if _scenes.get(path) == null:
+		if _scenes.has(path) and ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_scenes[path] = ResourceLoader.load_threaded_get(path)   # (waits, if it isn't in yet)
+		if _scenes.get(path) == null:
+			_scenes[path] = load(path)
+	return _scenes[path]
+
+
 ## fleet_<name>.glb recoloured.
 static func model_named(model_name: String, paint: Color) -> Node3D:
 	var path: String = DIR % model_name
-	if not _scenes.has(path):
-		_scenes[path] = load(path)
+	scene_of(path)
 	var root := Node3D.new()
-	var m := (_scenes[path] as PackedScene).instantiate() as Node3D
+	var m := scene_of(path).instantiate() as Node3D
 	m.rotation.y = -PI * 0.5                    # Blender +X nose → +Z
 	root.add_child(m)
 	for mi in m.find_children("*", "MeshInstance3D", true, false):
@@ -119,6 +150,13 @@ static func model_named(model_name: String, paint: Color) -> Node3D:
 
 ## Recoloured paint, and lamps that don't glow by day (the glTF lamps are emissive).
 static func _variant(mat: Material, paint: Color) -> Material:
+	_lock.lock()
+	var m := _variant_locked(mat, paint)
+	_lock.unlock()
+	return m
+
+
+static func _variant_locked(mat: Material, paint: Color) -> Material:
 	var bm := mat as BaseMaterial3D
 	if bm == null:
 		return null
@@ -193,9 +231,66 @@ static func parts(kind: String, paint: Color) -> Array:
 ## parts drawn as ~8. What a vehicle's lamps are stay their own meshes, under nodes named as they were, so
 ## city_traffic.gd still finds and lights them (indicators, brake lamps). The merged meshes are built once per model
 ## and paint and shared; dents.gd copies a mesh before it dents it, so sharing is safe.
+## Is this one built already (merged() then only copies it)?
+static func is_merged(kind: String, paint: Color, model_name := "") -> bool:
+	_lock.lock()
+	var y := _merged.has(kind + model_name + paint.to_html())
+	_lock.unlock()
+	return y
+
+
+## Built on a worker thread (one at a time), for the traffic to take when it's ready: the merge of a big model in a
+## new paint is 100-300 ms (the user 2026-12-30, the frame's hitches). False if it's built or being built already.
+static var _lock := Mutex.new()
+static var _building := ""
+static func build_later(kind: String, paint: Color, model_name := "") -> bool:
+	var key := kind + model_name + paint.to_html()
+	_lock.lock()
+	var go := _building == "" and not _merged.has(key)
+	if go:
+		_building = key
+	_lock.unlock()
+	if go:
+		WorkerThreadPool.add_task(func():
+			var built := _build(kind, paint, model_name)
+			_lock.lock()
+			_merged[key] = built
+			_building = ""
+			_lock.unlock())
+	return go
+
+
+## The paints it's been built in already, for this kind and model.
+static func merged_paints(kind: String, model_name := "") -> Array:
+	var out: Array = []
+	var pre := kind + model_name
+	_lock.lock()
+	var keys := _merged.keys()
+	_lock.unlock()
+	for k in keys:
+		var ks: String = k
+		if ks.begins_with(pre) and ks.length() == pre.length() + 8:
+			out.append(Color.html(ks.substr(pre.length())))
+	return out
+
+
 static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 	var key := kind + model_name + paint.to_html()
-	if not _merged.has(key):
+	_lock.lock()
+	var have = _merged.get(key)
+	_lock.unlock()
+	if have == null:
+		have = _build(kind, paint, model_name)
+		_lock.lock()
+		_merged[key] = have
+		_lock.unlock()
+	return _put_together(have)
+
+
+## The model in that paint, its parts merged by material: [the body's mesh, the lamps kept apart, the wheels].
+## (No scene tree, no shared state but the locked caches: it runs on a worker thread too.)
+static func _build(kind: String, paint: Color, model_name: String) -> Array:
+	if true:
 		var src := model(kind, paint, model_name)
 		var by_mat := {}                         # material → SurfaceTool
 		var kept: Array = []                     # [mesh with materials baked, xf, name, parent name]
@@ -245,13 +340,17 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 			am = st.commit(am)
 			am.surface_set_material(am.get_surface_count() - 1, mat)
 		src.free()
-		_merged[key] = [am, kept, _axles(rolls)]
+		return [am, kept, _axles(rolls)]
+	return []
+
+
+static func _put_together(have: Array) -> Node3D:
 	var root := Node3D.new()
 	var body := MeshInstance3D.new()
 	body.name = "Merged"
-	body.mesh = _merged[key][0]
+	body.mesh = have[0]
 	root.add_child(body)
-	for k in _merged[key][1]:
+	for k in have[1]:
 		var holder := Node3D.new()
 		holder.name = k[3]
 		root.add_child(holder)
@@ -261,7 +360,7 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 		lamp.transform = k[1]
 		holder.add_child(lamp)
 	var wheels := []
-	for w in _merged[key][2]:
+	for w in have[2]:
 		var wm := MeshInstance3D.new()
 		wm.name = "Roll%d" % wheels.size()
 		wm.mesh = w[0]
@@ -275,6 +374,13 @@ static func merged(kind: String, paint: Color, model_name := "") -> Node3D:
 ## The windows of a vehicle on the road, tinted but seen through: there are people in it (occupants.gd). Parked ones
 ## keep the dark glass: nobody's in them.
 static func _clear(mat: Material) -> Material:
+	_lock.lock()
+	var m := _clear_locked(mat)
+	_lock.unlock()
+	return m
+
+
+static func _clear_locked(mat: Material) -> Material:
 	if mat == null or not mat.resource_name in ["Glass", "GlassTint", "Windscreen"]:
 		return mat
 	if not _mats.has("clear"):

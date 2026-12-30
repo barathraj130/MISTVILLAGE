@@ -392,7 +392,7 @@ func _draw_vitals(k: float, vs: Vector2) -> void:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	var since := now - float(life.get("hit_ms") if life.get("hit_ms") != null else -100000) / 1000.0
-	var rows := [["Health", 1.0 - float(life.hurt) / 100.0, true], ["Food", float(life.energy) / 100.0, true],
+	var rows := [["Health", 1.0 - float(life.hurt) / 100.0, true], ["Hunger", 1.0 - float(life.energy) / 100.0, false],
 		["Rest", 1.0 - float(life.tiredness) / 100.0, true], ["Stress", float(life.stress) / 100.0, false]]
 	var w := 236.0 * k
 	var rh := 28.0 * k

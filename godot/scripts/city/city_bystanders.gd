@@ -134,17 +134,19 @@ func _key(p: Dictionary) -> String:
 func _scan(reach := REACH) -> void:
 	_near.clear()
 	var cp: Vector3 = city.car.global_position
+	var ts: float = city.streamer.tile
 	for k in city.streamer.loaded:
+		# (only the tiles within reach, and each one's people found once: every child of every tile loaded, four
+		#  times a second, was up to 300 ms in a frame, 2026-12-30)
+		var kk: Vector2i = k
+		var dx := maxf(maxf(kk.x * ts - cp.x, cp.x - (kk.x + 1) * ts), 0.0)
+		var dz := maxf(maxf(kk.y * ts - cp.z, cp.z - (kk.y + 1) * ts), 0.0)
+		if dx * dx + dz * dz > (reach + 20.0) * (reach + 20.0):
+			continue
 		var tile := city.streamer.loaded[k] as Node3D
 		if tile == null or not is_instance_valid(tile):
 			continue
-		var groups := {}
-		for c in tile.get_children():
-			if c is MultiMeshInstance3D and c.has_meta("people") and (c as MultiMeshInstance3D).multimesh:
-				var g: String = c.get_meta("people")
-				if not groups.has(g):
-					groups[g] = []
-				groups[g].append(c)
+		var groups := _groups_of(tile)
 		for g in groups:
 			var first := groups[g][0] as MultiMeshInstance3D
 			var mm := first.multimesh
@@ -155,6 +157,26 @@ func _scan(reach := REACH) -> void:
 				var xf := first.global_transform * mm.get_instance_transform(i)
 				if xf.origin.distance_to(cp) < reach and xf.basis.get_scale().length() > 0.01:   # (one hidden while a
 					_near.append({"mms": groups[g], "i": i, "xf": xf})   #  living person stands in for it: city_living.gd)
+
+
+var _groups := {}                # a tile's instance id → [its child count then, its people's MultiMeshes by group]
+func _groups_of(tile: Node3D) -> Dictionary:
+	var id := tile.get_instance_id()
+	var n := tile.get_child_count()
+	var c0 = _groups.get(id)
+	if c0 != null and int(c0[0]) == n:
+		return c0[1]
+	var groups := {}
+	for c in tile.get_children():
+		if c is MultiMeshInstance3D and c.has_meta("people") and (c as MultiMeshInstance3D).multimesh:
+			var g: String = c.get_meta("people")
+			if not groups.has(g):
+				groups[g] = []
+			groups[g].append(c)
+	if _groups.size() > 200:                     # (tiles come and go: the old ones forgotten)
+		_groups.clear()
+	_groups[id] = [n, groups]
+	return groups
 
 
 func _set_xf(p: Dictionary, xf: Transform3D) -> void:

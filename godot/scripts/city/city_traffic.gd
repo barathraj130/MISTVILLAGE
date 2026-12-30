@@ -121,6 +121,9 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.seed = 2026
+	if not "--oldspawn" in OS.get_cmdline_user_args():
+		Fleet.preload_all()
+		Occupants.build_all_later()
 	var a := OS.get_cmdline_user_args()
 	_profile_routes = "--routestats" in a or "--traffictest" in a or "--uturntest" in a   # (ROUTES lines every 30 s)
 	if "--uturntest" in a:
@@ -797,6 +800,7 @@ static func _pt(p: PackedFloat32Array, i: int) -> Vector3:
 
 
 var _end_keys: Array = []
+var _old_spawn := "--oldspawn" in OS.get_cmdline_user_args()
 func _spawn(me: Vector3) -> bool:
 	if ends.is_empty():
 		return false
@@ -843,7 +847,18 @@ func _spawn(me: Vector3) -> bool:
 	body.add_child(cs)
 	var lamps := {}
 	var paint := Fleet.paint_of(kind, mname, _rng)
+	if not Fleet.is_merged(kind, paint, mname) and not _old_spawn:
+		# (a model in a paint not built yet is a whole merge, 100-300 ms in a frame: built on a worker thread now,
+		#  and till it's ready, one of the paints already built for it, or another try; the user 2026-12-30, the
+		#  frame's hitches. --oldspawn: built there and then, as before)
+		Fleet.build_later(kind, paint, mname)
+		var have := Fleet.merged_paints(kind, mname)
+		if have.is_empty():
+			return false
+		paint = have[_rng.randi() % have.size()]
+	var _s0 := Time.get_ticks_usec()
 	var drawn := Fleet.merged(kind, paint, mname)             # (parts merged by material: fewer draws)
+	Prof.add("sp_model", _s0)
 	body.add_child(drawn)
 	var wheels: Array = drawn.get_meta("wheels", [])          # [node, where its axle is, radius, steers]: on the road
 	for w in wheels:                                          #  themselves, the body leaning over them (_sway)
@@ -868,8 +883,12 @@ func _spawn(me: Vector3) -> bool:
 			vis = bb if vis.size == Vector3.ZERO else vis.merge(bb)
 	body.set_meta("vis", Vector2(maxf(absf(vis.position.z), absf(vis.end.z)), maxf(absf(vis.position.x), absf(vis.end.x))))
 	_find_lamps(body, lamps)
+	_s0 = Time.get_ticks_usec()
 	Occupants.seat(drawn, mname if mname != "" else String(Fleet.MODEL[kind]), _rng)   # (who's in it; they lean with it)
+	Prof.add("sp_people", _s0)
+	_s0 = Time.get_ticks_usec()
 	add_child(body)
+	Prof.add("sp_add", _s0)
 	var driver := "commercial" if kind in ["bus", "lorry", "taxi"] or (kind == "auto" and _rng.randf() < 0.6) else _pick_driver()
 	
 	# Determine route type based on vehicle kind
@@ -894,8 +913,12 @@ func _spawn(me: Vector3) -> bool:
 		"driver": driver, "d": DRIVERS[driver], "pass": 0.0, "held": 0.0, "lamps": lamps, "blink": 0.0,
 		"route_type": route_type, "route_data": route_data, "wheels": wheels, "wb": _wheelbase(wheels, dims.z)}
 	vehicles.append(v)
+	_s0 = Time.get_ticks_usec()
 	_place(v)
+	Prof.add("sp_place", _s0)
+	_s0 = Time.get_ticks_usec()
 	_assign_destination(v)
+	Prof.add("sp_route", _s0)
 	return true
 
 
