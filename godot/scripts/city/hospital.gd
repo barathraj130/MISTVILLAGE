@@ -113,7 +113,7 @@ func crash(severity: float, two_wheeler: bool) -> void:
 
 
 ## He's taken in: why ("hunger", "crash", "beaten") and how bad (0..1).
-func admit(why: String, how_bad := 0.5) -> void:
+func admit(why: String, how_bad := 0.5, short := false) -> void:
 	if busy or (city.walker and not city.walker.global_position.is_finite()):
 		return
 	busy = true
@@ -122,6 +122,8 @@ func admit(why: String, how_bad := 0.5) -> void:
 	var w: Node3D = city.walker
 	var at: Vector3 = w.global_position if w else city.car.global_position
 	print("HOSPITAL %s (%.2f) at %.0f,%.0f" % [why, how_bad, at.x, at.z])
+	if city.get("phone") and city.phone.has_method("hold"):   # (the phone put away: he's down)
+		city.phone.hold(false)
 	if w:
 		w.set_physics_process(false)
 		if w.get("anim"):
@@ -207,7 +209,11 @@ func admit(why: String, how_bad := 0.5) -> void:
 	city.doors.enter({"pos": dp, "out": Vector3(sn, 0, c), "room": h["room"], "key": h["key"]}, w)
 	w.set_physics_process(false)
 	var days := 1 if why == "hunger" else clampi(1 + roundi(how_bad * 2.0), 1, 3)
-	await life._run_clock(days * 24.0 * 60.0 - 6.0 * 60.0, 3.0)        # (he's brought in in the evening, say: he
+	if short:                                                           # (in a story step: a few hours and out, the
+		days = 1                                                        #  night goes on; the bill is a day's)
+		await life._run_clock(3.0 * 60.0, 3.0)
+	else:
+		await life._run_clock(days * 24.0 * 60.0 - 6.0 * 60.0, 3.0)    # (he's brought in in the evening, say: he
 	life.energy = 70.0                                                  #  wakes in the morning, a day or more on)
 	life.tiredness = 10.0
 	life.hurt = minf(life.hurt, 15.0 if why != "hunger" else life.hurt)

@@ -314,7 +314,21 @@ func _surfacetest() -> void:
 	tree.quit()
 
 
+## A street woman's model coming into the scene (any of them: the crowd, the living, the walkers, a customer at the
+## door): taller by sf_living.gd WOMAN_TALL, its rig scaled under its root (the code moving the root keeps its own scale).
+func _woman_tall(n: Node) -> void:
+	if not (n is Node3D) or n.has_meta("tall") or not SfLiving.woman_file(n.scene_file_path):
+		return
+	n.set_meta("tall", true)
+	for c in n.get_children():
+		if c is Node3D:
+			(c as Node3D).scale *= SfLiving.WOMAN_TALL
+			(c as Node3D).position *= SfLiving.WOMAN_TALL
+
+
 func _ready() -> void:
+	if not "--oldwomen" in OS.get_cmdline_user_args():
+		get_tree().node_added.connect(_woman_tall)
 	if " --surfacetest" in " " + " ".join(OS.get_cmdline_user_args()):
 		_surfacetest.call_deferred()
 	for a in OS.get_cmdline_user_args():
@@ -512,7 +526,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -2903,6 +2917,9 @@ func _process(dt: float) -> void:
 			if a.begins_with("--chaseshot="):
 				_chase_shot = true
 				_chase_shot_go.call_deferred(a.get_slice("=", 1))
+			if a == "--peoplesizes" and not _health_test:
+				_health_test = true
+				add_child(load("res://tests/people_size_probe.gd").new())
 			if a.begins_with("--healthtest=") and not _health_test:
 				_health_test = true
 				_health_test_go.call_deferred(a.get_slice("=", 1))
@@ -3031,6 +3048,7 @@ func _process(dt: float) -> void:
 ## something holds a wheel up: a kerb); until then it settles under its own weight.
 var _park_t := 0.0
 var _old_chase := "--oldchase" in OS.get_cmdline_user_args()
+const SfLiving := preload("res://scripts/city/sf_living.gd")
 const WaterPhys := preload("res://scripts/physics/water_physics.gd")
 
 

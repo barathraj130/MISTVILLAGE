@@ -168,6 +168,7 @@ func _process_timed(dt: float) -> void:
 	_nag(dt, "sleep", tiredness > 80.0, "Karthik needs sleep: home, or a hotel.")
 	_nag(dt, "stress", stress > 75.0, "Karthik is stressed. A match or a film?")
 	_nag(dt, "hurt", hurt > 40.0, "Karthik is hurt: first aid from a medical shop, or a doctor at a hospital.", true)
+	_zero_health()
 	if tiredness >= 100.0:
 		if city.walker and not _story_busy():           # on his feet: he drops off where he is
 			collapse()
@@ -219,9 +220,38 @@ func add_hurt(v: float, why := "") -> void:
 	hit_ms = Time.get_ticks_msec()
 	hit_amount = v
 	print("LIFE hurt +%.0f → %.0f (%s)" % [v, hurt, why])
-	var hs = city.get("hospital") if city else null
-	if why != "" and why != "crash" and hurt >= 100.0 and hs and not _story_busy():
-		hs.admit("crash" if why == "hit" else why, clampf(v / 60.0, 0.3, 1.0))
+	if why != "":
+		_last_why = "crash" if why == "hit" else why
+
+
+## No health left (the user, 2026-12-30: "if health is 0 he should die and start from hospital"): he goes down where
+## he is, the 108 comes, he wakes in the nearest hospital, seen to, with its bill (hospital.gd admit). Whatever brought
+## him to it: a fall, a vehicle, a crash, a fight in the street, or a save that had him at nothing. Out in the city
+## only: free, or a story step that has him out and about (driving, the shift, going to a pin or to meet someone, a
+## ride); in a talk, a scene, a story room or one of its fights it waits for that to end (a fight ends its own way).
+## In a story step the stay is a few hours, the same night, so the chapter's clock goes on (hospital.gd short).
+const ZERO_OK := ["free", "drive", "gigs", "pin", "meet", "ride"]
+var _last_why := "crash"
+
+
+func _zero_health() -> void:
+	if hurt < 99.5 or busy:                               # (the bar at nothing: 99.97 was a save's "zero")
+		return
+	var hs = city.get("hospital")
+	if hs == null or hs.busy or city.get("indoors"):
+		return
+	var st = city.story if "story" in city else null
+	var in_story: bool = st != null and st.has_method("playing") and st.playing()
+	var short := false
+	if in_story:
+		var dn := str(st.cur.get("do", ""))
+		if not dn in ZERO_OK or st.room != null:
+			return
+		short = dn != "free"
+	if city.walker == null and city.car == null:
+		return
+	print("LIFE no health left (%s): to hospital%s" % [_last_why, ", a few hours (the story's step: %s)" % str(st.cur.get("do", "")) if short else ""])
+	hs.admit(_last_why, 1.0, short)
 
 
 func add_stress(v: float) -> void:

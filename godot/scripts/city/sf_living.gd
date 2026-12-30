@@ -13,6 +13,23 @@ const PEOPLE := {"woman_saree_yellow": "w", "woman_saree_pink": "w", "woman_sare
 	"woman_office2": "w", "man_kurta_blue": "m", "man_kurta_red": "m", "man_suit": "m", "man_office": "m",
 	"man_old_coat": "m"}
 const PATH := "res://assets/people/sfa_%s.glb"
+## The street's women a little taller than they were built (the user, 2026-12-30: "make the women taller"; they were
+## 1.53-1.61 m beside men of 1.76-1.90): every woman of the crowd, the street's figures and the Sketchfab women, alive or
+## still, by the same, so a figure swapped for a living one doesn't change height. Not the story's own women (Amma,
+## Divya, Selvi: their scenes are fitted to them).
+const WOMAN_TALL := 1.08
+const WOMAN_FILES := ["crowd_w", "sfa_woman_", "sf_woman_", "street_woman_", "street_rider_woman_", "person_woman_"]
+
+
+## A street woman's model (by its file under assets/people): to be made taller.
+static func woman_file(path: String) -> bool:
+	if not path.begins_with("res://assets/people/") or "--oldwomen" in OS.get_cmdline_user_args():
+		return false
+	var f := path.get_file()
+	for w in WOMAN_FILES:
+		if f.begins_with(w):
+			return true
+	return false
 const TINT := "res://assets/people/sfa_%s_t%d.jpg"
 
 ## The crowd women who wear a saree (crowd_cast.py w1, w2, w3, w6): wherever one of them would be made, one of the real

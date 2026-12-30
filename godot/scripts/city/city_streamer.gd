@@ -1,5 +1,6 @@
 extends Node3D
 const Prof := preload("res://scripts/drive/prof.gd")
+const Living := preload("res://scripts/city/sf_living.gd")   # (the street women's height: WOMAN_TALL)
 ## Streams the real Coimbatore (tools/citygen/chunk.py → assets/city/) in 256 m tiles around a target:
 ## tiles within `radius` tiles load, tiles beyond `radius + 1` unload. Reading a binary tile, building its
 ## meshes, MultiMeshes and collision shapes all happens on worker threads; the main thread only adds the
@@ -258,7 +259,7 @@ func _ready() -> void:
 			if ResourceLoader.exists(cand % kname):
 				path = cand % kname
 				break
-		var lm: Mesh = _scene_mesh(path) if path != "" else null
+		var lm: Mesh = _scene_mesh(path, Living.WOMAN_TALL if Living.woman_file(path) else 1.0) if path != "" else null
 		if lm and not (kname.begins_with("veg_") or kname.begins_with("city_palm")):
 			lm = _with_lods(lm)
 		life_meshes.append(lm)
@@ -276,7 +277,7 @@ func _ready() -> void:
 			var pp := "res://assets/people/%s.glb" % nm.get_slice("@", 0)
 			var tint := "res://assets/people/sfa_%s_t%d.jpg" % [nm.get_slice("@", 0).substr(3), int(nm.get_slice("@", 1)) - 1]
 			if ResourceLoader.exists(pp) and (not nm.contains("@") or ResourceLoader.exists(tint)):
-				var pm := _scene_mesh(pp)
+				var pm := _scene_mesh(pp, Living.WOMAN_TALL if Living.woman_file(pp) else 1.0)
 				if nm.contains("@"):                           # (her colour: the same mesh, its texture another)
 					pm = _retextured(pm, load(tint) as Texture2D)
 				sf_kinds[group].append(life_meshes.size())
@@ -2755,7 +2756,7 @@ static func _retextured(m: Mesh, tex: Texture2D) -> Mesh:
 	return out
 
 
-static func _scene_mesh(path: String) -> Mesh:
+static func _scene_mesh(path: String, tall := 1.0) -> Mesh:
 	if not ResourceLoader.exists(path):
 		return null
 	var sc := (load(path) as PackedScene).instantiate() as Node3D
@@ -2767,6 +2768,7 @@ static func _scene_mesh(path: String) -> Mesh:
 		while nd and nd != sc:
 			xf = (nd as Node3D).transform * xf
 			nd = nd.get_parent()
+		xf = Transform3D(Basis().scaled(Vector3.ONE * tall), Vector3.ZERO) * xf   # (a street woman: taller, sf_living.gd)
 		for si in mi.mesh.get_surface_count():
 			var arr := mi.mesh.surface_get_arrays(si)
 			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
