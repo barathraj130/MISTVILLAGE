@@ -34,7 +34,7 @@ TAKE = "B3_Walk"
 L0, R1, L1 = 199, 262, 322            # the steady cycle: left heel down, right heel down, left heel down again (120 fps)
 PHASE = 0.104                          # (the frames above are where each foot comes to rest; the heel lands ~0.1 of a
                                        #  cycle before: measured, the left foot furthest ahead at t 0.146 unshifted)
-LEAN_OFF = 7.0                         # degrees taken off his recorded forward lean (hips to head ~9: read as a stoop)
+LEAN_OFF = 3.5                         # degrees taken off his recorded forward lean (hips to head ~9: read as a stoop)
 # our pace → (stride a cycle on our legs, S: gait.gd POINTS_PATH; how much of the recorded arm swing)
 PACES = {"LocoSlow": (1.12, 0.7), "LocoWalk": (1.45, 1.0), "LocoFast": (1.80, 1.15)}
 
