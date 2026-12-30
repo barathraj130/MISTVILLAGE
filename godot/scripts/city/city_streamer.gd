@@ -668,7 +668,7 @@ func _build(k: Vector2i) -> void:
 	_props(props, out)
 	_yards(yards, out, land, roads)
 	_forest(k, hn, h, out, fill)
-	_life(life, out, roads)
+	_life(life + out.get("lot_cars", []), out, roads)
 	if _ra_on:
 		_ra_keep(k, out, life)
 	_potholes(roads, out)
@@ -2999,7 +2999,7 @@ func _life(life: Array, out: Dictionary, roads: Array = []) -> void:
 					print("PERSON %s at %.1f,%.1f,%.1f yaw %.2f" % [life_names[kind], v[0], v[1], v[2], v[3]])
 		if (nm0.begins_with("veg_") or nm0.begins_with("city_palm")) and _on_road(v[0], v[2], segs, 0.6):
 			continue                                    # (a tree out in the lanes: not planted)
-		if nm0.begins_with("fleet_") or nm0.begins_with("bike_") or nm0 == "cart":
+		if (nm0.begins_with("fleet_") or nm0.begins_with("bike_") or nm0 == "cart") and v.size() < 6:   # (6: in a lot)
 			v = _park_on_road(v, segs, 1.3 if nm0 == "fleet_lorry" else (0.95 if nm0.begins_with("fleet_") else 0.45))
 		var a := v[3]
 		var x := Vector3(cos(a), 0, sin(a))
@@ -3285,6 +3285,8 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 	var faces := PackedVector3Array()
 	var trees := {}
 	var bikes := {}
+	var lots: Array = []
+	var gate := {}
 	var paints := [Color(0.95, 0.9, 0.82), Color(0.93, 0.6, 0.6), Color(0.62, 0.84, 0.68), Color(0.62, 0.76, 0.92),
 		Color(0.95, 0.85, 0.55), Color(0.88, 0.88, 0.86), Color(0.8, 0.72, 0.9)]
 	for yd in yards:
@@ -3352,13 +3354,35 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 				_quad(skirt, a, b, b + dn, a + dn, nrm, Color(0.5, 0.48, 0.45), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 				_quad(skirt, b, a, a + dn, b + dn, -nrm, Color(0.5, 0.48, 0.45), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 		elif kind == 3 or kind == 5:
+			if not _old_lots:
+				var lp := _lot_poly(p, out)
+				if not lp.is_empty():
+					lp.append(_lot_gate(p, ysegs, lp[1]))
+					lots.append(lp)
+					gate = lp[2]
+					if "--lotlog" in OS.get_cmdline_user_args():
+						print("LOT by %s, %d corners, gate %s" % [lp[1].get("name", ""), (lp[0] as PackedVector2Array).size(), str(gate.get("at", "none"))])
 			var h := 1.5 if kind == 3 else 2.4
 			var th := 0.12
 			var col: Color = paints[int(absf(p[0] * 0.37 + p[2] * 0.91)) % paints.size()] if kind == 3 else Color(0.88, 0.87, 0.83)
 			var along := 0.0
+			var runs: Array = []                          # [a, b]: the wall's straight runs, a gateway left out of one
 			for i in n - 1:
-				var a := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
-				var b := Vector3(p[i * 3 + 3], p[i * 3 + 4], p[i * 3 + 5])
+				var a0 := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
+				var b0 := Vector3(p[i * 3 + 3], p[i * 3 + 4], p[i * 3 + 5])
+				if not gate.is_empty() and int(gate["i"]) == i:
+					var t0: float = gate["t0"]
+					var t1: float = gate["t1"]
+					if t0 > 0.05:
+						runs.append([a0, a0.lerp(b0, t0)])
+					if t1 < 0.95:
+						runs.append([a0.lerp(b0, t1), b0])
+				else:
+					runs.append([a0, b0])
+			gate = {}
+			for run in runs:
+				var a: Vector3 = run[0]
+				var b: Vector3 = run[1]
 				var e := Vector3(b.x - a.x, 0, b.z - a.z)
 				var L := e.length()
 				if L < 0.05:
@@ -3393,6 +3417,10 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 			if not trees.has(tkey):
 				trees[tkey] = []
 			trees[tkey].append(Transform3D(Basis(Vector3.UP, fmod(hsh * 7.0, TAU)).scaled(Vector3(sc, sc, sc)), q))
+	var lot_cars: Array = []
+	for lp in lots:
+		_lot(lp, g, con, faces, bikes, lot_cars)
+	out["lot_cars"] = lot_cars
 	for pair in [["pave_mesh", pav], ["yard_mesh", con], ["skirt_mesh", skirt], ["wall_mesh", wall]]:
 		var t2: Array = pair[1]
 		if (t2[0] as PackedVector3Array).is_empty():
@@ -3441,6 +3469,194 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 		bm2.append(mm)
 	out["bikes"] = bm2
 	out["parked_bikes"] = pb
+
+
+## Parking by the big public places (the user, 2026-12-30, at the private hospital: "why is it empty land, make it
+## vehicle parking, as usually happens in India"): a closed compound wall with no building in it, 25-6000 m², near
+## one of these, is the place's parking: concrete, rows of two-wheelers nose to the wall and down the middle, a row of
+## cars where it's wide enough, some bays empty. (--oldlots: the bare ground, as before)
+const LOT_PLACES := ["hospital", "hospital_private", "mall_avinashi", "mall_sathy", "collectorate", "psg_tech",
+	"codissia", "stadium", "station", "bus_central", "bus_town", "airport"]
+var _old_lots := "--oldlots" in OS.get_cmdline_user_args()
+
+
+## The wall's ground plan as a polygon, if it's a lot (closed, empty, by one of LOT_PLACES); else empty. With it,
+## the landmark's own pad (the building and its front, in the landmark's frame) for keeping vehicles off it.
+func _lot_poly(p: PackedFloat32Array, out: Dictionary) -> Array:
+	var n := p.size() / 3
+	if n < 3:
+		return []
+	var gap := Vector2(p[0] - p[(n - 1) * 3], p[2] - p[(n - 1) * 3 + 2]).length()
+	if gap > 45.0:                                       # (closed, or a U with its open side to the place)
+		return []
+	var poly := PackedVector2Array()
+	var c := Vector2.ZERO
+	for i in (n - 1 if gap < 1.5 else n):
+		poly.append(Vector2(p[i * 3], p[i * 3 + 2]))
+		c += poly[-1]
+	c /= poly.size()
+	var area := 0.0
+	for i in poly.size():
+		area += poly[i].cross(poly[(i + 1) % poly.size()])
+	area = absf(area) * 0.5
+	if area < 250.0 or area > 6000.0:
+		return []
+	var near := {}
+	for lm in landmarks:
+		if String(lm.get("name", "")) in LOT_PLACES and Vector2(float(lm["x"]), float(lm["z"])).distance_to(c) < 110.0:
+			near = lm
+			break
+	if near.is_empty():
+		return []
+	for bi in out.get("bldinfo", []):                   # (a building in it: a house's or a mill's own compound)
+		if Geometry2D.is_point_in_polygon(Vector2((bi[1] as Vector2).x, (bi[1] as Vector2).y), poly):
+			return []
+	return [poly, near]
+
+
+## The lot's way in (the user, 2026-12-30: "give road open", driven to over the open ground): 6 m left out of the
+## wall run nearest a road, where it's nearest; {i: the run, t0, t1: the gap along it, at: its middle}.
+const LOT_GATE := 6.0
+static func _off_pad(lm: Dictionary, q: Vector2, grow: float) -> bool:
+	var pad: Array = lm.get("pad", [-1, 1, -1, 1])
+	var d := (q - Vector2(float(lm["x"]), float(lm["z"]))).rotated(float(lm.get("yaw", 0.0)))
+	return d.x < float(pad[0]) - grow or d.x > float(pad[1]) + grow or d.y < float(pad[2]) - grow or d.y > float(pad[3]) + grow
+
+
+func _lot_gate(p: PackedFloat32Array, segs: Array, lm: Dictionary) -> Dictionary:
+	var n := p.size() / 3
+	var best := INF
+	var out := {}
+	for i in n - 1:
+		var a := Vector2(p[i * 3], p[i * 3 + 2])
+		var b := Vector2(p[i * 3 + 3], p[i * 3 + 5])
+		var L := a.distance_to(b)
+		if L < LOT_GATE + 1.0:
+			continue
+		for k in 9:                                      # (along the run: the point of it nearest a road)
+			var t := lerpf((LOT_GATE * 0.5 + 0.5) / L, 1.0 - (LOT_GATE * 0.5 + 0.5) / L, k / 8.0)
+			var q := a.lerp(b, t)
+			if not _off_pad(lm, q, LOT_GATE):            # (not a run under the place's own building or its front)
+				continue
+			var d := INF
+			for sg in segs:
+				var s0: Vector3 = sg[0]
+				var s1: Vector3 = sg[1]
+				d = minf(d, Geometry2D.get_closest_point_to_segment(q, Vector2(s0.x, s0.z), Vector2(s1.x, s1.z)).distance_to(q))
+			if d < best:
+				best = d
+				out = {"i": i, "t0": t - LOT_GATE * 0.5 / L, "t1": t + LOT_GATE * 0.5 / L, "at": q}
+	return out
+
+
+## Fills the lot: concrete over it (1 m squares on the ground), and its rows of vehicles.
+func _lot(lp: Array, g: Array, con: Array, faces: PackedVector3Array, bikes: Dictionary, cars: Array) -> void:
+	var poly: PackedVector2Array = lp[0]
+	var lm: Dictionary = lp[1]
+	var lpos := Vector2(float(lm["x"]), float(lm["z"]))
+	var pad: Array = lm.get("pad", [-1, 1, -1, 1])
+	var lyaw := float(lm.get("yaw", 0.0))
+	var off_pad := func(q: Vector2) -> bool: return _off_pad(lm, q, 1.5)   # (not on the landmark's building and front)
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q in poly:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var gy := func(x: float, z: float) -> float: return _ground_at(g, x, z) + 0.05
+	for ix in range(floori(lo.x), ceili(hi.x)):
+		for iz in range(floori(lo.y), ceili(hi.y)):
+			if not Geometry2D.is_point_in_polygon(Vector2(ix + 0.5, iz + 0.5), poly):
+				continue
+			var a := Vector3(ix, gy.call(ix, iz), iz)
+			var b := Vector3(ix + 1, gy.call(ix + 1, iz), iz)
+			var c := Vector3(ix + 1, gy.call(ix + 1, iz + 1), iz + 1)
+			var d := Vector3(ix, gy.call(ix, iz + 1), iz + 1)
+			for tri in [[a, c, d], [a, b, c]]:              # (clockwise from above: Godot's front)
+				var vi: int = con[0].size()
+				con[0].append_array(tri)
+				con[1].append_array([Vector3.UP, Vector3.UP, Vector3.UP])
+				con[2].append_array([Color.WHITE, Color.WHITE, Color.WHITE])
+				for v3 in tri:
+					con[3].append(Vector2(v3.x, v3.z) / 2.0)
+					con[4].append(Vector2.ZERO)
+				con[5].append_array([vi, vi + 1, vi + 2])
+				faces.append_array(tri)
+	# its rows: along its longest side, from that wall across to the far one
+	var best := 0.0
+	var dir := Vector2.RIGHT
+	var base := poly[0]
+	for i in poly.size():
+		var e := poly[(i + 1) % poly.size()] - poly[i]
+		if e.length() > best:
+			best = e.length()
+			dir = e.normalized()
+			base = poly[i]
+	var across := Vector2(-dir.y, dir.x)
+	var mid := Vector2.ZERO
+	for q in poly:
+		mid += q
+	mid /= poly.size()
+	if (mid - base).dot(across) < 0.0:
+		across = -across
+	var depth := 0.0
+	for q in poly:
+		depth = maxf(depth, (q - base).dot(across))
+	var gate: Dictionary = lp[2] if lp.size() > 2 else {}
+	var inside := func(q: Vector2, half_len: float, half_w: float) -> bool:   # (the whole vehicle, and a little round it)
+		if not gate.is_empty() and q.distance_to(gate["at"]) < LOT_GATE + half_len + 1.5:
+			return false                                 # (the way in kept clear)
+		for cx in [-1.0, 1.0]:
+			for cz in [-1.0, 1.0]:
+				var k: Vector2 = q + across * (half_len + 0.3) * cx + dir * (half_w + 0.2) * cz
+				if not Geometry2D.is_point_in_polygon(k, poly) or not off_pad.call(k):
+					return false
+		return true
+	var hsh := func(q: Vector2, salt: float) -> float: return fposmod(sin(q.x * 12.9898 + q.y * 78.233 + salt) * 43758.5453, 1.0)
+	var car_kinds: Array = []
+	for nm in ["fleet_hatchback", "fleet_sedan", "fleet_auto"]:
+		var ki := life_names.find(nm)
+		if ki >= 0 and ki < life_meshes.size() and life_meshes[ki] != null:
+			car_kinds.append(ki)
+	var rows: Array = []                                 # [how far across, "bikes" | "cars"]
+	var at := 1.3
+	var row_i := 0
+	while at < depth - 1.0:
+		var cars_here := row_i % 3 == 2 and depth > 14.0 and not car_kinds.is_empty() and at + 5.0 < depth - 1.0
+		if cars_here:
+			rows.append([at + 2.5, "cars"])
+			at += 5.0 + 3.5
+		else:
+			rows.append([at, "bikes"])
+			at += 2.2 + (3.2 if row_i % 2 == 1 else 0.4)   # (two rows back to back, then an aisle)
+		row_i += 1
+	for r in rows:
+		var w: float = r[0]
+		var is_car: bool = r[1] == "cars"
+		var pitch := 2.7 if is_car else 0.85
+		var t := 0.6
+		while t < best:
+			var q := base + dir * t + across * w
+			t += pitch
+			var j: float = hsh.call(q, 1.0)
+			if j < (0.3 if is_car else 0.18):              # (a bay empty)
+				continue
+			if is_car:
+				if not inside.call(q, 2.4, 1.0):
+					continue
+				var ki: int = car_kinds[int(j * 997.0) % car_kinds.size()]
+				var fwd := across if j > 0.6 else -across
+				var yaw := atan2(-fwd.x, fwd.y)
+				var y: float = gy.call(q.x, q.y)
+				cars.append([ki, PackedFloat32Array([q.x, y, q.y, yaw, 1.0, 1.0])])
+			else:
+				if bike_meshes.is_empty() or not inside.call(q, 1.0, 0.35):
+					continue
+				var bi := int(j * 7919.0) % bike_meshes.size()
+				var a3 := Vector3(across.x, 0, across.y)
+				var basis := Basis.looking_at(a3 if j > 0.55 else -a3, Vector3.UP).rotated(Vector3.UP, PI * 0.5 + (j - 0.5) * 0.3)
+				if not bikes.has(bi):
+					bikes[bi] = []
+				bikes[bi].append(Transform3D(basis, Vector3(q.x, gy.call(q.x, q.y) + 0.02, q.y)))
 
 
 ## Parked two-wheelers in a forecourt (shops: 2–5) or a house yard (0–2): a row along the yard's long side, nose
