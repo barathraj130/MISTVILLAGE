@@ -721,6 +721,22 @@ func _pump(cv: CanvasItem, p: Vector2, sc: float, unturn: Transform2D) -> void:
 ## A bus stop's mark at p: a blue disc, a white bus side-on on it (its windows, two wheels), upright on the map.
 const BUS_BLUE := Color(0.2, 0.5, 0.95)
 
+## His own vehicle, while he's on foot: a green disc with a small white car on it.
+var car_at = null                          # Vector2 or null (city_test: set while on foot, his vehicle away from him)
+const CAR_MARK := Color(0.25, 0.75, 0.45)
+func _car_mark(cv: CanvasItem, p: Vector2, sc: float, unturn: Transform2D) -> void:
+	var u := func(v: Vector2) -> Vector2: return p + unturn.basis_xform(v * sc)
+	cv.draw_circle(p, 11.0 * sc, Color(0.06, 0.06, 0.07, 0.9))
+	cv.draw_circle(p, 9.0 * sc, CAR_MARK)
+	var body := PackedVector2Array()
+	for v in [Vector2(-5.5, 2.2), Vector2(-5.5, -0.3), Vector2(-3.2, -0.8), Vector2(-1.8, -3.4), Vector2(2.2, -3.4),
+			Vector2(3.6, -0.8), Vector2(5.5, -0.3), Vector2(5.5, 2.2)]:
+		body.append(u.call(v))
+	cv.draw_colored_polygon(body, Color.WHITE)
+	cv.draw_circle(u.call(Vector2(-3.0, 2.4)), 1.4 * sc, Color(0.08, 0.08, 0.09))
+	cv.draw_circle(u.call(Vector2(3.0, 2.4)), 1.4 * sc, Color(0.08, 0.08, 0.09))
+
+
 func _bus_mark(cv: CanvasItem, p: Vector2, sc: float, unturn: Transform2D) -> void:
 	cv.draw_circle(p, 11.0 * sc, Color(0.06, 0.06, 0.07, 0.9))
 	cv.draw_circle(p, 9.0 * sc, BUS_BLUE)
@@ -906,6 +922,8 @@ func _draw_mini_timed() -> void:
 			_bus_mark(mini, bs, 1.0 / ppm * k, unturn)
 		if bd2 < (stop_near - me).length():
 			stop_near = bs
+	if car_at != null and (car_at - me).length() * ppm < sz.x * 0.5 - 14.0 * _ui:   # (on foot: where his vehicle is)
+		_car_mark(mini, car_at, 1.0 / ppm * k, unturn)
 	if pin != null:
 		mini.draw_circle(pin, 10.0 / ppm, Color(DEST, 0.35))
 		mini.draw_circle(pin, 5.5 / ppm, DEST)
@@ -920,6 +938,9 @@ func _draw_mini_timed() -> void:
 	if stop_near != Vector2.INF and (stop_near - me).length() * ppm > sz.x * 0.5 - 14.0 * _ui:   # (the nearest, off the
 		var sdir: Vector2 = (stop_near - me).normalized().rotated(-head - PI * 0.5)        #  map: on the rim)
 		_bus_mark(mini, mid + sdir * (sz.x * 0.5 - 22.0 * _ui), _ui * 1.5, Transform2D())
+	if car_at != null and (car_at - me).length() * ppm >= sz.x * 0.5 - 14.0 * _ui and (car_at - me).length() < 1500.0:
+		var cdir: Vector2 = (car_at - me).normalized().rotated(-head - PI * 0.5)   # (off the map, not far: on the rim)
+		_car_mark(mini, mid + cdir * (sz.x * 0.5 - 22.0 * _ui), _ui * 1.5, Transform2D())
 	_arrow(mini, mid, face - head - PI * 0.5, 14.0 * _ui)
 	var dist := ""
 	if pin != null:

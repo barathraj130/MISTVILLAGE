@@ -3418,9 +3418,11 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 				trees[tkey] = []
 			trees[tkey].append(Transform3D(Basis(Vector3.UP, fmod(hsh * 7.0, TAU)).scaled(Vector3(sc, sc, sc)), q))
 	var lot_cars: Array = []
+	var lot_bays: Array = []
 	for lp in lots:
-		_lot(lp, g, con, faces, bikes, lot_cars)
+		_lot(lp, g, con, faces, bikes, lot_cars, lot_bays)
 	out["lot_cars"] = lot_cars
+	out["lot_bays"] = lot_bays
 	for pair in [["pave_mesh", pav], ["yard_mesh", con], ["skirt_mesh", skirt], ["wall_mesh", wall]]:
 		var t2: Array = pair[1]
 		if (t2[0] as PackedVector3Array).is_empty():
@@ -3550,7 +3552,7 @@ func _lot_gate(p: PackedFloat32Array, segs: Array, lm: Dictionary) -> Dictionary
 
 
 ## Fills the lot: concrete over it (1 m squares on the ground), and its rows of vehicles.
-func _lot(lp: Array, g: Array, con: Array, faces: PackedVector3Array, bikes: Dictionary, cars: Array) -> void:
+func _lot(lp: Array, g: Array, con: Array, faces: PackedVector3Array, bikes: Dictionary, cars: Array, bays: Array) -> void:
 	var poly: PackedVector2Array = lp[0]
 	var lm: Dictionary = lp[1]
 	var lpos := Vector2(float(lm["x"]), float(lm["z"]))
@@ -3602,6 +3604,20 @@ func _lot(lp: Array, g: Array, con: Array, faces: PackedVector3Array, bikes: Dic
 	for q in poly:
 		depth = maxf(depth, (q - base).dot(across))
 	var gate: Dictionary = lp[2] if lp.size() > 2 else {}
+	if not gate.is_empty():                              # (his bay: inside the way in, a little to one side, facing
+		var gin: Vector2 = (mid - (gate["at"] as Vector2)) #  out, kept clear; hospital.gd parks his vehicle in it)
+		var wall_d: Vector2 = Vector2.ZERO
+		for i in poly.size():
+			var e2 := poly[(i + 1) % poly.size()] - poly[i]
+			if Geometry2D.get_closest_point_to_segment(gate["at"], poly[i], poly[(i + 1) % poly.size()]).distance_to(gate["at"]) < 0.5:
+				wall_d = e2.normalized()
+				break
+		var nin := Vector2(-wall_d.y, wall_d.x) if wall_d != Vector2.ZERO else gin.normalized()
+		if nin.dot(gin) < 0.0:
+			nin = -nin
+		var bq: Vector2 = (gate["at"] as Vector2) + nin * 5.0 + wall_d * 2.0
+		if Geometry2D.is_point_in_polygon(bq, poly):
+			bays.append([Vector3(bq.x, gy.call(bq.x, bq.y), bq.y), Vector3(-nin.x, 0.0, -nin.y), String(lm.get("name", ""))])
 	var inside := func(q: Vector2, half_len: float, half_w: float) -> bool:   # (the whole vehicle, and a little round it)
 		if not gate.is_empty() and q.distance_to(gate["at"]) < LOT_GATE + half_len + 1.5:
 			return false                                 # (the way in kept clear)
@@ -3645,7 +3661,7 @@ func _lot(lp: Array, g: Array, con: Array, faces: PackedVector3Array, bikes: Dic
 					continue
 				var ki: int = car_kinds[int(j * 997.0) % car_kinds.size()]
 				var fwd := across if j > 0.6 else -across
-				var yaw := atan2(-fwd.x, fwd.y)
+				var yaw := atan2(fwd.y, fwd.x)              # (the model's length is its own x: nose-in, side by side)
 				var y: float = gy.call(q.x, q.y)
 				cars.append([ki, PackedFloat32Array([q.x, y, q.y, yaw, 1.0, 1.0])])
 			else:
@@ -4318,6 +4334,7 @@ func _instance(k: Vector2i, d: Dictionary) -> void:
 	node.set_meta("roads", d["roads_raw"])
 	node.set_meta("walks", d.get("walks_raw", []))
 	node.set_meta("spots", d.get("spots", []))
+	node.set_meta("lot_bays", d.get("lot_bays", []))
 	node.set_meta("shelters", d.get("shelters", []))
 	node.set_meta("signals", d.get("signals", []))
 	node.set_meta("bldinfo", d.get("bldinfo", []))

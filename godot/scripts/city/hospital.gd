@@ -231,6 +231,10 @@ func admit(why: String, how_bad := 0.5, short := false) -> void:
 		city.doors.inside["pos"].y = gy
 	_park_at(dp, Vector3(sn, 0, c), gy)
 	_bill(h, why, days)
+	if city.car and city.get("hud") and city.hud.has_method("say"):   # (where his vehicle is: on the map too)
+		var vk := str(city.car.get("vehicle"))
+		var what: String = "scooter" if vk.contains("scooter") else ("motorcycle" if city.car.get("two_wheeler") else ("auto" if vk == "auto" else "car"))
+		city.hud.say("", ("Your %s is in the hospital parking." if parked_in_lot else "Your %s is parked on the street outside.") % what, 6.0)
 	life.save()
 	if city.get("story") and city.story.has_method("note_health"):
 		city.story.note_health()
@@ -316,6 +320,9 @@ func _the_108(at: Vector3, eye: Camera3D = null, path: Array = []) -> void:
 
 ## His car (or scooter) waiting outside the hospital: Amma had someone bring it round (left where he went down, two
 ## kilometres off, the street there unloads under it and it falls through the world).
+var parked_in_lot := false
+
+
 func _park_at(door: Vector3, out: Vector3, gy: float) -> void:
 	var car = city.car
 	if car == null:
@@ -326,9 +333,15 @@ func _park_at(door: Vector3, out: Vector3, gy: float) -> void:
 	var p := door + out * 9.0 + out.cross(Vector3.UP).normalized() * 5.0
 	var along := -out.cross(Vector3.UP).normalized()
 	var kerb := _kerb_near(door)
-	if not kerb.is_empty():
+	var bay := _bay_near(door)                           # (the hospital's own parking, if it has one: in its bay by the
+	if not bay.is_empty():                               #  way in, facing out, the user 2026-12-30: "he should be inside
+		p = bay["at"]                                    #  the hospital and come to the parking and take the vehicle")
+		along = bay["out"]
+		kerb = bay
+	elif not kerb.is_empty():
 		p = kerb["at"]
 		along = kerb["along"]
+	parked_in_lot = not bay.is_empty()
 	var y: float = NAN
 	if city.streamer:
 		y = city.streamer.ground_near(p.x, door.y + 2.0, p.z, 1.5, 6.0)
@@ -346,7 +359,26 @@ func _park_at(door: Vector3, out: Vector3, gy: float) -> void:
 		city._park_t = 3.0
 	if _shots != "":                                     # (testing: a picture of it standing there, settled)
 		_parked_shot.call_deferred(car)
-	print("HOSPITAL the %s parked at the kerb at %.0f,%.0f%s" % [car.vehicle, p.x, p.z, "" if not kerb.is_empty() else " (no street near: by the door)"])
+	print("HOSPITAL the %s parked %s at %.0f,%.0f%s" % [car.vehicle, "in the parking" if parked_in_lot else "at the kerb", p.x, p.z,
+		"" if not kerb.is_empty() else " (no street near: by the door)"])
+
+
+## The bay by the way in of the parking lot nearest the door (city_streamer _lot), within 150 m; {at, out}.
+func _bay_near(at: Vector3) -> Dictionary:
+	var best := 150.0
+	var out := {}
+	if city.streamer == null:
+		return out
+	for k in city.streamer.loaded:
+		var node: Node3D = city.streamer.loaded[k]
+		if node == null or not is_instance_valid(node):
+			continue
+		for b in node.get_meta("lot_bays", []):
+			var d: float = Vector2((b[0] as Vector3).x - at.x, (b[0] as Vector3).z - at.z).length()
+			if d < best:
+				best = d
+				out = {"at": b[0], "out": b[1]}
+	return out
 
 
 func _parked_shot(car: Node3D) -> void:

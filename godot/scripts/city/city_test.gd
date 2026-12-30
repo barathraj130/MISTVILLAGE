@@ -509,6 +509,11 @@ func _ready() -> void:
 		car.freeze = true
 		add_child(car)
 		car.global_position = Vector3(0, 600, 0)
+		for a0 in OS.get_cmdline_user_args():           # (testing: --startat=x,z: the car starts there)
+			if a0.begins_with("--startat="):
+				var sxz := a0.get_slice("=", 1).split(",")
+				spawn = Vector3(float(sxz[0]), 0.0, float(sxz[1]))
+				car.global_position = Vector3(spawn.x, 600, spawn.z)
 		driving = true
 		streamer.target = car
 		traffic = CityTraffic.new()
@@ -3180,6 +3185,9 @@ func _process_timed(dt: float) -> void:
 	if lk and not _l_down and walker:
 		_toggle_torch()
 	_l_down = lk
+	if map:                                                   # (on foot, his vehicle more than 12 m off: on the minimap)
+		var away: bool = walker != null and car != null and is_instance_valid(car) and car.global_position.distance_to(walker.global_position) > 12.0
+		map.car_at = Vector2(car.global_position.x, car.global_position.z) if away else null
 	if _torch and (walker == null or not is_instance_valid(_torch)):
 		_torch = null
 	_unstick(get_process_delta_time())
