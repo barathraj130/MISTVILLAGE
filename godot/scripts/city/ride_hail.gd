@@ -13,6 +13,9 @@ const Occupants := preload("res://scripts/drive/occupants.gd")
 const SPEED := 11.0                        # m/s up the road (~40 km/h)
 const AVG := 6.5                           # m/s over a whole trip, signals and all: the clock's
 const WALK := 250.0                        # (closer than this: walk)
+const PICKUP := ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service"]
+	# (it comes to the road he's on, a lane or a compound's drive too: the user, 2026-12-30, "auto/cab should come to
+	#  my place where I am"; the bus's own kinds left those out and sent it to a main road up to 140 m off)
 
 var city
 var busy := false
@@ -113,7 +116,7 @@ func book(k: String) -> String:
 	var bus = _bus()
 	if bus == null:
 		return L("No rides here", "இங்க வண்டி இல்ல")
-	_stop = bus._make_stop([], w.global_position)
+	_stop = bus._make_stop([], w.global_position, PICKUP)
 	if _stop.is_empty():
 		return L("No road near you", "பக்கத்துல ரோடு இல்ல")
 	kind = k
@@ -126,8 +129,15 @@ func book(k: String) -> String:
 	_t = float(eta_min) * (1.0 if _test else 3.0)
 	city.hud.warn(L("Your %s is %d min away. Wait by the road." % [_kname(), eta_min],
 		"உங்க %s %d நிமிஷத்துல வரும். ரோட்டு ஓரத்துல நில்லுங்க." % [_kname(), eta_min]), 4.0)
-	print("RIDE booked %s, fare %d, %.0f m by road, at (%.0f, %.0f)" % [k, fare, trip_m(), _stop["pos"].x, _stop["pos"].z])
+	print("RIDE booked %s, fare %d, %.0f m by road, at (%.0f, %.0f), it stops %.1f m from him" % [k, fare, trip_m(),
+		_stop["pos"].x, _stop["pos"].z, Vector2(_stop["at"].x - w.global_position.x, _stop["at"].z - w.global_position.z).length()])
 	return ""
+
+
+func _dist() -> float:
+	if _veh == null or city.walker == null:
+		return INF
+	return Vector2(_veh.global_position.x - city.walker.global_position.x, _veh.global_position.z - city.walker.global_position.z).length()
 
 
 func _kname() -> String:
@@ -140,6 +150,10 @@ func label() -> String:
 		"waiting", "coming":
 			return L("Your %s is coming · E: cancel" % _kname(), "உங்க %s வருது · E: வேண்டாம்" % _kname())
 		"here":
+			var d := _dist()
+			if d > 7.0:                                  # (it's on the road nearest him: he walks to it)
+				return L("Your %s is waiting by the road, %d m · walk to it" % [_kname(), int(d)],
+					"உங்க %s ரோட்டு ஓரத்துல காத்திருக்கு, %d மீ · அங்க போங்க" % [_kname(), int(d)])
 			return L("E: get in the %s (₹%d)" % [_kname(), fare], "E: %s-ல ஏறுங்க (₹%d)" % [_kname(), fare])
 		"riding":
 			return L("In the %s to your %s · E: on till there" % [_kname(), what()], "%s-ல உங்க %s கிட்ட · E: அங்க வரை" % [_kname(), what()])
@@ -152,7 +166,8 @@ func press() -> void:
 			_cancel()
 			city.hud.warn(L("Ride cancelled", "சவாரி ரத்து"), 2.5)
 		"here":
-			_board()
+			if _dist() <= 7.0:
+				_board()
 		"riding":
 			_drop()
 
@@ -229,13 +244,13 @@ func _process(dt: float) -> void:
 			_put(_s)
 			if _s >= _s_stop - 0.05 or (ahead < 7.0 and _speed < 0.3):
 				state = "here"
-				_t = 60.0
+				_t = 90.0
 				city.hud.warn(L("Driver: Vaanga sir, %s thaane?" % what(), "டிரைவர்: வாங்க சார், %s தானே?" % what()), 3.0)
 				print("RIDE here")
 		"here":
 			_t -= dt
 			var w: Node3D = city.walker
-			if _t <= 0.0 or w == null or Vector2(w.global_position.x - _veh.global_position.x, w.global_position.z - _veh.global_position.z).length() > 25.0:
+			if _t <= 0.0 or w == null or Vector2(w.global_position.x - _veh.global_position.x, w.global_position.z - _veh.global_position.z).length() > 60.0:
 				print("RIDE left without him")
 				city.hud.warn(L("The %s went: you weren't there" % _kname(), "நீங்க இல்லாததால %s போயிடுச்சு" % _kname()), 3.0)
 				_go_off()
@@ -261,6 +276,32 @@ func _process(dt: float) -> void:
 				busy = false
 	if bus and busy and state in ["waiting", "coming", "here", "riding"]:
 		bus._block_phone(true)
+	_marker(state in ["coming", "here"] and _veh != null and city.walker != null)
+
+
+## A yellow mark over it, coming and waiting: its kind and how far (drawn through everything, as his own vehicle's).
+var _mark: Label3D
+func _marker(on: bool) -> void:
+	if not on:
+		if _mark and is_instance_valid(_mark):
+			_mark.visible = false
+		return
+	if _mark == null or not is_instance_valid(_mark):
+		_mark = Label3D.new()
+		_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_mark.no_depth_test = true
+		_mark.fixed_size = true
+		_mark.pixel_size = 0.0011
+		_mark.font_size = 40
+		_mark.outline_size = 12
+		_mark.modulate = Color(1.0, 0.82, 0.15)
+		_mark.outline_modulate = Color(0.05, 0.04, 0.0, 0.9)
+		_mark.render_priority = 10
+		add_child(_mark)
+	_mark.visible = true
+	var d: float = _veh.global_position.distance_to(city.walker.global_position)
+	_mark.text = "%s · %d m\n▼" % [_kname().capitalize(), int(d)]
+	_mark.global_position = _veh.global_position + Vector3(0, 2.6, 0)
 
 
 func _cancel() -> void:
@@ -336,7 +377,7 @@ func _drop() -> void:
 		await get_tree().create_timer(0.5).timeout
 		waited += 0.5
 		if not is_nan(city.streamer.height_at(dest.x, dest.z)):
-			stop = _bus()._make_stop([], dest)
+			stop = _bus()._make_stop([], dest, PICKUP)
 			break
 	var at: Vector3
 	var look: Vector3 = dest
@@ -390,6 +431,13 @@ func _run_test() -> void:
 		city.toggle_on_foot()
 		await tree.create_timer(3.0).timeout
 	var w: Node3D = city.walker
+	for a0 in OS.get_cmdline_user_args():                # (--hailat=x,z: he stands there to book)
+		if a0.begins_with("--hailat="):
+			var xz := a0.get_slice("=", 1).split(",")
+			var gy: float = city.streamer.height_at(float(xz[0]), float(xz[1]))
+			if not is_nan(gy):
+				w.global_position = Vector3(float(xz[0]), gy + 0.3, float(xz[1]))
+				await tree.create_timer(2.0).timeout
 	var far: Vector3 = w.global_position + Vector3(1100, 0, 900)   # (his vehicle, far off: frozen in the air there)
 	city.car.freeze = true
 	city.car.global_position = far + Vector3(0, 30, 0)
@@ -408,6 +456,10 @@ func _run_test() -> void:
 			await snap.call("coming")
 	await tree.create_timer(0.5).timeout
 	print("RIDE test line: \"%s\"" % label())
+	if _dist() > 7.0:                                    # (testing: walked to it)
+		city.walker.global_position = _veh.global_position + _veh.global_basis.x * 2.0 + Vector3.UP * 0.5
+		await tree.create_timer(1.0).timeout
+		print("RIDE test line by it: \"%s\"" % label())
 	await snap.call("here")
 	press()
 	await tree.create_timer(4.0).timeout

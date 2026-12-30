@@ -227,7 +227,7 @@ func _shelter_near(p: Vector3) -> Array:
 
 ## The road beside where he stands (a shelter, or the drop): its nearest piece, the way along it that has `side` on
 ## its left (traffic keeps left), where the bus stands in the lane, and the way up to it and on past it.
-func _make_stop(sh: Array, side: Vector3) -> Dictionary:
+func _make_stop(sh: Array, side: Vector3, kinds: Array = ROAD_KINDS) -> Dictionary:
 	var at: Vector3 = sh[0] if not sh.is_empty() else side
 	var best := {}
 	var bd := 30.0 if not sh.is_empty() else 140.0
@@ -236,7 +236,7 @@ func _make_stop(sh: Array, side: Vector3) -> Dictionary:
 		if not is_instance_valid(n):
 			continue
 		for r in (n as Node3D).get_meta("roads", []):
-			if not str(r["c"]) in ROAD_KINDS:
+			if not str(r["c"]) in kinds:
 				continue
 			var p: PackedFloat32Array = r["p"]
 			var cnt := p.size() / 3
@@ -266,12 +266,12 @@ func _make_stop(sh: Array, side: Vector3) -> Dictionary:
 	if int(r["o"]) == 1 and left.dot(at - best["q"]) < 0.0:   # (one way, the stop on its right: the right kerb)
 		lane = -lane
 	# the way: back up the road 90 m (where it comes from), the stop, then on past it 300 m
-	var pts := _walk(r, i, -dir, best["q"], 90.0)
+	var pts := _walk(r, i, -dir, best["q"], 90.0, kinds)
 	pts.reverse()
 	var s_stop := 0.0
 	for k2 in range(1, pts.size()):
 		s_stop += pts[k2 - 1].distance_to(pts[k2])
-	var on := _walk(r, i, dir, best["q"], 300.0)
+	var on := _walk(r, i, dir, best["q"], 300.0, kinds)
 	for k2 in range(1, on.size()):
 		pts.append(on[k2])
 	var path := _offset(pts, lane)
@@ -282,7 +282,7 @@ func _make_stop(sh: Array, side: Vector3) -> Dictionary:
 
 ## Points along road piece r from q (on segment i), going dir (+1 up its points, -1 down), for `need` metres; at
 ## its end, on along the piece that carries on from there most nearly straight.
-func _walk(r: Dictionary, i: int, dir: int, q: Vector3, need: float) -> PackedVector3Array:
+func _walk(r: Dictionary, i: int, dir: int, q: Vector3, need: float, kinds: Array = ROAD_KINDS) -> PackedVector3Array:
 	var out := PackedVector3Array([q])
 	var got := 0.0
 	var p: PackedFloat32Array = r["p"]
@@ -310,7 +310,7 @@ func _walk(r: Dictionary, i: int, dir: int, q: Vector3, need: float) -> PackedVe
 			if not is_instance_valid(n):
 				continue
 			for r2 in (n as Node3D).get_meta("roads", []):
-				if not str(r2["c"]) in ROAD_KINDS:
+				if not str(r2["c"]) in kinds:
 					continue
 				var p2: PackedFloat32Array = r2["p"]
 				var c2 := p2.size() / 3
