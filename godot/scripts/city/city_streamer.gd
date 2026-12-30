@@ -5192,7 +5192,9 @@ func _landmarks(k: Vector2i, node: Node3D) -> void:
 			l.double_sided = false
 			sc.add_child(l)
 		if lm.has("door") and lm.has("room") and not _old_doors:
-			_landmark_door(sc, lm)
+			_landmark_door(sc, Vector3(float(lm["door"][0]), 0.0, -float(lm["door"][1])), "ENTRANCE")
+			for d2 in lm.get("doors", []):               # (more ways in: [x, d, sign], as "door"; the Kongu
+				_landmark_door(sc, Vector3(float(d2[0]), 0.0, -float(d2[1])), str(d2[2]))   #  hospital's emergency porch)
 
 
 ## The way in at a landmark's door (the user, 2026-12-30: "give opening to the door, opening to the hospital": its
@@ -5200,7 +5202,7 @@ func _landmarks(k: Vector2i, node: Node3D) -> void:
 ## a lit panel over them and the doors' handles; on the landmark's front (+Z of its own frame). (--olddoors: none)
 var _old_doors := "--olddoors" in OS.get_cmdline_user_args()
 static var _door_mats: Array = []
-func _landmark_door(sc: Node3D, lm: Dictionary) -> void:
+func _landmark_door(sc: Node3D, at: Vector3, text: String) -> void:
 	if _door_mats.is_empty():
 		var glass := StandardMaterial3D.new()
 		glass.albedo_color = Color(0.1, 0.16, 0.2)
@@ -5221,7 +5223,6 @@ func _landmark_door(sc: Node3D, lm: Dictionary) -> void:
 		inside.emission = Color(0.9, 0.8, 0.6)
 		inside.emission_energy_multiplier = 0.6
 		_door_mats = [glass, frame, lit, inside]
-	var at := Vector3(float(lm["door"][0]), 0.0, -float(lm["door"][1]))
 	var root := Node3D.new()
 	root.name = "Door"
 	root.position = at
@@ -5247,7 +5248,7 @@ func _landmark_door(sc: Node3D, lm: Dictionary) -> void:
 		box.call(Vector3(0.04, 0.9, 0.05), Vector3(x, 1.1, 0.14), _door_mats[1])
 	box.call(Vector3(W + 0.4, 0.45, 0.1), Vector3(0, H + 0.4, 0.1), _door_mats[2])                  # the lit panel
 	var sign := Label3D.new()                                                                     # and on it
-	sign.text = "ENTRANCE"                                    # (the 3D font has no Tamil letters)
+	sign.text = text                                          # (the 3D font has no Tamil letters)
 	sign.font_size = 64
 	sign.pixel_size = 0.0045
 	sign.outline_size = 0

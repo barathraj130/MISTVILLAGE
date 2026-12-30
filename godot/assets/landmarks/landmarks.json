@@ -660,6 +660,7 @@
  },
  {
   "name": "hospital_private",
+  "doors": [[24, -18.2, "EMERGENCY"]],
   "glb": "res://assets/landmarks/hospital_private.glb",
   "x": 7882.6,
   "y": 431.0,
