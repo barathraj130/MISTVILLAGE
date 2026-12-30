@@ -526,7 +526,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -2911,12 +2911,30 @@ func _health_test_go(dir: String) -> void:
 
 
 var _health_test := false
+func _through_ground_go() -> void:
+	await get_tree().create_timer(25.0).timeout
+	if walker == null:
+		print("THROUGH no walker"); return
+	var was: Vector3 = walker.global_position
+	walker.global_position = was + Vector3(0, -12.0, 0)
+	walker.reset_physics_interpolation()
+	print("THROUGH dropped him 12 m under the ground at %.0f,%.0f (stood y %.1f)" % [was.x, was.z, was.y])
+	await get_tree().create_timer(6.0).timeout
+	var y: float = streamer.ground_near(walker.global_position.x, walker.global_position.y, walker.global_position.z, 1.0, 2.0)
+	print("THROUGH after: y %.1f, ground under him %.1f, moved %.1f m" % [walker.global_position.y, y, Vector2(walker.global_position.x - was.x, walker.global_position.z - was.z).length()])
+	get_viewport().get_texture().get_image().save_jpg("/private/tmp/claude-501/s/526538598278/scratchpad/through.jpg", 0.85)
+	get_tree().quit()
+
+
 func _process(dt: float) -> void:
 	if not _chase_shot:
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--chaseshot="):
 				_chase_shot = true
 				_chase_shot_go.call_deferred(a.get_slice("=", 1))
+			if a == "--throughground" and not _health_test:   # (testing: he's dropped under the ground: rescue_fallen)
+				_health_test = true
+				_through_ground_go.call_deferred()
 			if a == "--peoplesizes" and not _health_test:
 				_health_test = true
 				add_child(load("res://tests/people_size_probe.gd").new())
@@ -3050,6 +3068,27 @@ var _park_t := 0.0
 var _old_chase := "--oldchase" in OS.get_cmdline_user_args()
 const SfLiving := preload("res://scripts/city/sf_living.gd")
 const WaterPhys := preload("res://scripts/physics/water_physics.gd")
+
+
+## He's been falling for seconds with nothing under him: through the ground (player.gd). Back where he last stood,
+## or, if that's no ground either, at the kerb of the street nearest it, on his feet.
+func rescue_fallen(p: CharacterBody3D) -> void:
+	var at: Vector3 = p.last_floor if p.last_floor != Vector3.INF else p.global_position
+	var y: float = streamer.ground_near(at.x, at.y + 1.0, at.z, 1.5, 3.0) if streamer else NAN
+	var why := "where he last stood"
+	if is_nan(y) and hospital:
+		var kerb: Dictionary = hospital._kerb_near(at)
+		if not kerb.is_empty():
+			at = kerb["at"]
+			why = "at the street's kerb"
+		y = streamer.height_at(at.x, at.z) if streamer else NAN
+	if is_nan(y):
+		y = at.y
+	print("FELL through the ground at %.0f,%.0f (y %.1f, last stood %.0f,%.0f y %.1f): back %s at %.0f,%.0f y %.1f" % [
+		p.global_position.x, p.global_position.z, p.global_position.y, p.last_floor.x, p.last_floor.z, p.last_floor.y, why, at.x, at.z, y])
+	p.velocity = Vector3.ZERO
+	p.global_position = Vector3(at.x, y + 0.3, at.z)
+	p.reset_physics_interpolation()
 
 
 func _settle_parked() -> void:

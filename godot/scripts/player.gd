@@ -86,6 +86,8 @@ var _down_t := 0.0
 var _stumble := 0.0                 # seconds still catching himself
 var _stumble_dir := Vector3.ZERO
 var _fall_vy := 0.0                 # how fast he was falling, the frame before he landed
+var _air_t := 0.0                   # falling this long with nothing under him: through the ground (city rescue_fallen)
+var last_floor := Vector3.INF       # where he last stood, every half second
 const COM := 0.95                   # his centre of mass over his feet, metres (the pendulum's length)
 signal fell                         # (on the ground: someone may come and help)
 
@@ -512,6 +514,18 @@ func _physics_process_timed(delta: float) -> void:
 			knock(fwd.normalized() * 1.6)
 			_harm(3.0, "fall")
 		_fall_vy = 0.0
+	if is_on_floor():
+		_air_t = 0.0
+		if Engine.get_physics_frames() % 30 == 0:
+			last_floor = global_position
+	elif velocity.y < -3.0:
+		_air_t += delta
+		# (the user, 2026-12-30, "he's floating": he'd gone through the ground at the city's edge and was falling under
+		#  it, the hills' trees overhead; only 400 m below sea level put him back, and that at the game's start)
+		if _air_t > 2.5 and get_tree().current_scene.has_method("rescue_fallen"):
+			_air_t = 0.0
+			_fall_vy = 0.0
+			get_tree().current_scene.rescue_fallen(self)
 	if global_position.y < -400.0:         # fell off the world
 		_respawn()
 	_animate(delta)
