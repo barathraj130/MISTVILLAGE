@@ -186,7 +186,7 @@ func _scan() -> void:
 		if nm.ends_with("_walk") or nm.contains("schoolboy"):
 			hidden[c[1]] = {"mms": c[2], "i": c[3], "xf": c[4]}
 			_set_xf(c[2], c[3], Transform3D(Basis().scaled(Vector3.ZERO), c[4].origin))
-		elif live.size() < _budget():
+		elif live.size() < _budget() or (float(c[0]) < 25.0 and _make_room(me, float(c[0]), cam)):
 			_bring(c[1], c[2], c[3], c[4], nm)
 	for key in live.keys():                               # far now, or its tile gone: back to a figure
 		var p: Dictionary = live[key]
@@ -198,6 +198,24 @@ func _scan() -> void:
 			_set_xf(h["mms"], h["i"], h["xf"])
 			hidden.erase(key)
 	_pair_up()
+
+
+## All of them alive already, and a figure only d away left a statue (the user, 2026-12-30: "the npc standing still",
+## a few metres from him while the ones alive were 30-55 m off): the farthest alive put back to make room, if it's
+## at least 15 m further than the newcomer and out of view or far enough not to be seen going still.
+func _make_room(me: Vector3, d: float, cam: Camera3D) -> bool:
+	var far_key := ""
+	var far_d := d + 15.0
+	for key in live:
+		var o: Vector3 = live[key]["xf"].origin
+		var od := o.distance_to(me)
+		if od > far_d and (od > SEEN_OK or cam == null or not cam.is_position_in_frustum(o + Vector3.UP)):
+			far_d = od
+			far_key = key
+	if far_key == "":
+		return false
+	_put_back(far_key)
+	return true
 
 
 ## Where he is: on foot, him; in a vehicle, the vehicle (testing --livingview: the camera).

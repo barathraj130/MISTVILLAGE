@@ -1976,7 +1976,7 @@ func set_delivery_bag(on: bool) -> void:
 		var sp: Dictionary = SPECS[vehicle]
 		var hip: Vector3 = sp.get("hip", Vector3(0, 0.9, -0.15))
 		var mb := MB.new()
-		var c := Vector3(0, hip.y + 0.42, hip.z - 0.27)          # on his back, above the hips
+		var c := Vector3.ZERO                                     # (placed by _bag_place: his back, or the seat)
 		mb.box(Transform3D(Basis(), c), Vector3(0.4, 0.42, 0.24), Color(0.55, 0.07, 0.06))
 		mb.box(Transform3D(Basis(), c + Vector3(0, 0.15, 0)), Vector3(0.41, 0.015, 0.245), Color(0.35, 0.35, 0.36))
 		for x in [-0.12, 0.12]:
@@ -1989,6 +1989,17 @@ func set_delivery_bag(on: bool) -> void:
 		_bag = mi
 	if _bag:
 		_bag.visible = on
+		_bag_place()
+
+
+## The bag on his back while he rides; off the scooter, set down on the seat behind where he sat, strapped to it
+## (the user, 2026-12-30: "bag standing in air": it stayed where his back had been).
+func _bag_place() -> void:
+	if _bag == null or not _bag.visible:
+		return
+	var hip: Vector3 = SPECS[vehicle].get("hip", Vector3(0, 0.9, -0.15))
+	var on_him: bool = _rider != null and is_instance_valid(_rider) and _rider.visible
+	_bag.position = Vector3(0, hip.y + 0.42, hip.z - 0.27) if on_him else Vector3(0, hip.y + 0.17, hip.z - 0.12)
 
 
 func set_cockpit(on: bool) -> void:
@@ -2937,6 +2948,7 @@ func _process(delta: float) -> void:
 
 func _process_body(delta: float) -> void:
 	honked = false
+	_bag_place()
 	if not autopilot and Input.is_action_just_pressed("horn"):
 		honk()
 	if not autopilot and Input.is_action_just_pressed("headlights"):

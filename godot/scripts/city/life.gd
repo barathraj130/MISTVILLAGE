@@ -74,7 +74,7 @@ var city                             # city_test.gd: walker, car, fines, hud, st
 var stress := STRESS0
 var energy := 70.0
 var tiredness := 30.0
-var hurt := 0.0                      # bruises and worse (0..100): crashes, falls; first aid, a doctor, time heal it
+var hurt := 0.0                      # bruises and worse (0..100): crashes, falls; first aid or a doctor heal it, not time
 var busy := false                    # an outing (or sleep) under way: the doors and the walker wait
 var _money := -1
 var _challans := -1
@@ -146,7 +146,9 @@ func _process_timed(dt: float) -> void:
 	tiredness = clampf(tiredness + (TIRED_PER_HOUR + (DRIVING_EXTRA if driving else 0.0)) * hours, 0.0, 100.0)
 	if energy <= 0.0:
 		add_stress(4.0 * hours)
-	hurt = clampf(hurt - 1.5 * hours, 0.0, 100.0)    # (it mends by itself, slowly: a day and a half for a bad fall)
+	# (hurt doesn't mend by itself: a medical shop's first aid, bandage, paracetamol or balm (bag.gd), or a doctor at a
+	#  hospital (DOINGS "heal"), or a stay in one. The user, 2026-12-30: "to regain his health make him go to hospital
+	#  or pharmacy/medical")
 	if hurt > 30.0:
 		add_stress(1.5 * hours * hurt / 100.0)
 	if f.sim.money != _money:                         # money in or out
@@ -165,7 +167,7 @@ func _process_timed(dt: float) -> void:
 	_nag(dt, "food", energy < 25.0, "Karthik is hungry. Time to eat something.")
 	_nag(dt, "sleep", tiredness > 80.0, "Karthik needs sleep: home, or a hotel.")
 	_nag(dt, "stress", stress > 75.0, "Karthik is stressed. A match or a film?")
-	_nag(dt, "hurt", hurt > 40.0, "Karthik is hurt. First aid (a medical shop), or a doctor.")
+	_nag(dt, "hurt", hurt > 40.0, "Karthik is hurt: first aid from a medical shop, or a doctor at a hospital.", true)
 	if tiredness >= 100.0:
 		if city.walker and not _story_busy():           # on his feet: he drops off where he is
 			collapse()
@@ -183,9 +185,10 @@ func _process_timed(dt: float) -> void:
 		body.lids_hold = 0.0
 
 
-func _nag(dt: float, key: String, on: bool, text: String) -> void:
+func _nag(dt: float, key: String, on: bool, text: String, always := false) -> void:
 	_warn[key] = float(_warn.get(key, 0.0)) - dt
-	if on and _warn[key] <= 0.0 and show_meters:          # (otherwise his body says it: body.gd)
+	if on and _warn[key] <= 0.0 and (show_meters or always):   # (otherwise his body says it: body.gd; hurt, always:
+		#  only a medical shop or a hospital mends it, so where to go is said)
 		_warn[key] = 180.0
 		city.hud.warn(text, 5.0)
 
