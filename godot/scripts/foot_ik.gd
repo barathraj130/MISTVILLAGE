@@ -33,7 +33,10 @@ var _lock := {"l": Vector3.INF, "r": Vector3.INF}   # where each foot landed (wo
 var _lock_w := {"l": 0.0, "r": 0.0}
 var _lock_b := {"l": Basis(), "r": Basis()}          # (turning or standing: the way a held foot lay when it landed, world)
 var _let_go := {"l": Vector3.INF, "r": Vector3.INF}   # where a foot was held as it was let go
-var _stretched := {"l": false, "r": false}           # let go for stretching: not held again till it has lifted
+var _stretched := {"l": false, "r": false}
+var _prev_t := {"l": Vector3.INF, "r": Vector3.INF}
+const SETTLE_V := 0.5
+var _old_settle := "--oldsettle" in OS.get_cmdline_user_args()           # let go for stretching: not held again till it has lifted
 var _ik_w := 0.0                     # the leg IK's influence, eased
 var align: Node                      # foot_align.gd, after the leg IK
 var _floor_w := 0.0                  # on the ground (any pace): his feet kept out of it
@@ -150,8 +153,18 @@ func _process_modification_with_delta(delta: float) -> void:
 		if not down:
 			_stretched[s] = false
 		var clip_b: Basis = (xf.basis * sk.get_bone_global_pose(_bones[s][2]).basis).orthonormalized()
-		if down and _lock[s] == Vector3.INF and not _stretched[s]:
-			_lock[s] = t                                 # (it lands: here)
+		var fv := 0.0                                    # (how fast the clip's foot goes over the ground, m/s)
+		if _prev_t[s] != Vector3.INF and delta > 0.0:
+			fv = Vector2(t.x - _prev_t[s].x, t.z - _prev_t[s].z).length() / delta
+		_prev_t[s] = t
+		var g9 = player.get("gait")
+		var walking: bool = sp > 0.35 and sp < 2.5 and absf(float(player.get("_turn_rate"))) < 1.0 and (g9 == null or (not g9.crouched and str(g9.state) in ["slow", "walk", "fast"]))
+		var settled := not walking or fv < SETTLE_V or _old_settle   # (walking forward: held once it's at rest on the
+		if down and _lock[s] == Vector3.INF and not _stretched[s] and settled:   #  floor, not while still coming in
+			_lock[s] = t                                 # (it lands: here)              #  low to land: held there early,
+																						 #  the clip took it 30 cm on and
+																						 #  it was let go to slide, the user
+																						 #  2026-12-30: "feet look wrong")
 			_lock_b[s] = clip_b
 		if not down:
 			_lock[s] = Vector3.INF
