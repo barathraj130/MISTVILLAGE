@@ -192,8 +192,11 @@ func pin(place: String, label) -> void:
 
 ## The delivery app: an order pings in and the phone comes up by itself (a rider looks at once); Accept or turn
 ## it down (rider_answer). A job: the order being done, on the app's screen. An OTP: the keypad for the customer's code.
-func rider_offer(app, lines: Array, decline = null) -> void:
+func rider_offer(app, lines: Array, decline = null, choices: Array = []) -> void:
 	rider = {"mode": "offer", "app": app, "lines": lines, "decline": decline if decline != null else {"en": "Decline", "ta": "வேண்டாம்"}}
+	if choices.size() > 1:                     # (several orders to pick from: each [line, line, line], a card each; tap one,
+		rider["choices"] = choices             #  or 1-3, then Accept takes it: rider["pick"]. The user, 2026-12-30: "allow
+		rider["pick"] = 0                      #  me to pick the delivery, not only a fixed one")
 	_ping()
 	hold(true)
 	_open_app("rider")
@@ -287,6 +290,11 @@ func rider_cancel_tap() -> void:
 		return
 	rider = {"mode": "job", "app": rider["app"], "lines": [{"en": "Order cancelled", "ta": "ஆர்டர் ரத்து"}]}
 	rider_cancel.emit()
+
+
+func _rider_choice_rect(i: int) -> Rect2:
+	var s := _screen()
+	return Rect2(s.position.x + 8.0, s.position.y + 112.0 + i * 90.0, s.size.x - 16.0, 82.0)
 
 
 func _rider_btn(i: int) -> Rect2:
@@ -611,6 +619,10 @@ func _tap(q: Vector2) -> void:
 						_rider_take(true)
 					elif _rider_btn(0).has_point(q):
 						_rider_take(false)
+					else:
+						for i in (rider.get("choices", []) as Array).size():
+							if _rider_choice_rect(i).has_point(q):
+								rider["pick"] = i
 				"otp":
 					for k in _rider_keys():
 						if (k[0] as Rect2).has_point(q):
@@ -634,6 +646,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif app == "nilam" and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER):
 		_nilam_tap("submit")
+		get_viewport().set_input_as_handled()
+	elif app == "rider" and str(rider.get("mode", "")) == "offer" and rider.has("choices") and e.keycode >= KEY_1 \
+			and e.keycode < KEY_1 + (rider["choices"] as Array).size():
+		rider["pick"] = e.keycode - KEY_1
 		get_viewport().set_input_as_handled()
 	elif app == "rider" and str(rider.get("mode", "")) == "offer" and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER):
 		_rider_take(true)
@@ -1075,6 +1091,9 @@ func _draw_rider(s: Rect2, glass: Rect2) -> void:
 	if mode == "otp":                                       # (a screen of its own: the order, the code, the keys)
 		_draw_rider_otp(s, brand, ink, dim)
 		return
+	if mode == "offer" and rider.has("choices"):            # (orders to pick from, a card each)
+		_draw_rider_choices(s, brand, ink, dim, y)
+		return
 	var lines: Array = rider.get("lines", [])
 	var top := y - 18.0
 	var card_h := 30.0 if mode == "offer" else 0.0
@@ -1114,6 +1133,37 @@ func _draw_rider(s: Rect2, glass: Rect2) -> void:
 						t_(rider["cancel"]), 13.0, Color(0.75, 0.12, 0.1), 700)
 				PK.pill(self, _rider_cancel_btn(), L("Tap again to cancel", "ரத்து செய்ய மறுபடி தட்டு") if sure else L("Cancel order", "ஆர்டர் ரத்து"),
 					Color(0.75, 0.12, 0.1), sure, 15.0)
+
+
+## Orders nearby, to pick from: "N orders nearby · tap one", a card each (the restaurant to the drop, the pay and
+## the distance, the time it's due by), the picked one with the app's colour round it and a tick; Decline and Accept
+## at the foot (Accept takes the picked one).
+func _draw_rider_choices(s: Rect2, brand: Color, ink: Color, dim: Color, y: float) -> void:
+	var ch: Array = rider["choices"]
+	var pick := int(rider.get("pick", 0))
+	Hud.text(self, Vector2(s.position.x + 14.0, y + 2.0), L("%d orders nearby · tap one" % ch.size(), "அருகில் %d ஆர்டர் · ஒன்றை தட்டுங்க" % ch.size()), 15.0, ink, 700)
+	Hud.text(self, Vector2(s.position.x + 14.0, y + 20.0), L("Early by 8 min: +₹40 tip", "8 நிமிஷம் முன்னாடி: +₹40 டிப்"), 12.0, dim)
+	var k := 0.5 + 0.5 * sin(_t * 5.0)
+	draw_circle(Vector2(s.end.x - 22.0, y - 3.0), 5.0, Color(brand, 0.5 + 0.5 * k))
+	for i in ch.size():
+		var r := _rider_choice_rect(i)
+		var on := i == pick
+		PK.rr(self, Rect2(r.position + Vector2(0, 2), r.size), Color(0, 0, 0, 0.08), 14.0)
+		PK.rr(self, r, Color(1.0, 0.97, 0.94) if on else Color.WHITE, 14.0, brand if on else Color(0.86, 0.86, 0.88), 2.5 if on else 1.0)
+		var lines: Array = ch[i]
+		var ly := r.position.y + 25.0
+		for j in mini(lines.size(), 3):
+			Hud.text(self, Vector2(r.position.x + 14.0, ly), t_(lines[j]), 14.0 if j == 0 else 13.0, ink if j != 1 else dim,
+				700 if j != 1 else 500, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - (48.0 if j == 0 else 24.0))
+			ly += 22.0
+		var c := Vector2(r.end.x - 20.0, r.position.y + 20.0)
+		if on:
+			draw_circle(c, 10.0, brand)
+			draw_polyline(PackedVector2Array([c + Vector2(-5, 0), c + Vector2(-1.5, 4), c + Vector2(5, -4)]), Color.WHITE, 2.2, true)
+		else:
+			draw_arc(c, 9.0, 0.0, TAU, 24, Color(0.75, 0.75, 0.78), 1.5, true)
+	PK.pill(self, _rider_btn(0), t_(rider["decline"]), Color(0.45, 0.46, 0.5), false, 15.0)
+	PK.pill(self, _rider_btn(1), L("Accept", "ஏத்துக்கோ"), PK.GREEN, true, 17.0)
 
 
 ## The hand-over: the order in a card at the top, "Ask the customer for the OTP" over four boxes, a word under

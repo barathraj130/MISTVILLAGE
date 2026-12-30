@@ -127,6 +127,8 @@ func _draw_all() -> void:
 		_draw_message(k, vs)
 	if fines and (life == null or life.show_meters):        # (F1: otherwise the phone has the wallet, his body the rest)
 		_draw_meters(k, vs)
+	elif life:
+		_draw_vitals(k, vs)
 	var c = _city()
 	if car == null or car.freeze or (c and c.walker != null) or (c and c.indoors):   # (on foot, or inside: no speed
 		return                                                                       #  gauge; from the driver's seat too)
@@ -380,6 +382,44 @@ func _draw_said(k: float, vs: Vector2) -> void:
 
 
 # ---- F1: the wallet and Karthik's meters ----
+## Karthik's body, always on screen, top right (the user, 2026-12-30: health shown, and where are stress and
+## the rest): four bars in a small panel in the top right corner (2026-12-30: moved there from beside the minimap). Health (life.gd 100 - hurt),
+## Food (energy), Rest (100 - tiredness): full is well. Stress: full is bad. Each bar green when he's fine, amber,
+## then red; Health beats when it's low and flashes when he's just been hurt. (F1's wallet panel, which has them too, takes the corner when it's on.)
+func _draw_vitals(k: float, vs: Vector2) -> void:
+	var c2 := self
+	if life == null or not "hurt" in life:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var since := now - float(life.get("hit_ms") if life.get("hit_ms") != null else -100000) / 1000.0
+	var rows := [["Health", 1.0 - float(life.hurt) / 100.0, true], ["Food", float(life.energy) / 100.0, true],
+		["Rest", 1.0 - float(life.tiredness) / 100.0, true], ["Stress", float(life.stress) / 100.0, false]]
+	var w := 236.0 * k
+	var rh := 28.0 * k
+	var h := rows.size() * rh + 16.0 * k
+	var r := Rect2(vs.x - w - 30.0 * k, 30.0 * k, w, h)
+	UI.panel(c2, r, k, 0.92)
+	var y := r.position.y + 10.0 * k
+	for row in rows:
+		var v := clampf(float(row[1]), 0.0, 1.0)
+		var good: float = v if row[2] else 1.0 - v              # (how well he is on this one)
+		var col := UI.GREEN if good > 0.6 else (UI.AMBER if good > 0.3 else UI.RED)
+		var health: bool = row[0] == "Health"
+		if good <= 0.3:                                            # (bad: it beats)
+			col = Color(col, 0.6 + 0.4 * absf(sin(now * 4.0)))
+		if health and since < 0.9:                                 # (hurt just now: a flash, fading)
+			col = col.lerp(Color(1.0, 0.35, 0.3), (1.0 - since / 0.9) * (0.6 + 0.4 * absf(sin(since * 18.0))))
+		UI.text(c2, Vector2(r.position.x + 14.0 * k, y + 15.0 * k), row[0], 15.0 * k, UI.INK if health else UI.DIM, 600 if health else 500)
+		var bx := r.position.x + 86.0 * k
+		var bw := w - 102.0 * k
+		var bh := (9.0 if health else 6.0) * k
+		var by := y + 10.0 * k - bh * 0.5
+		c2.draw_rect(Rect2(bx, by, bw, bh), Color(1, 1, 1, 0.1))
+		if v > 0.0:
+			c2.draw_rect(Rect2(bx, by, bw * v, bh), col)
+		y += rh
+
+
 func _draw_meters(k: float, vs: Vector2) -> void:
 	var w := 260.0 * k
 	var x := vs.x - w - 30.0 * k

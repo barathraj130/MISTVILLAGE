@@ -6292,11 +6292,14 @@ func _gig_answer(yes: bool) -> void:
 		_gig_take = 1 if yes else 2
 
 
-func _gig_offer() -> void:
-	var here: Vector3 = car.global_position
-	var picks: Array = cur["pickups"].duplicate()
-	picks.sort_custom(func(a, b): return place_pos(str(a)).distance_to(here) < place_pos(str(b)).distance_to(here))
-	var pick: String = str(picks[randi() % mini(3, picks.size())])         # one of the three nearest restaurants
+## The next orders: three, one from each of the three nearest restaurants (as many as there are), each to its own drop
+## at least 900 m from it, its pay by the ride, the time it's due by from the whole way there. All on the rider app to
+## pick from (the user, 2026-12-30: "allow me to pick the delivery, not only a fixed one"): the first picked to begin
+## with; Accept takes the one picked (phone.gd rider["pick"]), E too.
+var _gig_choices: Array = []
+
+
+func _gig_order(here: Vector3, pick: String, no: int) -> Dictionary:
 	var drops: Array = cur["drops"].filter(func(k): return place_pos(str(k)).distance_to(place_pos(pick)) > 900.0)
 	if drops.is_empty():
 		drops = cur["drops"]
@@ -6305,22 +6308,40 @@ func _gig_offer() -> void:
 	var ride_km := place_pos(pick).distance_to(place_pos(drop)) * 1.3 / 1000.0
 	var pay := int(round((30.0 + ride_km * 12.0) / 5.0)) * 5
 	var by := fmod((fines.sim.minute if fines else 1320.0) + km / float(cur.get("speed_kmh", 25.0)) * 60.0 + 12.0, 1440.0)
-	_gig = {"state": "offer", "pick": pick, "drop": drop, "pay": pay, "by": by, "no": 4472 + _gig_done + randi() % 20}
+	return {"state": "offer", "pick": pick, "drop": drop, "pay": pay, "by": by, "no": no, "km": km}
+
+
+func _gig_offer() -> void:
+	var here: Vector3 = car.global_position
+	var picks: Array = cur["pickups"].duplicate()
+	picks.sort_custom(func(a, b): return place_pos(str(a)).distance_to(here) < place_pos(str(b)).distance_to(here))
+	var no0 := 4472 + _gig_done * 3 + randi() % 20
+	_gig_choices = []
+	for i in mini(3, picks.size()):
+		_gig_choices.append(_gig_order(here, str(picks[i]), no0 + i))
+	_gig_choices.shuffle()
+	_gig = _gig_choices[0]
 	get_tree().create_timer(4.0 if not _skip else 0.5).timeout.connect(func():   # (after the last one's message)
 		if str(cur.get("do", "")) != "gigs" or str(_gig.get("state", "")) != "offer":
 			return
 		if not city.phone.rider_answer.is_connected(_gig_answer):
 			city.phone.rider_answer.connect(_gig_answer)
+		var cards: Array = []
+		for o in _gig_choices:
+			cards.append([data["places"][o["pick"]],
+				{"en": "to " + tr_(data["places"][o["drop"]]), "ta": tr_(data["places"][o["drop"]]) + "-க்கு"},
+				{"en": "₹%d · %.1f km · by %s" % [o["pay"], o["km"], _clock12_of(float(o["by"]))],
+					"ta": "₹%d · %.1f கி.மீ · %s-க்குள்" % [o["pay"], o["km"], _clock12_of(float(o["by"]))]}])
+		var o0: Dictionary = _gig_choices[0]
 		city.phone.rider_offer(cur.get("app", {"en": "QuickBite Rider", "ta": "குவிக்பைட் ரைடர்"}), [
-			{"en": "Order #%d · pickup %s" % [_gig["no"], tr_(data["places"][pick])], "ta": "ஆர்டர் #%d · பிக்அப் %s" % [_gig["no"], tr_(data["places"][pick])]},
-			{"en": "Drop: %s, by %s" % [tr_(data["places"][drop]), _clock12_of(by)], "ta": "டிராப்: %s, %s-க்குள்" % [tr_(data["places"][drop]), _clock12_of(by)]},
-			{"en": "Pay ₹%d · fast tip +₹40 by %s" % [pay, _clock12_of(fmod(by - FAST_EARLY + 1440.0, 1440.0))],
-			"ta": "கூலி ₹%d · %s-க்குள் வந்தா +₹40 டிப்" % [pay, _clock12_of(fmod(by - FAST_EARLY + 1440.0, 1440.0))]}], {"en": "End shift", "ta": "ஷிஃப்ட் முடி"}))
+			{"en": "Order #%d · pickup %s" % [o0["no"], tr_(data["places"][o0["pick"]])], "ta": "ஆர்டர் #%d · பிக்அப் %s" % [o0["no"], tr_(data["places"][o0["pick"]])]},
+			{"en": "Drop: %s, by %s" % [tr_(data["places"][o0["drop"]]), _clock12_of(float(o0["by"]))], "ta": "டிராப்: %s, %s-க்குள்" % [tr_(data["places"][o0["drop"]]), _clock12_of(float(o0["by"]))]},
+			{"en": "Pay ₹%d" % o0["pay"], "ta": "கூலி ₹%d" % o0["pay"]}], {"en": "End shift", "ta": "ஷிஃப்ட் முடி"}, cards))
 	map.pin = null
 	_beam.visible = false
 	goal.text = ""
 	t_step = 0.0
-	get_tree().create_timer(4.2 if not _skip else 4.6).timeout.connect(_shot)   # (testing: each order as it comes in)
+	get_tree().create_timer(4.2 if not _skip else 2.0).timeout.connect(_shot)   # (testing: each order as it comes in)
 
 
 func _gig_goal() -> void:
@@ -6406,6 +6427,14 @@ func _gigs(dt: float) -> void:
 				_next()
 				return
 			if e_hit:
+				var pk := int(city.phone.rider.get("pick", 0)) if city.phone.rider.has("pick") else 0
+				if ("--gigpick=" in " ".join(OS.get_cmdline_user_args())) and _gig_done == 0:   # (testing: which one)
+					for a in OS.get_cmdline_user_args():
+						if a.begins_with("--gigpick="):
+							pk = int(a.get_slice("=", 1))
+				if pk >= 0 and pk < _gig_choices.size():
+					_gig = _gig_choices[pk]
+				print("STORY gig picked %d of %d: #%d %s → %s ₹%d" % [pk, _gig_choices.size(), _gig["no"], _gig["pick"], _gig["drop"], _gig["pay"]])
 				_gig["state"] = "pickup"
 				t_step = 0.0
 				_jumped = false

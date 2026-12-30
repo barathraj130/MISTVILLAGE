@@ -631,7 +631,6 @@ func _ready() -> void:
 		map.name = "Map"
 		map.target = car
 		map.traffic = traffic
-		map.life = life                                 # (his health, food, rest, stress beside the minimap: city_map.gd)
 		if not "--nomap" in args:
 			add_child(map)
 			car.map_tex = map._vp.get_texture()       # (the same map on the car's own screen)
