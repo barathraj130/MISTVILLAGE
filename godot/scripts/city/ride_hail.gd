@@ -201,6 +201,8 @@ var _side := 0.0                           # m out from its lane towards the mid
 var _lane_sign := 1.0
 var _stuck := 0.0
 var _here_d := 0.0
+var _ride_end := INF
+var _clear_t := 0.0
 var _hit_name := ""
 func _clear_ahead(at: float) -> bool:
 	if _veh == null:
@@ -223,6 +225,33 @@ func _clear_ahead(at: float) -> bool:
 
 
 ## Each frame it moves: round what's ahead if it can (out to 2 m from its lane), slowing; else held (_stuck counts).
+## The first place from `from` on along its way, up to `to`, that something stands in its lane (INF if none).
+func _first_block(from: float, to: float) -> float:
+	var bus = _bus()
+	var space := _veh.get_world_3d().direct_space_state
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(1.1, 0.8, 2.2)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = bx
+	var ex: Array[RID] = [(_veh as CollisionObject3D).get_rid()]
+	if city.walker:
+		ex.append((city.walker as CollisionObject3D).get_rid())
+	q.exclude = ex
+	var s := from
+	while s < to:
+		var p: Vector3 = bus._at(_path, s)
+		var d: Vector3 = bus._at(_path, s + 1.0) - p
+		d.y = 0.0
+		if d.length() > 0.01:
+			q.transform = Transform3D(Basis.looking_at(-d.normalized(), Vector3.UP), p + Vector3.UP * 1.1)
+			for c in space.intersect_shape(q, 4):         # (a building or a wall: not a car, which it goes round)
+				var o: Object = c.get("collider")
+				if o is StaticBody3D and String((o as Node).name) == "CityCollision":   # (parked cars: parked_body)
+					return s
+		s += 2.0
+	return INF
+
+
 func _clear_start() -> float:
 	var bus = _bus()
 	var space := _veh.get_world_3d().direct_space_state
@@ -251,14 +280,17 @@ func _clear_start() -> float:
 
 
 func _steer(dt: float) -> void:
-	if _clear_ahead(4.5):
-		_side = move_toward(_side, 0.0, 0.4 * dt)
+	if _clear_ahead(3.0 + _speed * 0.8) and _clear_ahead(1.5):   # (further ahead the faster it goes)
+		_clear_t += dt
+		if _clear_t > 1.5:                               # (back into its lane only once well past it)
+			_side = move_toward(_side, 0.0, 0.4 * dt)
 		_stuck = 0.0
 		return
+	_clear_t = 0.0
 	if _side == 0.0 and _test:
 		print("RIDE something ahead (%s): out round it: %s at %s" % [state, _hit_name, str(_veh.global_position)])
-	_side = move_toward(_side, 2.0, 2.0 * dt)
-	_speed = minf(_speed, 3.0 if _side < 2.0 else 0.0)
+	_side = move_toward(_side, 2.0, 3.0 * dt)
+	_speed = minf(_speed, 2.0 if _side < 2.0 else 0.0)
 	if _side >= 2.0:
 		_stuck += dt
 
@@ -334,7 +366,7 @@ func _process(dt: float) -> void:
 		"riding":
 			_speed = minf(SPEED, _speed + 1.6 * dt)
 			_steer(dt)
-			if _stuck > 1.0 or _t > 10.0:                  # (blocked, or a while on: on to there in the dark)
+			if _stuck > 1.0 or _t > 10.0 or _s >= _ride_end:   # (blocked, a building ahead, or a while on: on in the dark)
 				_drop()
 				return
 			_s += _speed * dt
@@ -432,6 +464,9 @@ func _board() -> void:
 	_veh.add_child(_cam)
 	_cam.look_at(_veh.global_position + _veh.global_basis.z * 6.0 + Vector3.UP * 1.0)
 	_cam.make_current()
+	_ride_end = _first_block(_s + 3.0, _s + 120.0) - 8.0  # (it can't go on into a building the road runs under: there
+	if _ride_end < INF and _test:                         #  it's on to his vehicle in the dark, short of it)
+		print("RIDE a building on the road ahead: the ride ends %.0f m on" % (_ride_end - _s))
 	state = "riding"
 	_t = 0.0
 	_speed = 0.0
@@ -551,7 +586,14 @@ func _run_test() -> void:
 	press()
 	await tree.create_timer(4.0).timeout
 	await snap.call("riding")
-	press()
+	if "--hailnoskip" in OS.get_cmdline_user_args():     # (testing: the whole ride, as it goes)
+		while state == "riding":
+			await tree.create_timer(0.5).timeout
+			if not has_meta("shot_ride2") and _t > 6.0:
+				set_meta("shot_ride2", true)
+				await snap.call("riding2")
+	else:
+		press()
 	while state == "dropping":
 		await tree.create_timer(0.25).timeout
 	await tree.create_timer(2.0).timeout
