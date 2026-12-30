@@ -5,7 +5,8 @@ extends Node
 ## side; E, he gets in and pays the driver; it pulls away (a camera behind it), E: on till there (or it comes by
 ## itself): dark a moment, the clock on by the ride, and he's on the footpath by the road nearest his vehicle, the
 ## auto or cab going off. (Vandi: a made-up company, as every private one in the game.)
-## Not while a story drive or an order is on (bus_ride.gd _refuse), nor for a vehicle he could walk to.
+## Allowed in a story drive or an order too: it takes him to the scooter they need (the user, 2026-12-30: "I can't pick"
+## when the bus's rule said "not now: this one's on my scooter"). Not for a vehicle he could walk to.
 
 const Fleet := preload("res://scripts/drive/fleet.gd")
 const Occupants := preload("res://scripts/drive/occupants.gd")
@@ -97,10 +98,6 @@ func refuse() -> String:
 	var bus = _bus()
 	if bus and bus.busy:
 		return L("You're on the bus", "பஸ்ல இருக்கீங்க")
-	if bus:
-		var no: String = bus._refuse()
-		if no != "":
-			return no
 	var m := trip_m()
 	if m < WALK:
 		return L("Your %s is %d m away: walk to it" % [what(), int(m / 1.3)], "உங்க %s %d மீ தூரத்துல: நடந்தே போங்க" % [what(), int(m / 1.3)])
