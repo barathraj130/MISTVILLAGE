@@ -115,6 +115,7 @@ var citizens                                # the citizens with a day (citizens.
 var gang                                    # Suresh's people as the case closes in (gang.gd)
 var odd_jobs                                # small paid jobs, found only when he's broke (city/odd_jobs.gd)
 var bus_ride                                # town buses from the shelters (city/bus_ride.gd)
+var ride_hail                               # an auto or a cab to his vehicle, from the phone (city/ride_hail.gd)
 var money                                   # his money after the arrest: the frozen account, bills (city/money.gd)
 var garage                                  # the vehicles he owns: fuel, wear, loans (city/garage.gd)
 var bunks                                   # the petrol bunks (city/fuel_bunks.gd)
@@ -250,7 +251,7 @@ func _joins_for_test(roads: Array) -> Dictionary:
 	return Streamer._joins_core(roads)
 
 
-## (testing) --ride=KIND: you on that vehicle once the street's loaded (with --ridetest: the riding test on it).
+## (testing) --ride=KIND: you on that vehicle once the street's loaded (with --hailtest: the riding test on it).
 func _ride_on(kind: String) -> void:
 	while not placed or streamer.loaded.size() < 20 or not streamer.pending.is_empty():
 		await get_tree().process_frame
@@ -531,7 +532,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot="]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat="]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -613,6 +614,10 @@ func _ready() -> void:
 		bus_ride.name = "BusRide"
 		bus_ride.city = self
 		add_child(bus_ride)
+		ride_hail = preload("res://scripts/city/ride_hail.gd").new()
+		ride_hail.name = "RideHail"
+		ride_hail.city = self
+		add_child(ride_hail)
 		garage = Garage.new()                        # the vehicles he owns, their fuel, wear and loans (garage.gd)
 		garage.name = "Garage"
 		garage.city = self

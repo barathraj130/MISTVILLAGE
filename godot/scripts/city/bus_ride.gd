@@ -33,6 +33,7 @@ var _t := 0.0
 var _dest := Vector2.INF
 var _dest_name := ""
 var _fare := 0
+var _due := 0.0                            # (the minute of the day his bus is due at the stop)
 var _cam: Camera3D
 var _yaw := 0.0
 var _fade: ColorRect
@@ -77,14 +78,15 @@ func offer(w: Node3D) -> String:
 	if sh.is_empty():
 		_block_phone(false)
 		return ""
+	var nb := _next_line(sh)
 	var no := _refuse()
 	if no != "":
 		_block_phone(false)
-		return L("Bus stop · ", "பஸ் ஸ்டாப் · ") + no
+		return L("Bus stop · ", "பஸ் ஸ்டாப் · ") + nb + " · " + no
 	var pin = city.map.pin if city.map else null
 	if pin == null:
 		_block_phone(false)
-		return L("Bus stop · M: pin where you're going on the map", "பஸ் ஸ்டாப் · M: போற இடத்த மேப்ல குறிங்க")
+		return L("Bus stop · %s · M: pin where you're going on the map" % nb, "பஸ் ஸ்டாப் · %s · M: போற இடத்த மேப்ல குறிங்க" % nb)
 	_dest = pin
 	_dest_name = _place_name(pin)
 	_fare = _fare_for(Vector2(w.global_position.x, w.global_position.z).distance_to(pin))
@@ -92,14 +94,49 @@ func offer(w: Node3D) -> String:
 		_block_phone(false)
 		return L("Bus stop · %s is close enough to walk" % _dest_name, "பஸ் ஸ்டாப் · %s நடந்தே போயிடலாம்" % _dest_name)
 	_block_phone(true)
-	return L("E: wait for a bus to %s (₹%d)" % [_dest_name, _fare], "E: %s போக பஸ்ஸுக்கு காத்திருங்க (₹%d)" % [_dest_name, _fare])
+	var due := next_bus(sh)
+	var mins := maxi(1, ceili(due - float(city.fines.sim.minute)))
+	return L("E: wait for the %s bus to %s (₹%d, in %d min)" % [ampm(due), _dest_name, _fare, mins],
+		"E: %s போக %s பஸ்ஸுக்கு காத்திருங்க (₹%d, %d நிமிஷத்துல)" % [_dest_name, ampm(due), _fare, mins])
+
+
+## The stop's timetable (the user, 2026-12-30: "in the bus stop show the next bus timing"): a town bus every 12
+## minutes from 5:30 in the morning till 10 at night, every 30 through the night, each stop on its own minute.
+func _headway(m: float) -> float:
+	var mm := fmod(m, 1440.0)
+	return 12.0 if mm >= 330.0 and mm < 1320.0 else 30.0
+
+
+func next_bus(sh: Array) -> float:
+	var now := float(city.fines.sim.minute)
+	var hw := _headway(now)
+	var off := float(posmod(int(absf(sh[0].x * 7.0 + sh[0].z * 13.0)), int(hw)))
+	var due := ceilf((now - off) / hw) * hw + off
+	if due - now < 1.0:
+		due += hw
+	return due
+
+
+static func ampm(m: float) -> String:
+	var mm := posmod(int(m), 1440)
+	var h := mm / 60
+	return "%d:%02d %s" % [12 if h % 12 == 0 else h % 12, mm % 60, "AM" if h < 12 else "PM"]
+
+
+func _next_line(sh: Array) -> String:
+	var due := next_bus(sh)
+	var mins := maxi(1, ceili(due - float(city.fines.sim.minute)))
+	return L("Next bus %s (in %d min)" % [ampm(due), mins], "அடுத்த பஸ் %s (%d நிமிஷத்துல)" % [ampm(due), mins])
 
 
 ## While it's his: what the bottom line says.
 func label() -> String:
 	match state:
 		"waiting", "coming":
-			return L("Waiting for the bus · E: give up", "பஸ்ஸுக்கு காத்திருக்கீங்க · E: வேண்டாம்")
+			var mins := maxi(0, ceili(_due - float(city.fines.sim.minute)))
+			if state == "waiting" and mins > 0:
+				return L("Bus at %s (in %d min) · E: give up" % [ampm(_due), mins], "பஸ் %s-க்கு (%d நிமிஷத்துல) · E: வேண்டாம்" % [ampm(_due), mins])
+			return L("The bus is coming · E: give up", "பஸ் வருது · E: வேண்டாம்")
 		"here":
 			return L("E: get on the bus (₹%d)" % _fare, "E: பஸ்ல ஏறுங்க (₹%d)" % _fare)
 		"riding":
@@ -120,7 +157,9 @@ func press() -> void:
 				return
 			busy = true
 			state = "waiting"
-			_t = _rng.randf_range(4.0, 9.0) * (0.3 if _test else 1.0)
+			_due = next_bus(_shelter_near(w.global_position))   # (it comes at its time: up the road the last 90 m)
+			var real_s: float = (_due - float(city.fines.sim.minute)) / 0.5   # (sim.gd: half a game minute a second)
+			_t = maxf(1.0, real_s - float(_stop["s_stop"]) / SPEED) * (0.3 if _test else 1.0)
 			print("BUS waiting at (%.0f, %.0f) for %s, fare %d" % [_stop["pos"].x, _stop["pos"].z, _dest_name, _fare])
 		"waiting", "coming":
 			_cancel()

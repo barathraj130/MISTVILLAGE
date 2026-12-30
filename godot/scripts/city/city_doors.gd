@@ -204,6 +204,12 @@ func _process_timed(dt: float) -> void:
 		elif pressed and not todo.is_empty():
 			life.go(todo, _room)
 		return
+	var ride = city.ride_hail if "ride_hail" in city else null   # (an auto or cab he booked: its line, its E)
+	if ride and ride.busy and ride.label() != "":
+		_label.text = ride.label()
+		if pressed:
+			ride.press()
+		return
 	var bus = city.bus_ride if "bus_ride" in city else null   # (the bus his: its line, its E)
 	if bus and bus.busy:
 		_label.text = bus.label()

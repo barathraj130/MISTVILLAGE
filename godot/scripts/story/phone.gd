@@ -30,14 +30,14 @@ signal nilam_done(ok: bool, form: Dictionary)  # a Tamil Nilam application paid 
 const W := 300.0
 const H := 560.0
 var e_blocked := false                 # (bus_ride.gd: E is the bus stop's, not the ringing phone's)
-var APPS := ["notes", "messages", "contacts", "map", "camera", "recorder", "photos", "rider"]   # (+ "case" from the night
+var APPS := ["notes", "messages", "contacts", "map", "camera", "recorder", "photos", "rider", "vandi"]   # (+ "case" from the night
                                                                                                   #  of the murder, "nilam")
 const APP_NAME := {"notes": ["Notes", "குறிப்பு"], "messages": ["Messages", "மெசேஜ்"], "contacts": ["Contacts", "தொடர்புகள்"],
 	"map": ["Map", "மேப்"], "camera": ["Camera", "கேமரா"], "recorder": ["Recorder", "ரெக்கார்டர்"], "photos": ["Photos", "படங்கள்"],
-	"rider": ["QuickBite", "குவிக்பைட்"], "nilam": ["Tamil Nilam", "தமிழ் நிலம்"], "case": ["The night", "அந்த ராத்திரி"]}
+	"rider": ["QuickBite", "குவிக்பைட்"], "vandi": ["Vandi", "வண்டி"], "nilam": ["Tamil Nilam", "தமிழ் நிலம்"], "case": ["The night", "அந்த ராத்திரி"]}
 const APP_COL := {"notes": Color(0.95, 0.75, 0.2), "messages": Color(0.25, 0.7, 0.35), "contacts": Color(0.3, 0.55, 0.9),
 	"map": Color(0.2, 0.65, 0.6), "camera": Color(0.35, 0.35, 0.4), "recorder": Color(0.85, 0.25, 0.25),
-	"photos": Color(0.75, 0.4, 0.8), "rider": Color(0.9, 0.35, 0.1), "nilam": Color(0.1, 0.45, 0.3),
+	"photos": Color(0.75, 0.4, 0.8), "rider": Color(0.9, 0.35, 0.1), "vandi": Color(0.95, 0.78, 0.1), "nilam": Color(0.1, 0.45, 0.3),
 	"case": Color(0.55, 0.45, 0.3)}
 const BG := Color(0.07, 0.08, 0.1)
 const FG := Color(0.95, 0.95, 0.97)
@@ -527,6 +527,47 @@ func _map_btn() -> Rect2:
 	return Rect2(s.position.x + 8.0, s.end.y - 62.0, s.size.x - 16.0, 50.0)
 
 
+## Vandi: the destination line, then the auto's and the cab's cards (0, 1), and under them a cancel button (2).
+func _vandi_row(i: int) -> Rect2:
+	var s := _screen()
+	return Rect2(s.position.x + 8.0, s.position.y + 120.0 + i * 84.0, s.size.x - 16.0, 74.0)
+
+
+func _vandi(s: Rect2) -> void:
+	var rh = city.ride_hail if city and "ride_hail" in city else null
+	if rh == null:
+		return
+	var x := s.position.x + 18.0
+	if rh.busy:
+		_card(_vandi_row(0), true)
+		var r0 := _vandi_row(0)
+		var st: String = {"waiting": L("On its way · %d min" % rh.eta_min, "வருது · %d நிமிஷம்" % rh.eta_min),
+			"coming": L("Almost there", "கிட்ட வந்தாச்சு"), "here": L("Waiting for you by the road", "ரோட்டு ஓரத்துல காத்திருக்கு"),
+			"riding": L("On the way to your %s" % rh.what(), "உங்க %s கிட்ட போறோம்" % rh.what())}.get(rh.state, "")
+		Hud.text(self, Vector2(x, r0.position.y + 28.0), (L("Auto", "ஆட்டோ") if rh.kind == "auto" else L("Cab", "கார்")) + " · ₹%d" % rh.fare, 17.0, PK.FG, 700)
+		Hud.text(self, Vector2(x, r0.position.y + 52.0), st, 14.0, APP_COL["vandi"], 500)
+		if rh.state in ["waiting", "coming"]:
+			PK.pill(self, _vandi_row(2).grow(-10.0), L("Cancel ride", "சவாரி வேண்டாம்"), PK.RED)
+		return
+	var m: float = rh.trip_m()
+	Hud.text(self, Vector2(x, s.position.y + 84.0), L("To your %s" % rh.what(), "உங்க %s கிட்ட" % rh.what()), 15.0, PK.FG, 600)
+	if m > 0.0:
+		Hud.text(self, Vector2(x, s.position.y + 104.0), "%.1f km" % (m / 1000.0), 13.0, PK.DIM, 400)
+	var no: String = rh.refuse()
+	for i in 2:
+		var r := _vandi_row(i)
+		var k := "auto" if i == 0 else "taxi"
+		_card(r, no == "")
+		Hud.text(self, Vector2(x, r.position.y + 30.0), L("Auto rickshaw", "ஆட்டோ") if i == 0 else L("Cab", "கார் (டாக்சி)"), 17.0,
+			PK.FG if no == "" else PK.DIM, 700)
+		Hud.text(self, Vector2(x, r.position.y + 54.0), L("Cheaper · 3 seats", "குறைவு · 3 பேர்") if i == 0 else L("AC · 4 seats", "ஏசி · 4 பேர்"), 13.0, PK.DIM, 400)
+		if m > 0.0:
+			Hud.text(self, Vector2(r.position.x, r.position.y + 42.0), "₹%d" % rh.fare_for(k, m), 20.0, PK.FG if no == "" else PK.DIM, 700,
+				HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16.0)
+	if no != "":
+		_wrap(Vector2(x, _vandi_row(2).position.y + 24.0), no, 14, PK.DIM, s.size.x - 36.0, 3)
+
+
 func _row(i: int, h := 64.0) -> Rect2:
 	var s := _screen()
 	return Rect2(s.position.x + 8.0, s.position.y + 56.0 + i * (h + 6.0), s.size.x - 16.0, h)
@@ -603,6 +644,21 @@ func _tap(q: Vector2) -> void:
 						_view = i
 			else:
 				_view = -1
+		"vandi":                                      # an auto or a cab to his vehicle (city/ride_hail.gd)
+			var rh = city.ride_hail if city and "ride_hail" in city else null
+			if rh == null:
+				return
+			if rh.busy:
+				if _vandi_row(2).has_point(q) and rh.state in ["waiting", "coming"]:
+					rh.press()
+				return
+			for i in 2:
+				if _vandi_row(i).has_point(q) and rh.refuse() == "":
+					var no: String = rh.book("auto" if i == 0 else "taxi")
+					if no != "" and city.get("hud"):
+						city.hud.warn(no, 3.0)
+					elif no == "":
+						hold(false)
 		"recorder":
 			var s := _screen()
 			if Rect2(s.get_center() - Vector2(60, 60), Vector2(120, 120)).has_point(q):
@@ -964,6 +1020,9 @@ func _draw_content(s: Rect2, glass: Rect2) -> void:
 			_draw_docs(s, glass)
 		"nilam":
 			_draw_nilam(s, glass)
+		"vandi":
+			_title(s, APP_NAME["vandi"], APP_COL["vandi"])
+			_vandi(s)
 		"photos":
 			_title(s, APP_NAME["photos"], APP_COL["photos"])
 			if _view >= 0 and _view < photos.size():
@@ -1350,6 +1409,12 @@ func _glyph(a: String, r: Rect2) -> void:
 	var c := r.get_center()
 	var w := Color(1, 1, 1, 0.92)
 	match a:
+		"vandi":                                         # an auto rickshaw from the side: its canopy, its three wheels
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-16, 8), c + Vector2(-16, -6), c + Vector2(-8, -14),
+				c + Vector2(10, -14), c + Vector2(16, -2), c + Vector2(16, 8)]), w)
+			draw_rect(Rect2(c + Vector2(-6, -10), Vector2(12, 9)), APP_COL["vandi"])
+			draw_circle(c + Vector2(-10, 10), 4.0, Color(0.15, 0.15, 0.15))
+			draw_circle(c + Vector2(11, 10), 4.0, Color(0.15, 0.15, 0.15))
 		"rider":                                         # a delivery bag
 			draw_rect(Rect2(c - Vector2(15, 9), Vector2(30, 24)), w)
 			draw_arc(c + Vector2(0, -9), 8.0, PI, TAU, 12, w, 3.0, true)

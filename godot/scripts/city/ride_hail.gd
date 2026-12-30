@@ -1,0 +1,425 @@
+extends Node
+## A ride to his own vehicle (the user, 2026-12-30: "allow him to call an auto rickshaw or taxi to get his vehicle").
+## On foot, his vehicle away from him: the phone's Vandi app offers an auto or a cab to it, each with its fare; he
+## books one, it comes up the road beside him (from the city's real lanes, as the town bus does) and stops on his
+## side; E, he gets in and pays the driver; it pulls away (a camera behind it), E: on till there (or it comes by
+## itself): dark a moment, the clock on by the ride, and he's on the footpath by the road nearest his vehicle, the
+## auto or cab going off. (Vandi: a made-up company, as every private one in the game.)
+## Not while a story drive or an order is on (bus_ride.gd _refuse), nor for a vehicle he could walk to.
+
+const Fleet := preload("res://scripts/drive/fleet.gd")
+const Occupants := preload("res://scripts/drive/occupants.gd")
+const SPEED := 11.0                        # m/s up the road (~40 km/h)
+const AVG := 6.5                           # m/s over a whole trip, signals and all: the clock's
+const WALK := 250.0                        # (closer than this: walk)
+
+var city
+var busy := false
+var state := ""                            # "" | "waiting" | "coming" | "here" | "riding" | "dropping" | "off"
+var kind := ""                             # "auto" | "taxi"
+var fare := 0
+var eta_min := 0
+var _stop := {}
+var _veh: Node3D
+var _path := PackedVector3Array()
+var _s := 0.0
+var _s_stop := 0.0
+var _speed := 0.0
+var _t := 0.0
+var _cam: Camera3D
+var _fade: ColorRect
+var _rng := RandomNumberGenerator.new()
+var _w_layer := 0
+var _w_mask := 0
+var _test := false
+
+
+func _ready() -> void:
+	_rng.randomize()
+	var cl := CanvasLayer.new()
+	cl.layer = 60
+	add_child(cl)
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(_fade)
+	_test = "--hailtest" in OS.get_cmdline_user_args()
+
+
+func L(en: String, ta: String) -> String:
+	return ta if city and city.story and str(city.story.lang) == "ta" else en
+
+
+func _bus():
+	return city.bus_ride if city and "bus_ride" in city else null
+
+
+## What his vehicle is, in a word.
+func what() -> String:
+	var car = city.car
+	if car == null:
+		return L("vehicle", "வண்டி")
+	var vk := str(car.get("vehicle"))
+	if vk.contains("scooter"):
+		return L("scooter", "ஸ்கூட்டர்")
+	if car.get("two_wheeler"):
+		return L("motorcycle", "பைக்")
+	return L("auto", "ஆட்டோ") if vk == "auto" else L("car", "கார்")
+
+
+## How far by road to his vehicle (m), or -1 with none.
+func trip_m() -> float:
+	var w: Node3D = city.walker
+	if w == null or city.car == null or not is_instance_valid(city.car):
+		return -1.0
+	return Vector2(w.global_position.x - city.car.global_position.x, w.global_position.z - city.car.global_position.z).length() * 1.3
+
+
+func fare_for(k: String, m: float) -> int:
+	var km := m / 1000.0
+	if k == "auto":                                      # (Coimbatore: about ₹40 for the first 1.8 km, ₹18 a km on)
+		return maxi(40, roundi((40.0 + maxf(km - 1.8, 0.0) * 18.0) / 5.0) * 5)
+	return maxi(100, roundi((60.0 + km * 21.0) / 5.0) * 5)   # (a cab: more, and a higher least fare)
+
+
+## Why not now ("" when he can): shown in the app.
+func refuse() -> String:
+	if busy:
+		return ""
+	var w: Node3D = city.walker
+	if w == null:
+		return L("Get off first", "முதல்ல இறங்குங்க")
+	if city.car == null:
+		return L("No vehicle to go to", "போக வண்டி இல்ல")
+	if city.doors and not city.doors.inside.is_empty():
+		return L("Step outside first", "முதல்ல வெளியே வாங்க")
+	var bus = _bus()
+	if bus and bus.busy:
+		return L("You're on the bus", "பஸ்ல இருக்கீங்க")
+	if bus:
+		var no: String = bus._refuse()
+		if no != "":
+			return no
+	var m := trip_m()
+	if m < WALK:
+		return L("Your %s is %d m away: walk to it" % [what(), int(m / 1.3)], "உங்க %s %d மீ தூரத்துல: நடந்தே போங்க" % [what(), int(m / 1.3)])
+	return ""
+
+
+## Booked from the app: the road by him, and one on its way (a few minutes: some seconds here).
+func book(k: String) -> String:
+	var no := refuse()
+	if no != "" or busy:
+		return no
+	var w: Node3D = city.walker
+	var bus = _bus()
+	if bus == null:
+		return L("No rides here", "இங்க வண்டி இல்ல")
+	_stop = bus._make_stop([], w.global_position)
+	if _stop.is_empty():
+		return L("No road near you", "பக்கத்துல ரோடு இல்ல")
+	kind = k
+	fare = fare_for(k, trip_m())
+	if int(city.fines.sim.money) < fare:
+		return L("Not enough money (₹%d)" % fare, "பணம் போதல (₹%d)" % fare)
+	busy = true
+	state = "waiting"
+	eta_min = _rng.randi_range(2, 5)
+	_t = float(eta_min) * (1.0 if _test else 3.0)
+	city.hud.warn(L("Your %s is %d min away. Wait by the road." % [_kname(), eta_min],
+		"உங்க %s %d நிமிஷத்துல வரும். ரோட்டு ஓரத்துல நில்லுங்க." % [_kname(), eta_min]), 4.0)
+	print("RIDE booked %s, fare %d, %.0f m by road, at (%.0f, %.0f)" % [k, fare, trip_m(), _stop["pos"].x, _stop["pos"].z])
+	return ""
+
+
+func _kname() -> String:
+	return L("auto", "ஆட்டோ") if kind == "auto" else L("cab", "கார்")
+
+
+## The bottom line while it's his.
+func label() -> String:
+	match state:
+		"waiting", "coming":
+			return L("Your %s is coming · E: cancel" % _kname(), "உங்க %s வருது · E: வேண்டாம்" % _kname())
+		"here":
+			return L("E: get in the %s (₹%d)" % [_kname(), fare], "E: %s-ல ஏறுங்க (₹%d)" % [_kname(), fare])
+		"riding":
+			return L("In the %s to your %s · E: on till there" % [_kname(), what()], "%s-ல உங்க %s கிட்ட · E: அங்க வரை" % [_kname(), what()])
+	return ""
+
+
+func press() -> void:
+	match state:
+		"waiting", "coming":
+			_cancel()
+			city.hud.warn(L("Ride cancelled", "சவாரி ரத்து"), 2.5)
+		"here":
+			_board()
+		"riding":
+			_drop()
+
+
+func _make_vehicle() -> Node3D:
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
+	body.add_to_group("traffic_obstacle")
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(1.4, 1.75, 2.7) if kind == "auto" else Vector3(1.75, 1.45, 4.4)
+	cs.shape = bx
+	cs.position = Vector3(0, bx.size.y * 0.5 + 0.1, 0)
+	body.add_child(cs)
+	var mname := Fleet.pick(kind, _rng)
+	var paint := Fleet.paint_of(kind, mname, _rng)
+	var drawn := Fleet.model(kind, paint, mname)
+	drawn.name = "Shell"
+	body.add_child(drawn)
+	Occupants.seat(drawn, mname if mname != "" else Fleet.MODEL[kind], _rng)
+	var riders := drawn.get_node_or_null("Riders")       # (the driver only: the seats are his)
+	if riders:
+		riders.queue_free()
+	add_child(body)
+	return body
+
+
+func _put(s: float) -> void:
+	var bus = _bus()
+	var p: Vector3 = bus._at(_path, s)
+	var q: Vector3 = bus._at(_path, s + 3.0)
+	var d := q - p
+	d.y = 0.0
+	if d.length() < 0.05:
+		return
+	var basis := Basis.looking_at(-d.normalized(), Vector3.UP)
+	var t := _veh.global_transform
+	t.basis = t.basis.slerp(basis, 0.25) if _s > 0.5 else basis
+	t.origin = p
+	_veh.global_transform = t
+
+
+func _process(dt: float) -> void:
+	if city == null:
+		return
+	if _test and state == "" and not has_meta("tested"):
+		set_meta("tested", true)
+		_run_test.call_deferred()
+	var bus = _bus()
+	match state:
+		"waiting":
+			_t -= dt
+			if _t <= 0.0:
+				_veh = _make_vehicle()
+				_path = _stop["path"]
+				_s_stop = float(_stop["s_stop"])
+				_s = 0.0
+				_speed = SPEED
+				_put(0.0)
+				state = "coming"
+		"coming":
+			var w0: Node3D = city.walker                  # (him in the lane ahead: it stops short of him, not into him)
+			var ahead := INF
+			if w0:
+				for k in 12:
+					var pk: Vector3 = bus._at(_path, _s + k * 1.0)
+					if Vector2(pk.x - w0.global_position.x, pk.z - w0.global_position.z).length() < 1.6:
+						ahead = k * 1.0
+						break
+			var stop_at := minf(_s_stop, _s + ahead - 4.5)
+			var left := maxf(stop_at - _s, 0.0)
+			_speed = minf(SPEED, sqrt(maxf(2.0 * 2.0 * left, 0.0)) + (0.4 if ahead == INF else 0.0))
+			_s = minf(_s + _speed * dt, maxf(stop_at, _s))
+			_put(_s)
+			if _s >= _s_stop - 0.05 or (ahead < 7.0 and _speed < 0.3):
+				state = "here"
+				_t = 60.0
+				city.hud.warn(L("Driver: Vaanga sir, %s thaane?" % what(), "டிரைவர்: வாங்க சார், %s தானே?" % what()), 3.0)
+				print("RIDE here")
+		"here":
+			_t -= dt
+			var w: Node3D = city.walker
+			if _t <= 0.0 or w == null or Vector2(w.global_position.x - _veh.global_position.x, w.global_position.z - _veh.global_position.z).length() > 25.0:
+				print("RIDE left without him")
+				city.hud.warn(L("The %s went: you weren't there" % _kname(), "நீங்க இல்லாததால %s போயிடுச்சு" % _kname()), 3.0)
+				_go_off()
+		"riding":
+			_speed = minf(SPEED, _speed + 1.6 * dt)
+			_s += _speed * dt
+			_put(_s)
+			if city.walker:
+				city.walker.global_position = _veh.global_position + Vector3.UP * 1.2   # (the city streams round him)
+			_t += dt
+			if _s >= bus._length(_path) - 8.0 or _t > 25.0:
+				_drop()
+		"off":
+			_speed = minf(SPEED, _speed + 1.6 * dt)
+			_s += _speed * dt
+			_put(_s)
+			_t += dt
+			var w2: Node3D = city.walker
+			if _t > 14.0 or _s >= bus._length(_path) - 2.0 or (w2 and w2.global_position.distance_to(_veh.global_position) > 80.0):
+				_veh.queue_free()
+				_veh = null
+				state = ""
+				busy = false
+	if bus and busy and state in ["waiting", "coming", "here", "riding"]:
+		bus._block_phone(true)
+
+
+func _cancel() -> void:
+	if _veh:
+		_veh.queue_free()
+		_veh = null
+	state = ""
+	busy = false
+	if _bus():
+		_bus()._block_phone(false)
+
+
+func _go_off() -> void:
+	state = "off"
+	_t = 0.0
+	_speed = 0.0
+	if _bus():
+		_bus()._block_phone(false)
+
+
+func _board() -> void:
+	var sim = city.fines.sim
+	if int(sim.money) < fare:
+		city.hud.warn(L("Not enough for the fare (₹%d)" % fare, "கட்டணத்துக்கு பணம் போதல (₹%d)" % fare), 3.0)
+		return
+	sim.money -= fare
+	city.hud.warn(L("₹%d to the driver." % fare, "டிரைவருக்கு ₹%d." % fare), 2.5)
+	var w := city.walker as Node3D
+	_w_layer = (w as CollisionObject3D).collision_layer
+	_w_mask = (w as CollisionObject3D).collision_mask
+	(w as CollisionObject3D).collision_layer = 0
+	(w as CollisionObject3D).collision_mask = 0
+	w.deactivate()
+	w.visible = false
+	w.process_mode = Node.PROCESS_MODE_DISABLED
+	_cam = Camera3D.new()
+	_cam.fov = 65.0
+	_cam.far = 4000.0
+	var prev := get_viewport().get_camera_3d()
+	if prev:
+		_cam.environment = prev.environment
+		_cam.attributes = prev.attributes
+	_cam.position = Vector3(0, 3.0, -7.5) if kind == "auto" else Vector3(0, 3.2, -9.0)   # (behind it: +Z is its nose)
+	_veh.add_child(_cam)
+	_cam.look_at(_veh.global_position + _veh.global_basis.z * 6.0 + Vector3.UP * 1.0)
+	_cam.make_current()
+	state = "riding"
+	_t = 0.0
+	_speed = 0.0
+	print("RIDE on: %s, fare %d, wallet %d" % [kind, fare, int(sim.money)])
+
+
+## There: dark; the clock on by the ride; him and it at the road nearest his vehicle; light, him on the footpath.
+func _drop() -> void:
+	if state != "riding":
+		return
+	state = "dropping"
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 1.0, 0.7)
+	await tw.finished
+	var w := city.walker as Node3D
+	var dest: Vector3 = city.car.global_position
+	var trip: float = Vector2(w.global_position.x, w.global_position.z).distance_to(Vector2(dest.x, dest.z)) * 1.3
+	var mins := trip / AVG / 60.0 + 1.0
+	city.fines.sim.minute = fmod(float(city.fines.sim.minute) + mins, 1440.0)
+	_veh.queue_free()
+	_veh = null
+	_cam = null
+	w.global_position = Vector3(dest.x, dest.y + 1.2, dest.z)
+	var stop := {}
+	var waited := 0.0
+	while waited < 30.0:                                 # (the tiles there built, the road by it)
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+		if not is_nan(city.streamer.height_at(dest.x, dest.z)):
+			stop = _bus()._make_stop([], dest)
+			break
+	var at: Vector3
+	var look: Vector3 = dest
+	if stop.is_empty() or Vector2(stop["kerb"].x - dest.x, stop["kerb"].z - dest.z).length() > 90.0:
+		at = dest + Vector3(2.5, 0.4, 0)                 # (no road near it: set down by it)
+		print("RIDE off: by the vehicle itself")
+	else:
+		_path = stop["path"]
+		_s_stop = float(stop["s_stop"])
+		_s = _s_stop
+		_veh = _make_vehicle()
+		_put(_s)
+		at = stop["kerb"]
+		var top: float = city.streamer.height_at(at.x, at.z)
+		if not is_nan(top) and top < at.y + 1.5:
+			at.y = maxf(at.y, top)
+		at += Vector3(0, 0.4, 0)
+		print("RIDE off at (%.0f, %.0f), %.0f m from his %s, %.0f min on the clock" % [at.x, at.z,
+			Vector2(at.x, at.z).distance_to(Vector2(dest.x, dest.z)), what(), mins])
+	w.process_mode = Node.PROCESS_MODE_INHERIT
+	w.visible = true
+	(w as CollisionObject3D).collision_layer = _w_layer
+	(w as CollisionObject3D).collision_mask = _w_mask
+	w.spawn_at(at, Vector3(look.x, at.y, look.z))
+	w.activate()
+	tw = create_tween()
+	tw.tween_property(_fade, "color:a", 0.0, 0.9)
+	if _veh:
+		_go_off()
+	else:
+		state = ""
+		busy = false
+		if _bus():
+			_bus()._block_phone(false)
+
+
+# ---- testing ----
+## --hailtest: on foot, his vehicle sent 1.5 km off; books an auto, waits, gets in, rides, is set down; pictures to
+## build/test_logs/ride/; then quits.
+func _run_test() -> void:
+	var tree := get_tree()
+	var dir := "res://../build/test_logs/ride"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var n := [0]
+	var snap := func(tag: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/ride_%02d_%s.jpg" % [dir, n[0], tag], 0.85)
+		n[0] += 1
+	await tree.create_timer(14.0).timeout
+	if city.walker == null:
+		city.toggle_on_foot()
+		await tree.create_timer(3.0).timeout
+	var w: Node3D = city.walker
+	var far: Vector3 = w.global_position + Vector3(1100, 0, 900)   # (his vehicle, far off: frozen in the air there)
+	city.car.freeze = true
+	city.car.global_position = far + Vector3(0, 30, 0)
+	await tree.create_timer(1.0).timeout
+	print("RIDE test refuse: \"%s\"; auto ₹%d, cab ₹%d for %.0f m" % [refuse(), fare_for("auto", trip_m()), fare_for("taxi", trip_m()), trip_m()])
+	city.phone.hold(true)
+	city.phone._open_app("vandi")
+	await tree.create_timer(1.0).timeout
+	await snap.call("app")
+	city.phone.hold(false)
+	print("RIDE test book: \"%s\"" % book("auto"))
+	while state in ["waiting", "coming"]:
+		await tree.create_timer(0.25).timeout
+		if state == "coming" and _s > _s_stop - 25.0 and not has_meta("shot_coming"):
+			set_meta("shot_coming", true)
+			await snap.call("coming")
+	await tree.create_timer(0.5).timeout
+	print("RIDE test line: \"%s\"" % label())
+	await snap.call("here")
+	press()
+	await tree.create_timer(4.0).timeout
+	await snap.call("riding")
+	press()
+	while state == "dropping":
+		await tree.create_timer(0.25).timeout
+	await tree.create_timer(2.0).timeout
+	await snap.call("off")
+	print("RIDE test done: wallet %d, him %.0f m from his vehicle, state '%s'" % [int(city.fines.sim.money),
+		city.walker.global_position.distance_to(city.car.global_position), state])
+	tree.quit()
