@@ -29,6 +29,7 @@ const WATER := Color(0.14, 0.22, 0.3)
 const DEST := Color(0.42, 0.82, 0.55)                  # the destination: green, the way to go (hud_style.gd)
 
 var target: Node3D                         # whose position and heading the map follows
+var life                                   # Karthik's body (life.gd): health, food, rest, stress beside the disc
 var classes: Array = []
 var bounds := Rect2()
 var cells := {}                            # Vector2i → {class: PackedVector2Array of segment pairs}
@@ -966,6 +967,7 @@ func _draw_disc() -> void:
 			else:
 				c2.draw_circle(p, 7.0 * k, Color(0.07, 0.07, 0.08, 0.85))
 				UI.text(c2, p + Vector2(-8.0 * k, 3.5 * k), lab, 9.0 * k, UI.DIM, 700, HORIZONTAL_ALIGNMENT_CENTER, 16.0 * k)
+	_draw_health(c2, c, rad, k)
 	# the pill under it: the road, and how far the pin is
 	var road := road_here if road_here != "" else ("North up" if north_up else "")
 	if road == "" and _dist == "":
@@ -988,6 +990,43 @@ func _draw_disc() -> void:
 		var dx := pr.end.x - 14.0 * k - UI.width_of(_dist, fs, 700)
 		c2.draw_circle(Vector2(dx - 10.0 * k, pr.get_center().y), 3.5 * k, DEST)
 		UI.text(c2, Vector2(dx, pr.position.y + 17.5 * k), _dist, fs, DEST, 700)
+
+
+## Karthik's body, always on screen beside the minimap (the user, 2026-12-30: health shown, and where are stress and
+## the rest): four bars in a small panel to the disc's right, bottom aligned with it. Health (life.gd 100 - hurt),
+## Food (energy), Rest (100 - tiredness): full is well. Stress: full is bad. Each bar green when he's fine, amber,
+## then red; Health beats when it's low and flashes when he's just been hurt. (F1 still has the wallet panel.)
+func _draw_health(c2: Control, c: Vector2, rad: float, k: float) -> void:
+	if life == null or not "hurt" in life:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var since := now - float(life.get("hit_ms") if life.get("hit_ms") != null else -100000) / 1000.0
+	var rows := [["Health", 1.0 - float(life.hurt) / 100.0, true], ["Food", float(life.energy) / 100.0, true],
+		["Rest", 1.0 - float(life.tiredness) / 100.0, true], ["Stress", float(life.stress) / 100.0, false]]
+	var w := 196.0 * k
+	var rh := 25.0 * k
+	var h := rows.size() * rh + 16.0 * k
+	var r := Rect2(c.x + rad + 18.0 * k, c.y + rad - h, w, h)
+	UI.panel(c2, r, k, 0.92)
+	var y := r.position.y + 10.0 * k
+	for row in rows:
+		var v := clampf(float(row[1]), 0.0, 1.0)
+		var good: float = v if row[2] else 1.0 - v              # (how well he is on this one)
+		var col := UI.GREEN if good > 0.6 else (UI.AMBER if good > 0.3 else UI.RED)
+		var health: bool = row[0] == "Health"
+		if good <= 0.3:                                            # (bad: it beats)
+			col = Color(col, 0.6 + 0.4 * absf(sin(now * 4.0)))
+		if health and since < 0.9:                                 # (hurt just now: a flash, fading)
+			col = col.lerp(Color(1.0, 0.35, 0.3), (1.0 - since / 0.9) * (0.6 + 0.4 * absf(sin(since * 18.0))))
+		UI.text(c2, Vector2(r.position.x + 14.0 * k, y + 15.0 * k), row[0], 13.0 * k, UI.INK if health else UI.DIM, 600 if health else 500)
+		var bx := r.position.x + 74.0 * k
+		var bw := w - 88.0 * k
+		var bh := (9.0 if health else 6.0) * k
+		var by := y + 10.0 * k - bh * 0.5
+		c2.draw_rect(Rect2(bx, by, bw, bh), Color(1, 1, 1, 0.1))
+		if v > 0.0:
+			c2.draw_rect(Rect2(bx, by, bw * v, bh), col)
+		y += rh
 
 
 func _w2s(p: Vector2) -> Vector2:

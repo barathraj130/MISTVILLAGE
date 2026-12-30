@@ -505,10 +505,12 @@ func _physics_process_timed(delta: float) -> void:
 		var fwd := Vector3(velocity.x, 0.0, velocity.z)
 		if fwd.length() < 0.3:
 			fwd = Vector3(sin(_model_yaw), 0.0, cos(_model_yaw))
-		if v > 8.5:                                      # (2.5 m or more: he goes down)
-			knock(fwd.normalized() * (v * 0.35), true)
+		if v > 8.5:                                      # (2.5 m or more: he goes down, and it hurts: 5 m about a
+			knock(fwd.normalized() * (v * 0.35), true)   #  quarter of his health, 10 m two thirds, 15 m nearly all)
+			_harm(12.0 + (v - 8.5) * 9.0, "fall")
 		elif v > 6.0:                                    # (a metre and a half: he stumbles)
 			knock(fwd.normalized() * 1.6)
+			_harm(3.0, "fall")
 		_fall_vy = 0.0
 	if global_position.y < -400.0:         # fell off the world
 		_respawn()
@@ -729,9 +731,22 @@ func _struck_check(dt: float) -> void:
 		_struck_last[id] = [b.global_position, now, _struck_tick]
 		print("STRUCK by %s (%.1f kg) closing at %.1f m/s: his kick %.2f m/s (%s)" % [b.name, m, closing, kick, "down" if kick >= 2.4 else "stumbles"])
 		knock(n * kick, kick >= 2.4)
+		# (it hurts: a vehicle by how fast it came at him, about 18 km/h a third of his health, 40 km/h all of it; a
+		#  crate or a cart a little)
+		_harm(maxf(closing - 1.5, 0.0) * 10.0 if m >= 250.0 else kick * 4.0, "hit")
 		return
 	if _struck_last.size() > 64:                         # (bodies long gone)
 		_struck_last.clear()
+
+
+## Hurt (a fall, a vehicle): to his health (life.gd add_hurt), when he's the one being played.
+func _harm(v: float, why: String) -> void:
+	if scripted or not active or v <= 0.0:
+		return
+	var sc := get_tree().current_scene if is_inside_tree() else null
+	var lf = sc.get("life") if sc else null
+	if lf and lf.has_method("add_hurt"):
+		lf.add_hurt(v, why)
 
 
 func knock(push: Vector3, hard := false) -> void:

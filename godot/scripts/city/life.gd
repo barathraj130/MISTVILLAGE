@@ -197,10 +197,28 @@ func _story_busy() -> bool:
 	return st != null and (st.room != null or (st.has_method("claims_e") and city.walker and st.claims_e(city.walker.global_position)))
 
 
-## Hurt in a crash or a fall (city_test._on_impact): how hard, and on two wheels much worse.
-func add_hurt(v: float) -> void:
+## Hurt in a crash (city_test._on_impact: how hard, and on two wheels much worse), a fall, hit by a vehicle on foot
+## (player.gd), a fight: his health (100 - hurt) is on screen, a bar beside the minimap (city_map.gd) that
+## flashes when he's hurt. why ("hit", "fall"): at no health left, the 108 and the hospital (hospital.gd), unless the
+## story's playing a step of its own (its fights end their own way); a crash at the wheel goes by hospital.crash.
+var hit_ms := -100000                # when he was last hurt (Time msec), and how much: the HUD's flash
+var hit_amount := 0.0
+
+
+func health() -> float:
+	return 100.0 - hurt
+
+
+func add_hurt(v: float, why := "") -> void:
+	if v <= 0.0:
+		return
 	hurt = clampf(hurt + v, 0.0, 100.0)
-	print("LIFE hurt +%.0f → %.0f" % [v, hurt])
+	hit_ms = Time.get_ticks_msec()
+	hit_amount = v
+	print("LIFE hurt +%.0f → %.0f (%s)" % [v, hurt, why])
+	var hs = city.get("hospital") if city else null
+	if why != "" and why != "crash" and hurt >= 100.0 and hs and not _story_busy():
+		hs.admit("crash" if why == "hit" else why, clampf(v / 60.0, 0.3, 1.0))
 
 
 func add_stress(v: float) -> void:

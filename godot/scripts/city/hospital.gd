@@ -395,6 +395,7 @@ func _bill(h: Dictionary, why: String, days: int) -> void:
 	var name := {"en": str(h["en"]), "ta": str(h["ta"])}
 	var what: String = {"hunger": "admitted collapsed from hunger: drip, food, observation",
 		"crash": "admitted after a road accident: X-ray, dressings, observation",
+		"fall": "admitted after a fall: X-ray, dressings, observation",
 		"beaten": "admitted with injuries from an assault: dressings, observation"}.get(why, "admitted")
 	var en := "%s. %d day%s, %s. Bill ₹%s: paid ₹%s." % [what.capitalize().left(1) + what.substr(1), days, "" if days == 1 else "s",
 		"ward" if gov else "room", _r(total), _r(paid)]

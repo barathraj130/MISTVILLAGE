@@ -512,7 +512,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -631,6 +631,7 @@ func _ready() -> void:
 		map.name = "Map"
 		map.target = car
 		map.traffic = traffic
+		map.life = life                                 # (his health, food, rest, stress beside the minimap: city_map.gd)
 		if not "--nomap" in args:
 			add_child(map)
 			car.map_tex = map._vp.get_texture()       # (the same map on the car's own screen)
@@ -2860,12 +2861,52 @@ func _chase_shot_go(path: String) -> void:
 	get_tree().quit()
 
 
+## (testing) --healthtest=DIR: his health on the minimap. On foot: well; dropped from 6 m (the hit's flash, then
+## what's left); badly hurt (red, beating); then dropped from 16 m with little left: the 108. Pictures to DIR.
+func _health_test_go(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	await get_tree().create_timer(18.0).timeout
+	if walker == null:
+		toggle_on_foot()
+	await get_tree().create_timer(3.0).timeout
+	life.hurt = 0.0
+	var snap := func(n: String) -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(dir.path_join(n + ".jpg"), 0.85)
+		print("HEALTHTEST %s hurt %.0f" % [n, life.hurt])
+	await snap.call("1_well")
+	walker.global_position += Vector3.UP * 6.0
+	walker.velocity = Vector3.ZERO
+	for i in 120:
+		await get_tree().physics_frame
+		if walker.is_on_floor() and i > 5:
+			break
+	await get_tree().create_timer(0.15).timeout
+	await snap.call("2_fell_flash")
+	await get_tree().create_timer(2.5).timeout
+	await snap.call("3_fell_after")
+	life.hurt = 78.0
+	await get_tree().create_timer(0.5).timeout
+	await snap.call("4_badly_hurt")
+	await get_tree().create_timer(4.0).timeout
+	walker.global_position += Vector3.UP * 16.0
+	walker.velocity = Vector3.ZERO
+	await get_tree().create_timer(6.0).timeout
+	await snap.call("5_after_big_fall")
+	print("HEALTHTEST done: hospital busy %s" % str(hospital.busy if hospital else null))
+	get_tree().quit()
+
+
+var _health_test := false
 func _process(dt: float) -> void:
 	if not _chase_shot:
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--chaseshot="):
 				_chase_shot = true
 				_chase_shot_go.call_deferred(a.get_slice("=", 1))
+			if a.begins_with("--healthtest=") and not _health_test:
+				_health_test = true
+				_health_test_go.call_deferred(a.get_slice("=", 1))
 	_viewat_step(dt)
 	_seat_view()
 	if car and car.get("_rider") != null and is_instance_valid(car._rider) and not car.mounting:
