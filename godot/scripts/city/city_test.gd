@@ -2922,7 +2922,14 @@ func _through_ground_go() -> void:
 	await get_tree().create_timer(6.0).timeout
 	var y: float = streamer.ground_near(walker.global_position.x, walker.global_position.y, walker.global_position.z, 1.0, 2.0)
 	print("THROUGH after: y %.1f, ground under him %.1f, moved %.1f m" % [walker.global_position.y, y, Vector2(walker.global_position.x - was.x, walker.global_position.z - was.z).length()])
-	get_viewport().get_texture().get_image().save_jpg("/private/tmp/claude-501/s/526538598278/scratchpad/through.jpg", 0.85)
+	var hurt0: float = life.hurt if life else 0.0
+	var up: Vector3 = walker.global_position
+	walker.global_position = up + Vector3(0, 30.0, 0)
+	walker.reset_physics_interpolation()
+	print("THROUGH lifted him 30 m above the ground: a real fall")
+	await get_tree().create_timer(6.0).timeout
+	print("THROUGH after the fall: y %.1f (ground %.1f), moved %.1f m, hurt %.0f → %.0f" % [walker.global_position.y, up.y,
+		Vector2(walker.global_position.x - up.x, walker.global_position.z - up.z).length(), hurt0, life.hurt if life else 0.0])
 	get_tree().quit()
 
 
@@ -3070,8 +3077,16 @@ const SfLiving := preload("res://scripts/city/sf_living.gd")
 const WaterPhys := preload("res://scripts/physics/water_physics.gd")
 
 
-## He's been falling for seconds with nothing under him: through the ground (player.gd). Back where he last stood,
-## or, if that's no ground either, at the kerb of the street nearest it, on his feet.
+## Is `p` 3 m or more under the lowest ground of its tile: below the city, not on it (player.gd)?
+func under_ground(p: Vector3) -> bool:
+	if streamer == null:
+		return false
+	var k := Vector2i(floori(p.x / streamer.tile), floori(p.z / streamer.tile))
+	return streamer.loaded.has(k) and streamer.tile_hmin.has(k) and p.y < float(streamer.tile_hmin[k]) - 3.0
+
+
+## He's under the ground (player.gd). Back where he last stood, or, if that's no ground either, at the kerb of the
+## street nearest it, on his feet.
 func rescue_fallen(p: CharacterBody3D) -> void:
 	var at: Vector3 = p.last_floor if p.last_floor != Vector3.INF else p.global_position
 	var y: float = streamer.ground_near(at.x, at.y + 1.0, at.z, 1.5, 3.0) if streamer else NAN

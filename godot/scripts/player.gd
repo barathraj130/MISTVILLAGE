@@ -514,18 +514,18 @@ func _physics_process_timed(delta: float) -> void:
 			knock(fwd.normalized() * 1.6)
 			_harm(3.0, "fall")
 		_fall_vy = 0.0
-	if is_on_floor():
-		_air_t = 0.0
-		if Engine.get_physics_frames() % 30 == 0:
-			last_floor = global_position
-	elif velocity.y < -3.0:
-		_air_t += delta
-		# (the user, 2026-12-30, "he's floating": he'd gone through the ground at the city's edge and was falling under
-		#  it, the hills' trees overhead; only 400 m below sea level put him back, and that at the game's start)
-		if _air_t > 2.5 and get_tree().current_scene.has_method("rescue_fallen"):
-			_air_t = 0.0
+	# (the user, 2026-12-30, "he's floating": he'd gone through the ground and was under it, the far forest's backdrop
+	#  overhead; only 400 m below sea level put him back, and that at the game's start.) Under the lowest ground of
+	#  where he is, by 3 m, he's not on the city at all: back on it. A real fall, from a roof, a bridge, lands on it and
+	#  is left alone (and hurts).
+	_air_t = 0.0 if is_on_floor() else _air_t + delta
+	var sc := get_tree().current_scene
+	if Engine.get_physics_frames() % 15 == 0 and sc.has_method("under_ground"):
+		if sc.under_ground(global_position):
 			_fall_vy = 0.0
-			get_tree().current_scene.rescue_fallen(self)
+			sc.rescue_fallen(self)
+		elif is_on_floor() and Engine.get_physics_frames() % 30 == 0:
+			last_floor = global_position
 	if global_position.y < -400.0:         # fell off the world
 		_respawn()
 	_animate(delta)
