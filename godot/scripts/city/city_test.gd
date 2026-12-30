@@ -3170,6 +3170,35 @@ func _city_asleep() -> void:
 			n.process_mode = Node.PROCESS_MODE_DISABLED if off else Node.PROCESS_MODE_INHERIT
 
 
+## On foot: a green mark over his vehicle, a downward chevron and its distance, drawn over everything (the user,
+## 2026-12-30: "show the mark to my vehicle"). Hidden in the dark of an underground room (inside a door) too.
+var _cmark: Label3D
+func _car_marker(on: bool) -> void:
+	if on and doors and not doors.inside.is_empty():
+		on = false
+	if not on:
+		if _cmark and is_instance_valid(_cmark):
+			_cmark.visible = false
+		return
+	if _cmark == null or not is_instance_valid(_cmark):
+		_cmark = Label3D.new()
+		_cmark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_cmark.no_depth_test = true
+		_cmark.fixed_size = true
+		_cmark.pixel_size = 0.0011
+		_cmark.font_size = 40
+		_cmark.outline_size = 12
+		_cmark.modulate = Color(0.35, 0.95, 0.55)
+		_cmark.outline_modulate = Color(0.02, 0.05, 0.03, 0.9)
+		_cmark.render_priority = 10
+		_cmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(_cmark)
+	_cmark.visible = true
+	var d := car.global_position.distance_to(walker.global_position)
+	_cmark.text = ("%d m" % int(d) if d < 950.0 else "%.1f km" % (d / 1000.0)) + "\n▼"
+	_cmark.global_position = car.global_position + Vector3(0, 2.4 if car.get("two_wheeler") else 2.9, 0) + Vector3(0, sin(t * 3.0) * 0.08, 0)
+
+
 func _process_timed(dt: float) -> void:
 	t += dt
 	_city_asleep()
@@ -3185,9 +3214,11 @@ func _process_timed(dt: float) -> void:
 	if lk and not _l_down and walker:
 		_toggle_torch()
 	_l_down = lk
-	if map:                                                   # (on foot, his vehicle more than 12 m off: on the minimap)
-		var away: bool = walker != null and car != null and is_instance_valid(car) and car.global_position.distance_to(walker.global_position) > 12.0
+	var away: bool = walker != null and car != null and is_instance_valid(car) and car.visible \
+			and car.global_position.distance_to(walker.global_position) > 2.5   # (on foot: his vehicle on the minimap, and
+	if map:                                                                     #  a green mark over it, seen through walls)
 		map.car_at = Vector2(car.global_position.x, car.global_position.z) if away else null
+	_car_marker(away)
 	if _torch and (walker == null or not is_instance_valid(_torch)):
 		_torch = null
 	_unstick(get_process_delta_time())
