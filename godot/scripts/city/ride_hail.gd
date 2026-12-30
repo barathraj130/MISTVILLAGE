@@ -195,6 +195,74 @@ func _make_vehicle() -> Node3D:
 	return body
 
 
+## Something in its way a few metres on (the user, 2026-12-30: "auto driving into the hospital and vehicles"): a box
+## the vehicle's width, at its seat height, `at` m ahead; the parked cars, walls, buildings, the traffic.
+var _side := 0.0                           # m out from its lane towards the middle of the road
+var _lane_sign := 1.0
+var _stuck := 0.0
+var _here_d := 0.0
+var _hit_name := ""
+func _clear_ahead(at: float) -> bool:
+	if _veh == null:
+		return true
+	var space := _veh.get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(1.1, 0.8, 2.2)                    # (its body: a pole at the kerb, by its side, isn't in the way)
+	q.shape = bx
+	q.transform = Transform3D(_veh.global_basis, _veh.global_position + _veh.global_basis.z * at + Vector3.UP * 1.1)
+	var ex: Array[RID] = [(_veh as CollisionObject3D).get_rid()]
+	if city.walker:
+		ex.append((city.walker as CollisionObject3D).get_rid())
+	q.exclude = ex
+	var hit := space.intersect_shape(q, 1)
+	if not hit.is_empty() and _test:
+		var c: Object = hit[0].get("collider")
+		_hit_name = "%s %s" % [c.get_class() if c else "?", (c as Node).get_path() if c is Node else ""]
+	return hit.is_empty()
+
+
+## Each frame it moves: round what's ahead if it can (out to 2 m from its lane), slowing; else held (_stuck counts).
+func _clear_start() -> float:
+	var bus = _bus()
+	var space := _veh.get_world_3d().direct_space_state
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(1.1, 0.8, 2.2)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = bx
+	var ex: Array[RID] = [(_veh as CollisionObject3D).get_rid()]
+	if city.walker:
+		ex.append((city.walker as CollisionObject3D).get_rid())
+	q.exclude = ex
+	var start := 0.0
+	var s := 0.0
+	while s < _s_stop - 6.0:
+		var p: Vector3 = bus._at(_path, s)
+		var d: Vector3 = bus._at(_path, s + 1.0) - p
+		d.y = 0.0
+		if d.length() > 0.01:
+			q.transform = Transform3D(Basis.looking_at(-d.normalized(), Vector3.UP), p + Vector3.UP * 1.1)
+			if not space.intersect_shape(q, 1).is_empty():
+				start = s + 4.0
+		s += 2.0
+	if start > 0.0:
+		print("RIDE the road behind is blocked: it comes in %.0f m on" % start)
+	return minf(start, maxf(_s_stop - 6.0, 0.0))
+
+
+func _steer(dt: float) -> void:
+	if _clear_ahead(4.5):
+		_side = move_toward(_side, 0.0, 0.4 * dt)
+		_stuck = 0.0
+		return
+	if _side == 0.0 and _test:
+		print("RIDE something ahead (%s): out round it: %s at %s" % [state, _hit_name, str(_veh.global_position)])
+	_side = move_toward(_side, 2.0, 2.0 * dt)
+	_speed = minf(_speed, 3.0 if _side < 2.0 else 0.0)
+	if _side >= 2.0:
+		_stuck += dt
+
+
 func _put(s: float) -> void:
 	var bus = _bus()
 	var p: Vector3 = bus._at(_path, s)
@@ -204,6 +272,8 @@ func _put(s: float) -> void:
 	if d.length() < 0.05:
 		return
 	var basis := Basis.looking_at(-d.normalized(), Vector3.UP)
+	var dn := d.normalized()                             # (out from the kerb towards the middle by _side: round a
+	p += Vector3(-dn.z, 0, dn.x) * _lane_sign * _side    #  parked car)
 	var t := _veh.global_transform
 	t.basis = t.basis.slerp(basis, 0.25) if _s > 0.5 else basis
 	t.origin = p
@@ -224,9 +294,12 @@ func _process(dt: float) -> void:
 				_veh = _make_vehicle()
 				_path = _stop["path"]
 				_s_stop = float(_stop["s_stop"])
-				_s = 0.0
-				_speed = SPEED
-				_put(0.0)
+				_lane_sign = signf(float(_stop["lane"])) if float(_stop["lane"]) != 0.0 else 1.0
+				_side = 0.0
+				_stuck = 0.0
+				_s = _clear_start()                   # (it comes in past anything on the road behind: a building
+				_speed = SPEED                        #  the map's road runs under, a parked car)
+				_put(_s)
 				state = "coming"
 		"coming":
 			var w0: Node3D = city.walker                  # (him in the lane ahead: it stops short of him, not into him)
@@ -240,22 +313,30 @@ func _process(dt: float) -> void:
 			var stop_at := minf(_s_stop, _s + ahead - 4.5)
 			var left := maxf(stop_at - _s, 0.0)
 			_speed = minf(SPEED, sqrt(maxf(2.0 * 2.0 * left, 0.0)) + (0.4 if ahead == INF else 0.0))
+			if ahead == INF:
+				_steer(dt)
 			_s = minf(_s + _speed * dt, maxf(stop_at, _s))
 			_put(_s)
-			if _s >= _s_stop - 0.05 or (ahead < 7.0 and _speed < 0.3):
+			if _s >= _s_stop - 0.05 or (ahead < 7.0 and _speed < 0.3) or _stuck > 3.0:   # (held up short: it waits there)
 				state = "here"
 				_t = 90.0
+				_here_d = _dist()
+				print("RIDE stopped %.0f m from him%s" % [_here_d, " (held up)" if _stuck > 3.0 else ""])
 				city.hud.warn(L("Driver: Vaanga sir, %s thaane?" % what(), "டிரைவர்: வாங்க சார், %s தானே?" % what()), 3.0)
 				print("RIDE here")
 		"here":
 			_t -= dt
 			var w: Node3D = city.walker
-			if _t <= 0.0 or w == null or Vector2(w.global_position.x - _veh.global_position.x, w.global_position.z - _veh.global_position.z).length() > 60.0:
+			if _t <= 0.0 or w == null or _dist() > maxf(60.0, _here_d + 30.0):   # (he went off the other way)
 				print("RIDE left without him")
 				city.hud.warn(L("The %s went: you weren't there" % _kname(), "நீங்க இல்லாததால %s போயிடுச்சு" % _kname()), 3.0)
 				_go_off()
 		"riding":
 			_speed = minf(SPEED, _speed + 1.6 * dt)
+			_steer(dt)
+			if _stuck > 1.0 or _t > 10.0:                  # (blocked, or a while on: on to there in the dark)
+				_drop()
+				return
 			_s += _speed * dt
 			_put(_s)
 			if city.walker:
@@ -265,6 +346,9 @@ func _process(dt: float) -> void:
 				_drop()
 		"off":
 			_speed = minf(SPEED, _speed + 1.6 * dt)
+			_steer(dt)
+			if _stuck > 1.5:
+				_t = 99.0
 			_s += _speed * dt
 			_put(_s)
 			_t += dt
@@ -386,6 +470,9 @@ func _drop() -> void:
 		print("RIDE off: by the vehicle itself")
 	else:
 		_path = stop["path"]
+		_lane_sign = signf(float(stop["lane"])) if float(stop["lane"]) != 0.0 else 1.0
+		_side = 0.0
+		_stuck = 0.0
 		_s_stop = float(stop["s_stop"])
 		_s = _s_stop
 		_veh = _make_vehicle()
@@ -456,7 +543,7 @@ func _run_test() -> void:
 			await snap.call("coming")
 	await tree.create_timer(0.5).timeout
 	print("RIDE test line: \"%s\"" % label())
-	if _dist() > 7.0:                                    # (testing: walked to it)
+	if _veh and _dist() > 7.0:                           # (testing: walked to it)
 		city.walker.global_position = _veh.global_position + _veh.global_basis.x * 2.0 + Vector3.UP * 0.5
 		await tree.create_timer(1.0).timeout
 		print("RIDE test line by it: \"%s\"" % label())

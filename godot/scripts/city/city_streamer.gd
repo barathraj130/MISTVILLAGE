@@ -5191,6 +5191,70 @@ func _landmarks(k: Vector2i, node: Node3D) -> void:
 			l.shaded = true
 			l.double_sided = false
 			sc.add_child(l)
+		if lm.has("door") and lm.has("room") and not _old_doors:
+			_landmark_door(sc, lm)
+
+
+## The way in at a landmark's door (the user, 2026-12-30: "give opening to the door, opening to the hospital": its
+## wall was blank where he goes in): glass double doors in an aluminium frame, set a little into the wall, with
+## a lit panel over them and the doors' handles; on the landmark's front (+Z of its own frame). (--olddoors: none)
+var _old_doors := "--olddoors" in OS.get_cmdline_user_args()
+static var _door_mats: Array = []
+func _landmark_door(sc: Node3D, lm: Dictionary) -> void:
+	if _door_mats.is_empty():
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = Color(0.1, 0.16, 0.2)
+		glass.metallic = 0.6
+		glass.roughness = 0.08
+		var frame := StandardMaterial3D.new()
+		frame.albedo_color = Color(0.62, 0.64, 0.66)
+		frame.metallic = 0.8
+		frame.roughness = 0.35
+		var lit := StandardMaterial3D.new()
+		lit.albedo_color = Color(1.0, 0.97, 0.9)
+		lit.emission_enabled = true
+		lit.emission = Color(1.0, 0.95, 0.85)
+		lit.emission_energy_multiplier = 2.5
+		var inside := StandardMaterial3D.new()          # (the lobby seen through the glass: warm light)
+		inside.albedo_color = Color(0.85, 0.78, 0.6)
+		inside.emission_enabled = true
+		inside.emission = Color(0.9, 0.8, 0.6)
+		inside.emission_energy_multiplier = 0.6
+		_door_mats = [glass, frame, lit, inside]
+	var at := Vector3(float(lm["door"][0]), 0.0, -float(lm["door"][1]))
+	var root := Node3D.new()
+	root.name = "Door"
+	root.position = at
+	sc.add_child(root)
+	var box := func(size: Vector3, pos: Vector3, mat: Material) -> void:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.position = pos
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	var W := 4.0
+	var H := 3.0
+	box.call(Vector3(W + 0.2, H + 0.1, 0.05), Vector3(0, (H + 0.1) * 0.5, -0.12), _door_mats[3])   # the lobby behind
+	box.call(Vector3(W, H, 0.04), Vector3(0, H * 0.5, 0.06), _door_mats[0])                         # the glass
+	for x in [-W * 0.5, -W * 0.25, 0.0, W * 0.25, W * 0.5]:                                       # the frame's uprights
+		box.call(Vector3(0.09 if x != 0.0 else 0.06, H, 0.12), Vector3(x, H * 0.5, 0.08), _door_mats[1])
+	box.call(Vector3(W + 0.09, 0.1, 0.12), Vector3(0, H, 0.08), _door_mats[1])                      # its head
+	box.call(Vector3(W + 0.09, 0.06, 0.12), Vector3(0, 0.03, 0.08), _door_mats[1])                  # its sill
+	for x in [-0.18, 0.18]:                                                                       # the push bars
+		box.call(Vector3(0.04, 0.9, 0.05), Vector3(x, 1.1, 0.14), _door_mats[1])
+	box.call(Vector3(W + 0.4, 0.45, 0.1), Vector3(0, H + 0.4, 0.1), _door_mats[2])                  # the lit panel
+	var sign := Label3D.new()                                                                     # and on it
+	sign.text = "ENTRANCE"                                    # (the 3D font has no Tamil letters)
+	sign.font_size = 64
+	sign.pixel_size = 0.0045
+	sign.outline_size = 0
+	sign.modulate = Color(0.08, 0.25, 0.45)
+	sign.position = Vector3(0, H + 0.4, 0.16)
+	sign.double_sided = false
+	root.add_child(sign)
 
 
 ## Collision shapes live under one StaticBody3D, and are freed with their tile. Each says what it is to drive on
