@@ -12921,8 +12921,8 @@
       "ta": "காலண்டர்"
      },
      "text": {
-      "en": "A temple calendar from the spare-parts dealer. Pencilled along the bottom:\n\n   Ramesh – Activa – 1184 – paid?\n   Amma hospital Thurs\n\n(The job card's number. Not a PIN.)",
-      "ta": "ஸ்பேர் பார்ட்ஸ் கடைக்காரர் குடுத்த கோயில் காலண்டர். கீழ பென்சில்ல:\n\n   ரமேஷ் – ஆக்டிவா – 1184 – பணம்?\n   அம்மா ஆஸ்பத்திரி வியாழன்\n\n(ஜாப் கார்டு நம்பர். PIN இல்ல.)"
+      "en": "A temple calendar from the spare-parts dealer. Pencilled along the bottom:\n\n   Ramesh – scooter – 1184 – paid?\n   Amma hospital Thurs\n\n(The job card's number. Not a PIN.)",
+      "ta": "ஸ்பேர் பார்ட்ஸ் கடைக்காரர் குடுத்த கோயில் காலண்டர். கீழ பென்சில்ல:\n\n   ரமேஷ் – ஸ்கூட்டர் – 1184 – பணம்?\n   அம்மா ஆஸ்பத்திரி வியாழன்\n\n(ஜாப் கார்டு நம்பர். PIN இல்ல.)"
      }
     }
    ],
@@ -12932,12 +12932,12 @@
    },
    "log": [
     {
-     "en": "02-10  10:14   Innova  TN 38  — key 2 of 2   cust 94433 1•••••",
-     "ta": "02-10  10:14   இன்னோவா  TN 38  — சாவி 2/2   வாடிக்கையாளர் 94433 1•••••"
+     "en": "02-10  10:14   Car  TN 38  — key 2 of 2   cust 94433 1•••••",
+     "ta": "02-10  10:14   கார்  TN 38  — சாவி 2/2   வாடிக்கையாளர் 94433 1•••••"
     },
     {
-     "en": "07-10  16:40   Splendor  TN 37  — key 2 of 2",
-     "ta": "07-10  16:40   ஸ்பிளெண்டர்  TN 37  — சாவி 2/2"
+     "en": "07-10  16:40   Bike  TN 37  — key 2 of 2",
+     "ta": "07-10  16:40   பைக்  TN 37  — சாவி 2/2"
     },
     {
      "en": "12-10  19:52   SUV  Raghavan Developers  — KEY 3 of 3 ADDED   cust 98430 41772",

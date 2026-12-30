@@ -115,7 +115,7 @@ func _walk(_dt: float) -> void:
 		if _s > total or _s < 0.0:
 			_dir = -_dir
 			_s = clampf(_s, 0.0, total)
-	var to := w._at(st, _s + 3.0 * _dir) - me.global_position
+	var to: Vector3 = w._at(st, _s + 3.0 * _dir) - me.global_position
 	me.rotation.y = atan2(-to.x, -to.z)
 	me.auto_input = Vector2(0, -1)
 

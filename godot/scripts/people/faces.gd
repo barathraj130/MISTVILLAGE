@@ -205,6 +205,7 @@ static func apply(bust: Node3D, p: Dictionary) -> void:
 	for m in meshes:
 		var mi := m as MeshInstance3D
 		var nm := String(mi.name)
+		var am := mi.mesh as ArrayMesh
 		if nm.begins_with("Hair_"):
 			mi.visible = nm.substr(5).begins_with(str(p["hair"]))
 		elif nm.begins_with("Moustache"):
@@ -216,7 +217,6 @@ static func apply(bust: Node3D, p: Dictionary) -> void:
 				mm0.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				mm0.alpha_scissor_threshold = 0.4
 				mi.set_surface_override_material(0, mm0)
-		var am := mi.mesh as ArrayMesh
 		if am == null:
 			continue
 		for k in am.get_blend_shape_count():
