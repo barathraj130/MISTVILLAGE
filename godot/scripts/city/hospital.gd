@@ -209,6 +209,10 @@ func admit(why: String, how_bad := 0.5, short := false) -> void:
 	city.doors.enter({"pos": dp, "out": Vector3(sn, 0, c), "room": h["room"], "key": h["key"]}, w)
 	w.set_physics_process(false)
 	var days := 1 if why == "hunger" else clampi(1 + roundi(how_bad * 2.0), 1, 3)
+	# (seen to as he's brought in: a story checkpoint made while the clock runs on his stay keeps him so, not at
+	#  nothing, which sent him back in on every Continue)
+	life.hurt = minf(life.hurt, 15.0 if why != "hunger" else life.hurt)
+	life.save()
 	if short:                                                           # (in a story step: a few hours and out, the
 		days = 1                                                        #  night goes on; the bill is a day's)
 		await life._run_clock(3.0 * 60.0, 3.0)
@@ -216,7 +220,6 @@ func admit(why: String, how_bad := 0.5, short := false) -> void:
 		await life._run_clock(days * 24.0 * 60.0 - 6.0 * 60.0, 3.0)    # (he's brought in in the evening, say: he
 	life.energy = 70.0                                                  #  wakes in the morning, a day or more on)
 	life.tiredness = 10.0
-	life.hurt = minf(life.hurt, 15.0 if why != "hunger" else life.hurt)
 	life.add_stress(8.0 + 4.0 * days)
 	await life.body.eyes(false, 1.8)
 	w.set_physics_process(true)
@@ -229,6 +232,8 @@ func admit(why: String, how_bad := 0.5, short := false) -> void:
 	_park_at(dp, Vector3(sn, 0, c), gy)
 	_bill(h, why, days)
 	life.save()
+	if city.get("story") and city.story.has_method("note_health"):
+		city.story.note_health()
 	life.busy = false
 	busy = false
 	_starving = 0.0
@@ -315,15 +320,89 @@ func _park_at(door: Vector3, out: Vector3, gy: float) -> void:
 	var car = city.car
 	if car == null:
 		return
-	var side := out.cross(Vector3.UP).normalized()
-	var p := door + out * 9.0 + side * 5.0
-	var y: float = city.streamer.height_at(p.x, p.z) if city.streamer else NAN
+	# at the kerb of the street nearest the door, along it, on the door's side (the user, 2026-12-30: "place my vehicle
+	# in parking and why it is floating": it was left on the grass of the compound, and in the air: still frozen from
+	# where he'd left it, set 0.6 m up and never let down)
+	var p := door + out * 9.0 + out.cross(Vector3.UP).normalized() * 5.0
+	var along := -out.cross(Vector3.UP).normalized()
+	var kerb := _kerb_near(door)
+	if not kerb.is_empty():
+		p = kerb["at"]
+		along = kerb["along"]
+	var y: float = NAN
+	if city.streamer:
+		y = city.streamer.ground_near(p.x, door.y + 2.0, p.z, 1.5, 6.0)
+		if is_nan(y):
+			y = city.streamer.height_at(p.x, p.z)
 	if is_nan(y):
 		y = gy if not is_nan(gy) else door.y
+	car.freeze = false                                   # (let down onto its wheels, then held: city_test _settle_parked)
+	car.sleeping = false
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
-	car.global_transform = Transform3D(Basis.looking_at(-side, Vector3.UP), Vector3(p.x, y + 0.6, p.z))
-	print("HOSPITAL the car waiting outside at %.0f,%.0f" % [p.x, p.z])
+	car.global_transform = Transform3D(Basis.looking_at(-along, Vector3.UP), Vector3(p.x, y + 0.5, p.z))
+	car.reset_physics_interpolation()
+	if "_park_t" in city:
+		city._park_t = 3.0
+	if _shots != "":                                     # (testing: a picture of it standing there, settled)
+		_parked_shot.call_deferred(car)
+	print("HOSPITAL the %s parked at the kerb at %.0f,%.0f%s" % [car.vehicle, p.x, p.z, "" if not kerb.is_empty() else " (no street near: by the door)"])
+
+
+func _parked_shot(car: Node3D) -> void:
+	await get_tree().create_timer(5.0).timeout
+	var prev := get_viewport().get_camera_3d()
+	var cam := Camera3D.new()
+	if prev:
+		cam.environment = prev.environment
+		cam.attributes = prev.attributes
+	add_child(cam)
+	var side: Vector3 = car.global_basis.x
+	cam.global_position = car.global_position + side * 4.0 + Vector3(0, 1.6, 0) + car.global_basis.z * 1.5
+	cam.look_at(car.global_position + Vector3.UP * 0.5)
+	cam.make_current()
+	await get_tree().create_timer(0.5).timeout
+	await _shot("parked")
+	print("HOSPITAL parked: at y %.2f, frozen %s, tilt %.1f deg" % [car.global_position.y, car.freeze, rad_to_deg(car.global_basis.y.angle_to(Vector3.UP))])
+	if prev and is_instance_valid(prev):
+		prev.make_current()
+	cam.queue_free()
+
+
+## The nearest drivable street to a point (within 80 m): a spot at its kerb on that point's side, 1.1 m in from the
+## edge, and the street's way there.
+func _kerb_near(at: Vector3) -> Dictionary:
+	var best := 80.0 * 80.0
+	var out := {}
+	if city.streamer == null:
+		return out
+	for k in city.streamer.loaded:
+		var node: Node3D = city.streamer.loaded[k]
+		if node == null or not is_instance_valid(node):
+			continue
+		for r in node.get_meta("roads", []):
+			if not r["c"] in DRIVE or r.get("fly", false):
+				continue
+			var pp: PackedFloat32Array = r["p"]
+			for i in pp.size() / 3 - 1:
+				var a := Vector3(pp[i * 3], 0.0, pp[i * 3 + 2])
+				var b := Vector3(pp[i * 3 + 3], 0.0, pp[i * 3 + 5])
+				var ab := b - a
+				if ab.length() < 0.5:
+					continue
+				var t := clampf((Vector3(at.x, 0.0, at.z) - a).dot(ab) / ab.length_squared(), 0.1, 0.9)
+				var q := a + ab * t
+				var dd := q.distance_squared_to(Vector3(at.x, 0.0, at.z))
+				if dd < best:
+					best = dd
+					var dir := ab.normalized()
+					var to := Vector3(at.x, 0.0, at.z) - q
+					var nrm := Vector3(-dir.z, 0.0, dir.x)
+					if nrm.dot(to) < 0.0:
+						nrm = -nrm
+					var half := maxf(float(r["w"]) * 0.5 - 1.1, 0.8)
+					out = {"at": q + nrm * half, "along": dir}
+	return out
 
 
 ## The street nearest him, as points from 50 m back up it to beside him (or straight in, with no street near).

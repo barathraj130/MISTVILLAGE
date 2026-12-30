@@ -5596,6 +5596,25 @@ func _checkpoint() -> bool:
 ## The story's own save, each morning and at each checkpoint (mid_day): where it is, what he found, his money and
 ## his bail (story mode doesn't touch the free roam's save file); at a checkpoint also what he's on and where, what
 ## he left parked, the weather, how worn he is. A morning is kept apart too (MORNING), its pictures beside it.
+## His body as it is now into the saved story, nothing else of it touched: out of hospital (hospital.gd), seen to,
+## so a Continue from the last checkpoint doesn't have him at no health and send him back in (the user, 2026-12-30).
+func note_health() -> void:
+	if _skip or not FileAccess.file_exists(SAVE) or city.life == null:
+		return
+	for a in OS.get_cmdline_user_args():                 # (a test begun at some step: never over his save)
+		if a.begins_with("--storyfrom=") or a.begins_with("--mechanictest"):
+			return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if not (d is Dictionary):
+		return
+	d["hurt"] = city.life.hurt
+	d["stress"] = city.life.stress
+	var fa := FileAccess.open(SAVE, FileAccess.WRITE)
+	if fa:
+		fa.store_string(JSON.stringify(d))
+		print("STORY save: his health noted (hurt %.0f)" % city.life.hurt)
+
+
 func _story_save(mid_day := false) -> void:
 	if not "--storysave" in OS.get_cmdline_user_args():
 		if _skip:
