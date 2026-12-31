@@ -5609,6 +5609,10 @@ func note_health() -> void:
 		return
 	d["hurt"] = city.life.hurt
 	d["stress"] = city.life.stress
+	if d.get("car") is Dictionary and car and is_instance_valid(car):   # (his vehicle where it's been brought to, the
+		(d["car"] as Dictionary)["at"] = [car.global_position.x, car.global_position.z, car.forward().x, car.forward().z]
+		# hospital's parking: the checkpoint had it where he went down, and Continue put it back there, kilometres
+		# off, the user 2026-12-31: "better keep my vehicle in the hospital parking itself")
 	var fa := FileAccess.open(SAVE, FileAccess.WRITE)
 	if fa:
 		fa.store_string(JSON.stringify(d))
