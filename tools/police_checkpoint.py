@@ -241,8 +241,25 @@ def export_game():
     print("EXPORT", out, flush=True)
 
 
+def export_barricade():
+    """godot/assets/city_props/police_barricade.glb — one barricade at the origin, along X: the game sets the
+    checkpoint out of these, a chicane fitted to each road (city_police.gd; the user, 2026-12-31: only
+    barricades, turn and turn, room for a bus, nothing overlapping)."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    TS._M.clear()
+    barricade(Vector((0.0, 0.0, 0.0)), 0.0)
+    bpy.ops.object.select_all(action='SELECT')
+    out = os.path.join(ROOT, "godot", "assets", "city_props", "police_barricade.glb")
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(out), export_format='GLB', use_selection=True, export_yup=True,
+                              export_apply=True)
+    print("EXPORT", out, flush=True)
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if "--export-barricade" in args:
+        export_barricade()
+        return
     if "--export" in args:
         export_game()
         return

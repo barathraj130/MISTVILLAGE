@@ -16,11 +16,20 @@ const Streamer := preload("res://scripts/city/city_streamer.gd")
 const EVERY := Vector2(240.0, 480.0)        # seconds between chances of a checkpoint
 const CHANCE := 0.5
 const AHEAD := 250.0                        # metres ahead on your road
-## the barricades' boxes in the set's frame (centre, size): they are solid
-const BARRICADES := [[Vector3(-5.6, 0.55, 0.0), Vector3(2.4, 1.1, 0.4)], [Vector3(-3.3, 0.55, -0.6), Vector3(2.4, 1.1, 0.4)],
-	[Vector3(-1.4, 0.55, -9.0), Vector3(2.4, 1.1, 0.4)], [Vector3(-3.6, 0.55, -9.6), Vector3(2.4, 1.1, 0.4)]]
-const OFFICER := Vector3(-2.4, 0.0, 4.5)    # the policeman with his hand up, in the set's frame
-const WRITER := Vector3(-6.4, 0.0, -7.5)    # the other, by the jeep with the challan book
+## Only barricades now, a chicane fitted to the road where it stands (the user, 2026-12-31: "keep only barricade
+## ... going turn and turn even buses", "without any object overlapping"): one row from the kerb, 14 m on one from
+## the other side (the far kerb on a narrow road, the centre line on a wide one), each leaving a 3.6 m opening, so
+## everything, a bus too, weaves through; nothing where a parked car, a pole or a wall stands (moved along the road
+## until it's clear). The set's frame: −Z the way the traffic goes, x 0 its road's centre line.
+const PIECE := 2.4                          # one barricade's length (tools/police_checkpoint.py --export-barricade)
+const OPENING := 3.6                        # what each row leaves open: a bus (2.6 m) and a little
+const ZA := 7.0                             # the kerb-side row, before the policeman
+const ZB := -7.0                            # the other row, after him
+var BARRICADES: Array = []                  # the barricades' boxes in the set's frame (centre, size): solid
+var OFFICER := Vector3(-2.4, 0.0, 4.5)      # the policeman with his hand up, in the set's frame (by the opening)
+var WRITER := Vector3(-6.4, 0.0, -7.5)      # the other, by the kerb with the challan book
+var _pieces: Array = []                     # the barricades' meshes
+var _tries := 0
 const Actor := preload("res://scripts/story/actor.gd")
 const Jeep := preload("res://scripts/drive/jeep.gd")
 const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
@@ -57,7 +66,7 @@ var _said := 0
 
 
 func _ready() -> void:
-	var m: Mesh = Streamer._scene_mesh("res://assets/city_props/police_checkpoint.glb")
+	var m: Mesh = Streamer._scene_mesh("res://assets/city_props/police_barricade.glb")
 	_mesh = Streamer._with_lods(m) if m else null
 	_next = randf_range(EVERY.x, EVERY.y)
 	if "--police" in OS.get_cmdline_user_args():
@@ -399,8 +408,7 @@ func _spawn() -> void:
 	var bi := 0
 	for k in streamer.loaded:
 		for r in (streamer.loaded[k] as Node3D).get_meta("roads", []):
-			# (main roads only, as in India: a checking point on a lane between houses was wrong - the user, 2026-12-31)
-			if r.get("fly", false) or not r["c"] in ["trunk", "primary", "secondary"]:
+			if r.get("fly", false) or not r["c"] in ["trunk", "primary", "secondary", "tertiary", "residential", "unclassified"]:
 				continue
 			var p: PackedFloat32Array = r["p"]
 			for i in p.size() / 3:
@@ -410,6 +418,8 @@ func _spawn() -> void:
 					best = r
 					bi = i
 	if best == null:
+		if "--policecheck" in OS.get_cmdline_user_args():
+			print("POLICE spawn: no road near %s (%d tiles loaded)" % [str(cp.round()), streamer.loaded.size()])
 		return
 	var p: PackedFloat32Array = best["p"]
 	var n := p.size() / 3
@@ -427,6 +437,8 @@ func _spawn() -> void:
 		walked += Vector2(p[(i + step) * 3] - p[i * 3], p[(i + step) * 3 + 2] - p[i * 3 + 2]).length()
 		i += step
 	if walked < minf(90.0, ahead * 0.7):                # this piece of road is too short: try again later
+		if "--policecheck" in OS.get_cmdline_user_args():
+			print("POLICE spawn: road piece too short (%.0f m)" % walked)
 		return
 	var j: int = clampi(i - step, 0, n - 1)
 	var at := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
@@ -441,15 +453,23 @@ func _spawn() -> void:
 ## crowned and junction surfaces are a little higher than the centre line) and lift the set to the highest.
 func _ground() -> void:
 	var space := get_world_3d().direct_space_state
-	if not _fitted:                                     # (first: across, to the kerb)
-		var edge = _road_edge(space)
-		if edge == null:
+	if not _fitted:                                     # (first: the chicane fitted to this road, clear of everything)
+		var lo = _road_edge(space, -1.0)
+		var hi = _road_edge(space, 1.0)
+		if lo == null or hi == null:
 			return                                      # (the road isn't loaded yet: next frame)
+		if not _layout(float(lo), float(hi)) or not _clear(space):
+			_tries += 1
+			if _tries > 8:                                # (nowhere clear on this road: not today)
+				print("POLICE no clear stretch: taken down")
+				_set.queue_free()
+				_set = null
+				return
+			_set.global_position += -_set.global_basis.z * 10.0   # (on along the road 10 m: try there)
+			return
 		_fitted = true
-		var outer := -6.8                               # the kerb-side barricade's outer end, in the set's frame
-		var shift: float = (float(edge) + 0.35) - outer  # (just inside the kerb: on the road, not the footpath)
-		_set.global_position += _set.global_basis.x * shift
-		print("POLICE fitted to the road: its edge at x=%.2f, moved %.2f m across" % [float(edge), shift])
+		_build()
+		print("POLICE fitted: road x %.1f..%.1f, rows %s, officer %s" % [float(lo), float(hi), str(BARRICADES.map(func(b): return Vector2(b[0].x, b[0].z).snapped(Vector2(0.1, 0.1)))), str(OFFICER)])
 	var xf := _set.global_transform
 	var ys: Array = []
 	var pts: Array = [OFFICER]
@@ -464,8 +484,10 @@ func _ground() -> void:
 		if hit.is_empty():
 			return                                      # the ground isn't loaded yet: try next frame
 		ys.append(float(hit["position"].y))
-	# the policeman's feet decide: he must stand exactly on the road (the barricades' feet can take a few cm)
+	# the policeman's feet decide: he must stand exactly on the road; each barricade on the road under it
 	_set.global_position.y = ys[0]
+	for k in _pieces.size():
+		(_pieces[k] as Node3D).position.y = float(ys[k + 1]) - float(ys[0])
 	_grounded = true
 	for a in [_cop, _cop2]:                              # (the two of them on the road, the one in the lane facing you)
 		if a and is_instance_valid(a):
@@ -482,24 +504,99 @@ func _ground() -> void:
 
 ## Where the road surface ends on the driver's side (the set's −x), in the set's frame: rays down every 25 cm out
 ## from its centre line; null if the ground isn't there yet.
-func _road_edge(space: PhysicsDirectSpaceState3D):
+func _road_edge(space: PhysicsDirectSpaceState3D, side := -1.0):
 	var xf := _set.global_transform
-	var last := 0.0
-	for k in 48:
-		var x := -k * 0.25
-		var w: Vector3 = xf * Vector3(x, 0, OFFICER.z)
-		var q := PhysicsRayQueryParameters3D.create(w + Vector3.UP * 6.0, w - Vector3.UP * 6.0)
-		q.exclude = [_body.get_rid()] if _body else []
-		q.collision_mask = 1
-		var hit := space.intersect_ray(q)
-		if hit.is_empty():
-			return null
-		var sn = Surfaces.shape_node(hit)
-		var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
-		if not surf in ["asphalt", "earth", "gravel"]:       # (not "concrete": the footpaths are that too)
-			return last
-		last = x
-	return last
+	var edge := 99.0
+	for z in [ZA, 0.0, ZB]:                             # (the narrowest of the three: where the rows stand)
+		var last := 0.0
+		for k in 48:
+			var x: float = side * k * 0.25
+			var w: Vector3 = xf * Vector3(x, 0, z)
+			var q := PhysicsRayQueryParameters3D.create(w + Vector3.UP * 6.0, w - Vector3.UP * 6.0)
+			q.exclude = [_body.get_rid()] if _body else []
+			q.collision_mask = 1
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				return null
+			var sn = Surfaces.shape_node(hit)
+			var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
+			if not surf in ["asphalt", "earth", "gravel"]:       # (not "concrete": the footpaths are that too)
+				break
+			last = x
+		edge = minf(edge, absf(last))
+	return side * edge
+
+
+## The chicane on a road from x lo (the kerb on his side) to hi (the far kerb), in the set's frame: the rows'
+## barricades in BARRICADES, the two policemen by the opening. False if the road is too narrow for one.
+func _layout(lo: float, hi: float) -> bool:
+	lo += 0.3                                           # (just inside the kerbs)
+	hi -= 0.3
+	var far := hi
+	if hi - lo > 11.0:                                  # a wide road: his carriageway only, up to the centre line
+		far = -0.3
+	var span := far - lo
+	if span < PIECE + 2.8:                              # (a lane too narrow for a checking point)
+		return false
+	var n := maxi(1, floori((span - OPENING) / PIECE + 0.3))   # (whole barricades, end to end: none on another)
+	var cover := n * PIECE + (n - 1) * 0.05
+	if span - cover < 3.0:
+		n = maxi(1, n - 1)
+		cover = n * PIECE + (n - 1) * 0.05
+	BARRICADES.clear()
+	for row in 2:
+		var z := ZA if row == 0 else ZB
+		for k in n:                                     # (from the kerb, or from the far side)
+			var c := lo + PIECE * 0.5 + k * (PIECE + 0.05) if row == 0 else far - PIECE * 0.5 - k * (PIECE + 0.05)
+			BARRICADES.append([Vector3(c, 0.55, z), Vector3(PIECE, 1.1, 0.4)])
+	OFFICER = Vector3(lo + cover - 0.4, 0.0, ZA - 1.2)  # (at the end of the first row, by the opening: you stop by him)
+	WRITER = Vector3(lo + 0.9, 0.0, ZA - 3.5)           # (behind the first row, by the kerb)
+	return true
+
+
+## Nothing in the way where the barricades and the two of them would stand: a parked vehicle, a pole, a wall.
+func _clear(space: PhysicsDirectSpaceState3D) -> bool:
+	var xf := _set.global_transform
+	var boxes: Array = BARRICADES.duplicate()
+	boxes.append([OFFICER + Vector3(0, 0.9, 0), Vector3(0.7, 1.4, 0.7)])
+	boxes.append([WRITER + Vector3(0, 0.9, 0), Vector3(0.7, 1.4, 0.7)])
+	for b in boxes:
+		var sh := BoxShape3D.new()
+		sh.size = (b[1] as Vector3) + Vector3(0.4, -0.3, 0.6)   # (a little room round it; off the road's crown)
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = sh
+		q.transform = Transform3D(xf.basis, xf * ((b[0] as Vector3) + Vector3(0, 0.25, 0)))
+		var ex: Array = []
+		if _body:
+			ex.append(_body.get_rid())
+		if car:
+			ex.append((car as CollisionObject3D).get_rid())
+		q.exclude = ex
+		for r in space.intersect_shape(q, 8):
+			var sn = Surfaces.shape_node(r)
+			var surf := str((sn as Node).get_meta("surface", "")) if sn is Node else ""
+			if surf in ["asphalt", "earth", "gravel"]:  # (the road itself)
+				continue
+			var who: Object = r.get("collider")
+			print("POLICE not here: %s in the way at %s" % [str(who.name) if who is Node else "?", str((xf * (b[0] as Vector3)).round())])
+			return false
+	return true
+
+
+## The barricades set out, each solid.
+func _build() -> void:
+	for b in BARRICADES:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _mesh
+		mi.position = Vector3(b[0].x, 0.0, b[0].z)
+		_set.add_child(mi)
+		_pieces.append(mi)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = b[1]
+		cs.shape = bs
+		cs.position = b[0]
+		_body.add_child(cs)
 
 
 ## Set the checkpoint up at `at` (on the road's centre line) for traffic going `d`.
@@ -510,21 +607,13 @@ func place(at: Vector3, d: Vector3) -> void:
 	_set.name = "PoliceCheck"
 	add_child(_set)
 	_set.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), at)      # −Z along the traffic
-	var mi := MeshInstance3D.new()
-	mi.mesh = _mesh
-	_set.add_child(mi)
+	_pieces.clear()
+	_tries = 0
 	var body := StaticBody3D.new()
 	_body = body
 	if not "--oldbarricades" in OS.get_cmdline_user_args():
 		body.add_to_group("traffic_obstacle")          # (the traffic stops short of the barricades and goes round)
 	_set.add_child(body)
-	for b in BARRICADES:
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = b[1]
-		cs.shape = bs
-		cs.position = b[0]
-		body.add_child(cs)
 	_cop = _man(OFFICER)
 	_cop2 = _man(WRITER)
 	_state = "post"
@@ -575,7 +664,7 @@ func shots() -> void:
 			if surf != "asphalt":
 				edges.append(x)
 				break
-	print("POLICESHOTS road (asphalt) from x=%s to x=%s in the set's frame; barricades at x -5.6..-1.4, officer x -2.4" % [str(edges[1] if edges.size() > 1 else "?"), str(edges[0] if edges.size() > 0 else "?")])
+	print("POLICESHOTS road (asphalt) from x=%s to x=%s in the set's frame; barricades %s, officer %s" % [str(edges[1] if edges.size() > 1 else "?"), str(edges[0] if edges.size() > 0 else "?"), str(BARRICADES.map(func(b): return Vector2(b[0].x, b[0].z))), str(OFFICER)])
 	get_tree().quit()
 
 
