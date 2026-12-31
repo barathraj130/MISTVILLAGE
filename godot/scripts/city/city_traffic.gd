@@ -2181,7 +2181,7 @@ func _place(v: Dictionary) -> void:
 	var fwd := (b - a)
 	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
 	var left := Vector3(flat.z, 0, -flat.x)
-	var lo := _lane(r) - float(v.get("pass", 0.0)) + float(v.get("aside", 0.0))
+	var lo := _lane(r) - float(v.get("pass", 0.0)) + float(v.get("aside", 0.0)) + float(v.get("weave", 0.0))
 	var mid := a.lerp(b, float(v["t"]))
 	if r.has("ramps") and not "--noramppush" in OS.get_cmdline_user_args():   # (a flyover's ramp stands on part of this road: the lane
 		lo = _ramp_clear(r["ramps"], mid, left, lo)        #  edged over clear of its wall, the user 2026-12-27)
@@ -2254,7 +2254,7 @@ func _lane_ahead(v: Dictionary, dist: float) -> Vector3:
 	var d: int = v["dir"]
 	var i: int = v["i"]
 	var t: float = v["t"]
-	var side := float(v.get("aside", 0.0)) - float(v.get("pass", 0.0))
+	var side := float(v.get("aside", 0.0)) - float(v.get("pass", 0.0)) + float(v.get("weave", 0.0))
 	var lane := _lane(r) + side
 	var pts := PackedVector2Array([Vector2((v["pos"] as Vector3).x, (v["pos"] as Vector3).z)])
 	var way := Vector2((v["fwd"] as Vector3).x, (v["fwd"] as Vector3).z)
@@ -3096,6 +3096,7 @@ func _move(v: Dictionary, target: float, delta: float) -> void:
 	var dy: Array = DYN.get(v["kind"], [2.0, 5.0, 1.0])
 	var dd: Dictionary = v.get("d", DRIVERS["normal"])
 	var brake: float = float(dy[1]) * float(dd["brake"])
+	target = minf(target, float(v.get("chicane_slow", INF)))           # (by the barricades on a main road: road_chicanes.gd)
 	if target < spd - 4.0:                                    # (a sudden need: harder, as hard as it can)
 		brake *= 1.6
 	var bend := absf(tan(float(v.get("steer", 0.0)))) / float(v.get("wb", 2.4))   # (no faster round than its tyres and

@@ -539,6 +539,8 @@ func _layout(lo: float, hi: float) -> bool:
 	if span < PIECE + 2.8:                              # (a lane too narrow for a checking point)
 		return false
 	var n := maxi(1, floori((span - OPENING) / PIECE + 0.3))   # (whole barricades, end to end: none on another)
+	n = mini(n, maxi(1, floori(span * 0.55 / (PIECE + 0.05))))   # (each row about half the way across at most: a bus
+	                                                              #  turns through easily)
 	var cover := n * PIECE + (n - 1) * 0.05
 	if span - cover < 3.0:
 		n = maxi(1, n - 1)
