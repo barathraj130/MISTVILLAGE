@@ -72,12 +72,67 @@ func what() -> String:
 	return L("auto", "ஆட்டோ") if vk == "auto" else L("car", "கார்")
 
 
-## How far by road to his vehicle (m), or -1 with none.
+## Where it takes him (the user, 2026-12-31: "or ask the player where to go"): "vehicle", "home", "pin" (the map's).
+var dest_kind := "vehicle"
+
+
+## The places he can go now, in the app's order.
+func dests() -> Array:
+	var out := []
+	if city.car != null and is_instance_valid(city.car):
+		out.append("vehicle")
+	if city.story and city.story.data is Dictionary and city.story.data.get("places", {}).has("home"):
+		out.append("home")
+	if city.map and city.map.pin != null:
+		out.append("pin")
+	return out
+
+
+## The next place, tapped in the app.
+func next_dest() -> void:
+	var d := dests()
+	if d.is_empty():
+		return
+	dest_kind = d[(d.find(dest_kind) + 1) % d.size()]
+
+
+## Where the place is (INF when it's gone: back to the vehicle, or the first there is).
+func dest_pos() -> Vector3:
+	if not dest_kind in dests():
+		var d := dests()
+		dest_kind = d[0] if not d.is_empty() else "vehicle"
+	match dest_kind:
+		"home":
+			return city.story.stop_pos("home")
+		"pin":
+			var p: Vector2 = city.map.pin
+			return Vector3(p.x, 0.0, p.y)
+	if city.car == null or not is_instance_valid(city.car):
+		return Vector3.INF
+	return city.car.global_position
+
+
+func _cap(t: String) -> String:
+	return t.substr(0, 1).to_upper() + t.substr(1)
+
+
+## The place in words: "your scooter", "home", "your pin".
+func dest_name() -> String:
+	match dest_kind:
+		"home":
+			return L("home", "வீட்டுக்கு")
+		"pin":
+			return L("your map pin", "மேப் பின்")
+	return L("your %s" % what(), "உங்க %s" % what())
+
+
+## How far by road to where it's going (m), or -1 with nowhere.
 func trip_m() -> float:
 	var w: Node3D = city.walker
-	if w == null or city.car == null or not is_instance_valid(city.car):
+	var d := dest_pos()
+	if w == null or d == Vector3.INF:
 		return -1.0
-	return Vector2(w.global_position.x - city.car.global_position.x, w.global_position.z - city.car.global_position.z).length() * 1.3
+	return Vector2(w.global_position.x - d.x, w.global_position.z - d.z).length() * 1.3
 
 
 func fare_for(k: String, m: float) -> int:
@@ -94,8 +149,8 @@ func refuse() -> String:
 	var w: Node3D = city.walker
 	if w == null:
 		return L("Get off first", "முதல்ல இறங்குங்க")
-	if city.car == null:
-		return L("No vehicle to go to", "போக வண்டி இல்ல")
+	if dests().is_empty() or dest_pos() == Vector3.INF:
+		return L("Nowhere to go to", "போக இடம் இல்ல")
 	if city.doors and not city.doors.inside.is_empty():
 		return L("Step outside first", "முதல்ல வெளியே வாங்க")
 	var bus = _bus()
@@ -103,7 +158,8 @@ func refuse() -> String:
 		return L("You're on the bus", "பஸ்ல இருக்கீங்க")
 	var m := trip_m()
 	if m < WALK:
-		return L("Your %s is %d m away: walk to it" % [what(), int(m / 1.3)], "உங்க %s %d மீ தூரத்துல: நடந்தே போங்க" % [what(), int(m / 1.3)])
+		return L("%s is %d m away: walk" % [_cap(dest_name()), int(m / 1.3)],
+			"%s %d மீ தூரத்துல: நடந்தே போங்க" % [dest_name(), int(m / 1.3)])
 	return ""
 
 
@@ -156,7 +212,7 @@ func label() -> String:
 					"உங்க %s ரோட்டு ஓரத்துல காத்திருக்கு, %d மீ · அங்க போங்க" % [_kname(), int(d)])
 			return L("E: get in the %s (₹%d)" % [_kname(), fare], "E: %s-ல ஏறுங்க (₹%d)" % [_kname(), fare])
 		"riding":
-			return L("In the %s to your %s · E: on till there" % [_kname(), what()], "%s-ல உங்க %s கிட்ட · E: அங்க வரை" % [_kname(), what()])
+			return L("In the %s to %s · E: on till there" % [_kname(), dest_name()], "%s-ல %s · E: அங்க வரை" % [_kname(), dest_name()])
 	return ""
 
 
@@ -354,7 +410,7 @@ func _process(dt: float) -> void:
 				_t = 90.0
 				_here_d = _dist()
 				print("RIDE stopped %.0f m from him%s" % [_here_d, " (held up)" if _stuck > 3.0 else ""])
-				city.hud.warn(L("Driver: Vaanga sir, %s thaane?" % what(), "டிரைவர்: வாங்க சார், %s தானே?" % what()), 3.0)
+				city.hud.warn(L("Driver: Vaanga sir, %s thaane?" % dest_name().trim_prefix("your "), "டிரைவர்: வாங்க சார், %s தானே?" % dest_name()), 3.0)
 				print("RIDE here")
 		"here":
 			_t -= dt
@@ -482,7 +538,12 @@ func _drop() -> void:
 	tw.tween_property(_fade, "color:a", 1.0, 0.7)
 	await tw.finished
 	var w := city.walker as Node3D
-	var dest: Vector3 = city.car.global_position
+	var dest: Vector3 = dest_pos()
+	if dest == Vector3.INF:
+		dest = w.global_position
+	if dest_kind != "vehicle":                           # (the ground there: a place's y is 0 in its list)
+		var gy: float = city.streamer.height_at(dest.x, dest.z)
+		dest.y = gy if not is_nan(gy) else w.global_position.y
 	var trip: float = Vector2(w.global_position.x, w.global_position.z).distance_to(Vector2(dest.x, dest.z)) * 1.3
 	var mins := trip / AVG / 60.0 + 1.0
 	city.fines.sim.minute = fmod(float(city.fines.sim.minute) + mins, 1440.0)
@@ -496,6 +557,8 @@ func _drop() -> void:
 		await get_tree().create_timer(0.5).timeout
 		waited += 0.5
 		if not is_nan(city.streamer.height_at(dest.x, dest.z)):
+			if dest_kind != "vehicle":                   # (now the ground there is known)
+				dest.y = city.streamer.height_at(dest.x, dest.z)
 			stop = _bus()._make_stop([], dest, PICKUP)
 			break
 	var at: Vector3
@@ -518,8 +581,8 @@ func _drop() -> void:
 		if not is_nan(top) and top < at.y + 1.5:
 			at.y = maxf(at.y, top)
 		at += Vector3(0, 0.4, 0)
-		print("RIDE off at (%.0f, %.0f), %.0f m from his %s, %.0f min on the clock" % [at.x, at.z,
-			Vector2(at.x, at.z).distance_to(Vector2(dest.x, dest.z)), what(), mins])
+		print("RIDE off at (%.0f, %.0f), %.0f m from %s, %.0f min on the clock" % [at.x, at.z,
+			Vector2(at.x, at.z).distance_to(Vector2(dest.x, dest.z)), dest_name(), mins])
 	w.process_mode = Node.PROCESS_MODE_INHERIT
 	w.visible = true
 	(w as CollisionObject3D).collision_layer = _w_layer
@@ -528,6 +591,7 @@ func _drop() -> void:
 	w.activate()
 	tw = create_tween()
 	tw.tween_property(_fade, "color:a", 0.0, 0.9)
+	dest_kind = "vehicle"                                # (the next one to his vehicle again, unless he picks)
 	if _veh:
 		_go_off()
 	else:
@@ -566,6 +630,12 @@ func _run_test() -> void:
 	city.car.global_position = far + Vector3(0, 30, 0)
 	await tree.create_timer(1.0).timeout
 	print("RIDE test refuse: \"%s\"; auto ₹%d, cab ₹%d for %.0f m" % [refuse(), fare_for("auto", trip_m()), fare_for("taxi", trip_m()), trip_m()])
+	if "--haildest=pin" in OS.get_cmdline_user_args():   # (testing: to a pin on the map instead)
+		city.map.pin = Vector2(w.global_position.x - 700.0, w.global_position.z + 500.0)
+		next_dest()
+		while dest_kind != "pin":
+			next_dest()
+		print("RIDE test to the pin at (%.0f, %.0f), %.0f m" % [city.map.pin.x, city.map.pin.y, trip_m()])
 	city.phone.hold(true)
 	city.phone._open_app("vandi")
 	await tree.create_timer(1.0).timeout
@@ -599,6 +669,9 @@ func _run_test() -> void:
 		await tree.create_timer(0.25).timeout
 	await tree.create_timer(2.0).timeout
 	await snap.call("off")
-	print("RIDE test done: wallet %d, him %.0f m from his vehicle, state '%s'" % [int(city.fines.sim.money),
-		city.walker.global_position.distance_to(city.car.global_position), state])
+	var tp: Vector3 = city.car.global_position
+	if "--haildest=pin" in OS.get_cmdline_user_args():
+		tp = Vector3(city.map.pin.x, city.walker.global_position.y, city.map.pin.y)
+	print("RIDE test done: wallet %d, him %.0f m from where it went (flat), state '%s'" % [int(city.fines.sim.money),
+		Vector2(city.walker.global_position.x - tp.x, city.walker.global_position.z - tp.z).length(), state])
 	tree.quit()

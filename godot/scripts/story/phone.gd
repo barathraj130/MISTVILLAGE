@@ -533,6 +533,11 @@ func _vandi_row(i: int) -> Rect2:
 	return Rect2(s.position.x + 8.0, s.position.y + 120.0 + i * 84.0, s.size.x - 16.0, 74.0)
 
 
+func _vandi_dest() -> Rect2:
+	var s := _screen()
+	return Rect2(s.position.x + 8.0, s.position.y + 64.0, s.size.x - 16.0, 50.0)
+
+
 func _vandi(s: Rect2) -> void:
 	var rh = city.ride_hail if city and "ride_hail" in city else null
 	if rh == null:
@@ -543,16 +548,22 @@ func _vandi(s: Rect2) -> void:
 		var r0 := _vandi_row(0)
 		var st: String = {"waiting": L("On its way · %d min" % rh.eta_min, "வருது · %d நிமிஷம்" % rh.eta_min),
 			"coming": L("Almost there", "கிட்ட வந்தாச்சு"), "here": L("Waiting for you by the road", "ரோட்டு ஓரத்துல காத்திருக்கு"),
-			"riding": L("On the way to your %s" % rh.what(), "உங்க %s கிட்ட போறோம்" % rh.what())}.get(rh.state, "")
+			"riding": L("On the way to %s" % rh.dest_name(), "%s போறோம்" % rh.dest_name())}.get(rh.state, "")
 		Hud.text(self, Vector2(x, r0.position.y + 28.0), (L("Auto", "ஆட்டோ") if rh.kind == "auto" else L("Cab", "கார்")) + " · ₹%d" % rh.fare, 17.0, PK.FG, 700)
 		Hud.text(self, Vector2(x, r0.position.y + 52.0), st, 14.0, APP_COL["vandi"], 500)
 		if rh.state in ["waiting", "coming"]:
 			PK.pill(self, _vandi_row(2).grow(-10.0), L("Cancel ride", "சவாரி வேண்டாம்"), PK.RED)
 		return
 	var m: float = rh.trip_m()
-	Hud.text(self, Vector2(x, s.position.y + 84.0), L("To your %s" % rh.what(), "உங்க %s கிட்ட" % rh.what()), 15.0, PK.FG, 600)
+	var many: bool = rh.dests().size() > 1
+	if many:                                          # (where to: tapped, the next place)
+		_card(_vandi_dest(), true)
+	Hud.text(self, Vector2(x, s.position.y + 84.0), L("To %s" % rh.dest_name(), "%s" % rh.dest_name()), 15.0, PK.FG, 600)
 	if m > 0.0:
 		Hud.text(self, Vector2(x, s.position.y + 104.0), "%.1f km" % (m / 1000.0), 13.0, PK.DIM, 400)
+	if many:
+		Hud.text(self, Vector2(s.position.x, s.position.y + 94.0), L("Change ›", "மாத்த ›"), 13.0, APP_COL["vandi"], 600,
+			HORIZONTAL_ALIGNMENT_RIGHT, s.size.x - 24.0)
 	var no: String = rh.refuse()
 	for i in 2:
 		var r := _vandi_row(i)
@@ -651,6 +662,9 @@ func _tap(q: Vector2) -> void:
 			if rh.busy:
 				if _vandi_row(2).has_point(q) and rh.state in ["waiting", "coming"]:
 					rh.press()
+				return
+			if _vandi_dest().has_point(q):
+				rh.next_dest()
 				return
 			for i in 2:
 				if _vandi_row(i).has_point(q) and rh.refuse() == "":
