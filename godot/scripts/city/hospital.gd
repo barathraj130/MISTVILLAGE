@@ -230,6 +230,8 @@ func admit(why: String, how_bad := 0.5, short := false) -> void:
 	if not is_nan(gy) and not city.doors.inside.is_empty():                          #  out of the door onto it)
 		city.doors.inside["pos"].y = gy
 	_park_at(dp, Vector3(sn, 0, c), gy)
+	if why == "crash" and city.get("drowsy"):           # (back on the road after it: slow at first)
+		city.drowsy.shock(1.0)
 	_bill(h, why, days)
 	if city.car and city.get("hud") and city.hud.has_method("say"):   # (where his vehicle is: on the map too)
 		var vk := str(city.car.get("vehicle"))

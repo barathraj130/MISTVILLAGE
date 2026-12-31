@@ -119,6 +119,10 @@ signal impacted(zone: String, severity: float, other: Object)
 
 ## Driver inputs. The keyboard fills these unless `autopilot` is on.
 var autopilot := false
+var doze := false                     # (his eyes shut a moment, city/drowsy.gd: the wheel drifts, the throttle stays)
+var doze_steer := 0.0
+var cap_kmh := 0.0                    # (shaken after a crash, drowsy.gd: no faster than this; 0 none)
+var throttle_cap := 1.0
 var in_throttle := 0.0
 var in_brake := 0.0
 var in_steer := 0.0
@@ -2417,6 +2421,14 @@ func _physics_process_body(delta: float) -> void:
 		in_brake = Input.get_action_strength("brake")
 		target_steer = Input.get_axis("steer_right", "steer_left")
 		in_handbrake = Input.is_action_pressed("handbrake")
+		if doze:                                    # (asleep a moment: his hands do nothing, the foot stays down)
+			target_steer = doze_steer
+			in_throttle = _thr
+			in_brake = 0.0
+			in_handbrake = false
+		in_throttle = minf(in_throttle, throttle_cap)
+		if cap_kmh > 0.0 and absf(speed) * 3.6 > cap_kmh:
+			in_throttle = 0.0
 		# Euro Truck-style: pedals and steering ramp instead of snapping
 		_thr = move_toward(_thr, in_throttle, delta * (1.0 if in_throttle > _thr else 3.0))
 		_brk = move_toward(_brk, in_brake, delta * (2.2 if in_brake > _brk else 5.0))

@@ -116,6 +116,7 @@ var gang                                    # Suresh's people as the case closes
 var odd_jobs                                # small paid jobs, found only when he's broke (city/odd_jobs.gd)
 var bus_ride                                # town buses from the shelters (city/bus_ride.gd)
 var ride_hail                               # an auto or a cab to his vehicle, from the phone (city/ride_hail.gd)
+var drowsy                                  # nodding off at the wheel, shaken after a crash (city/drowsy.gd)
 var money                                   # his money after the arrest: the frozen account, bills (city/money.gd)
 var garage                                  # the vehicles he owns: fuel, wear, loans (city/garage.gd)
 var bunks                                   # the petrol bunks (city/fuel_bunks.gd)
@@ -532,7 +533,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest="]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -618,6 +619,10 @@ func _ready() -> void:
 		ride_hail.name = "RideHail"
 		ride_hail.city = self
 		add_child(ride_hail)
+		drowsy = preload("res://scripts/city/drowsy.gd").new()
+		drowsy.name = "Drowsy"
+		drowsy.city = self
+		add_child(drowsy)
 		garage = Garage.new()                        # the vehicles he owns, their fuel, wear and loans (garage.gd)
 		garage.name = "Garage"
 		garage.city = self
@@ -2199,6 +2204,8 @@ func _back_on_road() -> void:
 func _on_impact(_zone: String, severity: float, other: Object) -> void:
 	if life and severity >= 0.15:                       # (he feels it: on two wheels, far more)
 		life.add_hurt(severity * (45.0 if car.two_wheeler else 16.0))
+		if drowsy:                                      # (and shaken: careful for a while after)
+			drowsy.shock(severity)
 	if hospital:                                        # (a bad one: the 108, the hospital)
 		hospital.crash(severity, car.two_wheeler)
 	var now := Time.get_ticks_msec() / 1000.0
