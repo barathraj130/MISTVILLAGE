@@ -500,7 +500,8 @@ func _drop() -> void:
 			break
 	var at: Vector3
 	var look: Vector3 = dest
-	if stop.is_empty() or Vector2(stop["kerb"].x - dest.x, stop["kerb"].z - dest.z).length() > 90.0:
+	if stop.is_empty() or Vector2(stop["kerb"].x - dest.x, stop["kerb"].z - dest.z).length() > 30.0:   # (90 m: set
+		# down a street off, the vehicle out of sight, the user 2026-12-31: "auto left me somewhere, not at my vehicle")
 		at = dest + Vector3(2.5, 0.4, 0)                 # (no road near it: set down by it)
 		print("RIDE off: by the vehicle itself")
 	else:

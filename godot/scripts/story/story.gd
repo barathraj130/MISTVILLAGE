@@ -6669,7 +6669,8 @@ func _gig_foot(e_tap: bool) -> void:
 		"stow", "unstow":
 			var near: bool = Vector2(w.global_position.x - bag.x, w.global_position.z - bag.z).length() < 1.9
 			if st == "stow" and not _gig_held:
-				hint = _on_key()
+				if w.global_position.distance_to(car.global_position) < 6.0:   # (by it: not from a street off)
+					hint = _on_key()
 			elif near:
 				hint = ("E: பையில வைங்க" if lang == "ta" else "E: put it in the bag") if st == "stow" else ("E: பையிலிருந்து எடுங்க" if lang == "ta" else "E: take it out of the bag")
 			if _skip and t_step > 1.8 and (st == "unstow" or _gig_held):
@@ -6766,14 +6767,18 @@ func _advance_line() -> void:
 func _drive_goal() -> void:
 	_goal_foot = city.walker != null
 	print("STORY drive goal, %s" % ("on foot: the key back on shows" if _goal_foot else "riding: no key"))
-	goal.text = tr_(cur["goal"]) + "\n" + tr_(data["places"][cur["to"]]) + ("\n" + _on_key() if _goal_foot else "")
+	goal.text = tr_(cur["goal"]) + "\n" + tr_(data["places"][cur["to"]]) + ("\n" + _on_key() if _goal_foot and _goal_near else "")
 
 
 var _goal_foot := false
+var _goal_near := false                                 # (by the vehicle: the key back on only then, not from a
+														#  street or a town off, the user 2026-12-31)
 
 
 func _drive(dt: float) -> void:
-	if _goal_foot != (city.walker != null):
+	var near: bool = city.walker != null and is_instance_valid(car) and city.walker.global_position.distance_to(car.global_position) < 6.0
+	if _goal_foot != (city.walker != null) or _goal_near != near:
+		_goal_near = near
 		_drive_goal()
 	_tick_clock(dt)
 	_tail_tick()
