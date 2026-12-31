@@ -2065,9 +2065,16 @@ func _red_light_check() -> void:
 
 
 ## Crossing a junction's signal line: the red-light camera and the speed camera (where the junction has them).
+var _red_t := -99.0                 # (one red light, one challan: two signal poles of a junction had each sent one, in the
+									 #  same minute, the user's 16 challans, 2026-12-31)
+
 func _crossed_signal(sp: Vector3, state: int) -> void:
 	var kmh := absf(car.speed) * 3.6
 	if state == 2:
+		var now_s := Time.get_ticks_msec() / 1000.0
+		if now_s - _red_t < 15.0:
+			return
+		_red_t = now_s
 		if fines and Fines.has_red_camera(sp):
 			fines.challan("Red light jumped", Fines.RED_LIGHT)
 			_sms("E-challan %s: red light jumped, signal camera, %s." % [Fines.rupees(Fines.RED_LIGHT), _now12()])

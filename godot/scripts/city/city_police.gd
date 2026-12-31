@@ -399,7 +399,8 @@ func _spawn() -> void:
 	var bi := 0
 	for k in streamer.loaded:
 		for r in (streamer.loaded[k] as Node3D).get_meta("roads", []):
-			if r.get("fly", false) or not r["c"] in ["trunk", "primary", "secondary", "tertiary", "residential", "unclassified"]:
+			# (main roads only, as in India: a checking point on a lane between houses was wrong - the user, 2026-12-31)
+			if r.get("fly", false) or not r["c"] in ["trunk", "primary", "secondary"]:
 				continue
 			var p: PackedFloat32Array = r["p"]
 			for i in p.size() / 3:
