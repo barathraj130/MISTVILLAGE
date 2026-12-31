@@ -34,6 +34,9 @@ TAKE = "B3_Walk"
 L0, R1, L1 = 199, 262, 322            # the steady cycle: left heel down, right heel down, left heel down again (120 fps)
 PHASE = 0.104                          # (the frames above are where each foot comes to rest; the heel lands ~0.1 of a
                                        #  cycle before: measured, the left foot furthest ahead at t 0.146 unshifted)
+# the hips a little lower than the recording's through the step, so the leg he lands on is a little bent at the
+# knee (the user, 2026-12-30: "front leg too straight"); the feet stay on the floor (the legs reach them by IK)
+HIP_DROP = {"LocoSlow": 0.04, "LocoWalk": 0.04, "LocoFast": 0.035}
 LEAN_OFF = 7.0                         # degrees taken off his recorded forward lean (hips to head ~9: read as a stoop)
 # our pace → (stride a cycle on our legs, S: gait.gd POINTS_PATH; how much of the recorded arm swing)
 PACES = {"LocoSlow": (1.12, 0.7), "LocoWalk": (1.45, 1.0), "LocoFast": (1.80, 1.15)}
@@ -148,7 +151,7 @@ def pose(a, pace, t):
     low = min(SC.head_of(a, "thigh_" + sd).z + (P[S_ + "Foot"][0].z - P[S_ + "UpLeg"][0].z) * ls
               - (_cache["low"][S_] - ank0) * ls for sd, S_ in (("l", "Left"), ("r", "Right")))
     m = a.matrix_world @ pb.matrix
-    m = Matrix.Translation(Vector((0.0, 0.0, our_ank - low))) @ m
+    m = Matrix.Translation(Vector((0.0, 0.0, our_ank - low - HIP_DROP.get(pace, 0.0)))) @ m
     pb.matrix = a.matrix_world.inverted() @ m
     bpy.context.view_layer.update()
     # the chest to the recorded chest, a third at each joint
