@@ -27,7 +27,10 @@ func _ready() -> void:
 
 
 ## A hit at the wheel, 0..1: shaken for one to three minutes of driving.
+## The user, 2026-12-31: "no speed reduce at any cost" - a hit never slows him now; shaken stays off.
 func shock(severity: float) -> void:
+	if not OS.get_cmdline_user_args().has("--dozetest") and not OS.get_cmdline_args().has("--dozetest"):
+		return
 	var was := shaken
 	shaken = maxf(shaken, lerpf(60.0, 180.0, clampf(severity, 0.0, 1.0)))
 	if was <= 0.0 and city.get("hud") and city.hud.has_method("say"):
