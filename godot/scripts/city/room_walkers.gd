@@ -13,11 +13,15 @@ const STRIDE := 1.25
 
 var player: Node3D                   # Karthik on foot (city.walker)
 var _walkers: Array = []             # {node, anim, pts, loop, seg, t, dir, speed, wait}
+var _standing: Array = []            # the room's crowd on their feet (crowd.gd): walked round, not through
 
 
 ## Send people along room's routes (decided by the building: the same people every visit).
 func setup(room: Node3D, key: String, who: Node3D) -> int:
 	player = who
+	for n in room.find_children("*", "Node3D", true, false):   # (overlapping people in the hospital: walkers went
+		if n.has_meta("crowd_pose") and str(n.get_meta("crowd_pose")) != "sit":   #  through those standing; the user,
+			_standing.append(n)                                                 #  2026-12-31)
 	var routes := {}
 	for e in room.find_children("Walk_*", "", true, false):
 		var parts := String(e.name).split("_")
@@ -55,9 +59,28 @@ func setup(room: Node3D, key: String, who: Node3D) -> int:
 	return _walkers.size()
 
 
+var _probe_t := 0.0                  # (testing, --roomwalkprobe: how near the walkers come to anyone, how often their clip
+var _probe_near := 99.0              #  flips between Idle and Walk: the hospital's overlapping, shaking people)
+var _probe_flips := 0
+
+
 func _process(dt: float) -> void:
 	for w in _walkers:
 		_step(w, dt)
+	if "--roomwalkprobe" in OS.get_cmdline_user_args():
+		for w in _walkers:
+			for o in _standing + _walkers.map(func(x): return x["node"]):
+				if o == w["node"] or not is_instance_valid(o):
+					continue
+				var rel: Vector3 = (w["node"] as Node3D).global_position - (o as Node3D).global_position
+				rel.y = 0.0
+				_probe_near = minf(_probe_near, rel.length())
+		_probe_t += dt
+		if _probe_t >= 2.0:
+			print("WALKPROBE nearest %.2f m, %d Idle/Walk flips in 2 s (%d walking, %d standing)" % [_probe_near, _probe_flips, _walkers.size(), _standing.size()])
+			_probe_t = 0.0
+			_probe_near = 99.0
+			_probe_flips = 0
 
 
 func _step(w: Dictionary, dt: float) -> void:
@@ -75,7 +98,8 @@ func _step(w: Dictionary, dt: float) -> void:
 		to.y = 0.0
 		if to.length() < 1.3 and to.normalized().dot(ahead) > 0.4:
 			_play(w, "Idle", 1.0)
-			w["blocked"] = float(w.get("blocked", 0.0)) + dt
+			w["wait"] = 0.6                                # (a stop of a moment, not Idle and Walk in turn each
+			w["blocked"] = float(w.get("blocked", 0.0)) + 0.6   #  frame: they'd shaken on the spot)
 			if w["blocked"] > 2.5:                         # he isn't moving: go back the other way
 				w["dir"] = -w["dir"]
 				w["blocked"] = 0.0
@@ -99,9 +123,10 @@ func _step(w: Dictionary, dt: float) -> void:
 				break
 	w["waiting_for"] = by
 	if by != null:
-		w["held"] = float(w["held"]) + dt
+		w["held"] = float(w["held"]) + 0.6
 		if w["held"] > 3.0:
 			w["held"] = -2.0
+		w["wait"] = 0.6
 		_play(w, "Idle", 1.0)
 		return
 	if float(w["held"]) > 0.0:
@@ -136,7 +161,25 @@ func _place(w: Dictionary, dt: float) -> void:
 	var d: Vector3 = (b - a) * float(w["dir"])
 	var left := Vector3.UP.cross(d.normalized()) * 0.45    # keeping to the left, as people here do: those coming
 	w["side"] = left if dt == 0.0 else (w.get("side", left) as Vector3).lerp(left, 1.0 - exp(-dt * 2.0))   # pass by
-	node.global_position = a.lerp(b, clampf(w["t"], 0.0, 1.0)) + (w["side"] as Vector3)
+	var base: Vector3 = a.lerp(b, clampf(w["t"], 0.0, 1.0)) + (w["side"] as Vector3)
+	var push := Vector3.ZERO                               # round anyone close (those standing, the others walking,
+	var near: Array = _standing.duplicate()                #  him): a step aside, eased, so no two stand in one place
+	for o in _walkers:
+		if o != w:
+			near.append(o["node"])
+	if player and is_instance_valid(player):
+		near.append(player)
+	for o in near:
+		if not is_instance_valid(o):
+			continue
+		var rel: Vector3 = base - (o as Node3D).global_position
+		rel.y = 0.0
+		var dd := rel.length()
+		if dd < 0.8:
+			push += (rel / dd if dd > 0.01 else Vector3.UP.cross(d.normalized())) * (0.8 - dd)
+	push = push.limit_length(0.7)
+	w["push"] = push if dt == 0.0 else (w.get("push", push) as Vector3).lerp(push, 1.0 - exp(-dt * 3.0))
+	node.global_position = base + (w["push"] as Vector3)
 	var want := atan2(d.x, d.z)                            # the model faces +Z
 	w["yaw"] = want if dt == 0.0 else lerp_angle(w["yaw"], want, 1.0 - exp(-dt * 6.0))
 	node.global_rotation = Vector3(0, w["yaw"], 0)
@@ -153,5 +196,6 @@ func _play(w: Dictionary, clip: String, speed: float) -> void:
 	if not ap.has_animation(clip):
 		return
 	if ap.current_animation != clip:
+		_probe_flips += 1
 		ap.play(clip, 0.3)
 	ap.speed_scale = speed

@@ -137,7 +137,13 @@ var drive_kind := "diesel_suv"     # this vehicle's DRIVE profile, and what it r
 var ratios: Array = RATIOS
 var final_drive := FINAL
 var reverse_ratio := REVERSE
-var engine_off := false            # the key turned off: he's off it, walking (city_test.gd toggle_on_foot) — no engine heard
+# the key turned off: he's off it, walking (city_test.gd toggle_on_foot) — no engine heard; and its lamps out with
+# the key (parked at night it had stood with its headlights on the wall, the user, 2026-12-31 "turn off the vehicle")
+var engine_off := false:
+	set(v):
+		engine_off = v
+		if is_inside_tree():
+			_beams()
 var _paddle_t := 0.0                # a two-wheeler walked back by his feet: how long the brake's been held at a stop
 var idle_rpm := IDLE
 var redline := REDLINE
@@ -2221,7 +2227,7 @@ func _emitter(albedo: Color, glow: Color, energy: float) -> StandardMaterial3D:
 ## themselves once a turn is done (the wheel back near centre after ~35° of heading change).
 func _update_lamps(delta: float) -> void:
 	var braking := _brk > 0.1 and gear != 0 or (gear == 0 and not manual and _thr > 0.1 and speed > 0.3)
-	_tail_mat.emission_energy_multiplier = 6.0 if braking else (1.4 if lights_on else 0.3)
+	_tail_mat.emission_energy_multiplier = 6.0 if braking else (1.4 if lights_on and not engine_off else 0.3)
 	_rev_mat.emission_energy_multiplier = 4.0 if gear == 0 and absf(speed) < 12.0 and (_brk > 0.05 or speed < -0.2) else 0.0
 	if not autopilot:
 		if Input.is_action_just_pressed("indicate_left"):
@@ -2284,7 +2290,7 @@ func _own_layer() -> void:
 
 
 func _beams() -> void:
-	var on := lights_on and not burnt
+	var on := lights_on and not burnt and not engine_off
 	if on and not _headlights.is_empty() and (_headlights[0] as Light3D).light_cull_mask & OWN_LAYER:
 		_own_layer()
 	for i in _headlights.size():

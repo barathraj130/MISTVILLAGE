@@ -59,7 +59,13 @@ func _process(dt: float) -> void:
 	if busy or city == null or city.life == null:
 		return
 	var life = city.life
-	if _test != "" and city.walker == null and Time.get_ticks_msec() > 12000 and absf(city.car.speed) < 0.5 \
+	if _test == "crashin" and city.walker == null and Time.get_ticks_msec() > 22000 and not has_meta("tested") \
+			and absf(city.car.speed) < 0.5:              # (testing: a crash on the vehicle itself: off it, down)
+		set_meta("tested", true)
+		city.car.set_lights(true)
+		admit("crash", 0.7)
+		return
+	if _test != "" and _test != "crashin" and city.walker == null and Time.get_ticks_msec() > 12000 and absf(city.car.speed) < 0.5 \
 			and absf(city.car.linear_velocity.y) < 0.2 and city.car.global_position.y < 550.0:   # (set down on the street)
 		city.toggle_on_foot()                              # (testing: out of the car first)
 		return
@@ -120,11 +126,36 @@ func admit(why: String, how_bad := 0.5, short := false) -> void:
 	var life = city.life
 	life.busy = true
 	var w: Node3D = city.walker
+	var laid := false
+	if w == null and why == "crash" and city.car:           # (a crash: off the vehicle, the key off, and down on the
+		var still := 0.0                                     #  road beside it; he'd sat on the scooter upright as the
+		while absf(float(city.car.speed)) > 1.0 and still < 3.0:   # 108 came: the user, 2026-12-31)
+			await get_tree().process_frame
+			still += get_process_delta_time()
+		city.car.set("engine_off", true)
+		var off := 0.0
+		while city.walker == null and off < 5.0:
+			if not city.get("_switching"):
+				city.toggle_on_foot()
+			await get_tree().create_timer(0.25).timeout
+			off += 0.25
+		while city.get("_switching") and off < 6.0:          # (off a two-wheeler: his feet down first)
+			await get_tree().process_frame
+			off += get_process_delta_time()
+		w = city.walker
+		if w and w.get("model"):
+			w.set_physics_process(false)
+			var m: Node3D = w.model
+			var tw := create_tween()
+			tw.tween_property(m, "rotation:x", -PI / 2.0, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			await tw.finished
+			_to_ground(w)
+			laid = true
 	var at: Vector3 = w.global_position if w else city.car.global_position
 	print("HOSPITAL %s (%.2f) at %.0f,%.0f" % [why, how_bad, at.x, at.z])
 	if city.get("phone") and city.phone.has_method("hold"):   # (the phone put away: he's down)
 		city.phone.hold(false)
-	if w:
+	if w and not laid:
 		w.set_physics_process(false)
 		if w.get("anim"):
 			w.anim.play("Idle", 0.3)
@@ -256,9 +287,19 @@ func _go_down(w: Node3D) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(m, "rotation:x", -PI / 2.0, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD).set_delay(0.9)
 	await tw.finished
-	var space := (w as Node3D).get_world_3d().direct_space_state   # (on the ground itself: what's under him, a ray)
+	_to_ground(w)
+
+
+## Lying on the ground itself: what's under him, a ray.
+func _to_ground(w: Node3D) -> void:
+	var m: Node3D = w.get("model")
+	if m == null:
+		return
+	var space := (w as Node3D).get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(w.global_position + Vector3.UP * 1.0, w.global_position + Vector3.DOWN * 3.0)
 	q.exclude = [(w as CollisionObject3D).get_rid()]
+	if city.car:
+		q.exclude.append((city.car as CollisionObject3D).get_rid())
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		m.global_position.y = float(hit["position"].y) + 0.14

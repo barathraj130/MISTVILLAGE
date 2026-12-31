@@ -819,7 +819,7 @@ func _room_test(kinds: Array) -> void:
 			w.global_position = d["pos"] + d["out"] * 0.9 + Vector3(0, 0.6, 0)
 			await tree.physics_frame
 			enter(d, w)
-			await tree.create_timer(3.0).timeout
+			await tree.create_timer(20.0 if "--roomwalkprobe" in OS.get_cmdline_user_args() else 3.0).timeout
 			if "_pitch" in w:
 				w._pitch = -0.2
 				w.head.rotation.x = -0.2
