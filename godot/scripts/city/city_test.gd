@@ -3132,8 +3132,9 @@ const WaterPhys := preload("res://scripts/physics/water_physics.gd")
 
 ## Is `p` 3 m or more under the lowest ground of its tile: below the city, not on it (player.gd)?
 func under_ground(p: Vector3) -> bool:
-	if streamer == null:
-		return false
+	if streamer == null or indoors:                   # (a room is under the street on purpose: at home the rescue had
+		return false                                  #  put him back where he stood every quarter second, a heavy
+	                                                  #  shake - the user, 2026-12-31)
 	var k := Vector2i(floori(p.x / streamer.tile), floori(p.z / streamer.tile))
 	return streamer.loaded.has(k) and streamer.tile_hmin.has(k) and p.y < float(streamer.tile_hmin[k]) - 3.0
 
