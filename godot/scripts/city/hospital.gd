@@ -359,6 +359,8 @@ func _park_at(door: Vector3, out: Vector3, gy: float) -> void:
 		city._park_t = 3.0
 	if _shots != "":                                     # (testing: a picture of it standing there, settled)
 		_parked_shot.call_deferred(car)
+	if car.has_method("forward"):
+		print("HOSPITAL parked facing %.3f,%.3f (forward), at %.2f,%.2f" % [car.forward().x, car.forward().z, p.x, p.z])
 	print("HOSPITAL the %s parked %s at %.0f,%.0f%s" % [car.vehicle, "in the parking" if parked_in_lot else "at the kerb", p.x, p.z,
 		"" if not kerb.is_empty() else " (no street near: by the door)"])
 
