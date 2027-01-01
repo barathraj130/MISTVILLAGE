@@ -3095,6 +3095,7 @@
   {
    "do": "news",
    "medium": "radio",
+   "in_room": true,
    "channel": {
     "en": "Akashvani Coimbatore  ·  MW 999 kHz  ·  Morning news, 6:45",
     "ta": "ஆகாசவாணி கோயம்புத்தூர்  ·  MW 999 kHz  ·  காலைச் செய்திகள், 6:45"
@@ -3127,6 +3128,7 @@
   {
    "do": "news",
    "medium": "tv",
+   "in_room": true,
    "people": {
     "karthik": {
      "model": "story_karthik",
@@ -3374,6 +3376,89 @@
   },
   {
    "do": "ride",
+   "paper": {
+    "people": {
+     "raghavan": {
+      "model": "story_raghavan",
+      "hair": "#9a958c"
+     }
+    },
+    "photo": "raghavan",
+    "masthead": {
+     "en": "The Kovai Daily",
+     "ta": "கோவை நாளிதழ்"
+    },
+    "ear": {
+     "en": "12 PAGES",
+     "ta": "12 பக்கங்கள்"
+    },
+    "price": "₹ 6.00",
+    "weather": "31° / 21°",
+    "edition": {
+     "en": "COIMBATORE EDITION  ·  MORNING",
+     "ta": "கோயம்புத்தூர் பதிப்பு  ·  காலை"
+    },
+    "dateline": {
+     "en": "Vol. XLII  ·  No. 209",
+     "ta": "மலர் 42  ·  இதழ் 209"
+    },
+    "kicker": {
+     "en": "BUSINESS",
+     "ta": "வணிகம்"
+    },
+    "headline": {
+     "en": "Raghavan Developers to build 400 homes off Thondamuthur road",
+     "ta": "தொண்டாமுத்தூர் சாலை அருகே 400 வீடுகள் கட்டுகிறது ராகவன் டெவலப்பர்ஸ்"
+    },
+    "sub": {
+     "en": "Low-cost homes for workers' families  ·  Work on the first block has begun",
+     "ta": "தொழிலாளர் குடும்பங்களுக்குக் குறைந்த விலை வீடுகள்  ·  முதல் கட்டிடப் பணி தொடக்கம்"
+    },
+    "caption": {
+     "en": "R. Raghavan (61) at the site this week. — Staff photo",
+     "ta": "இந்த வாரம் கட்டுமானத் தளத்தில் ஆர். ராகவன் (61). — நமது புகைப்படக் கலைஞர்"
+    },
+    "byline": {
+     "en": "OUR STAFF REPORTER  ·  COIMBATORE",
+     "ta": "நமது நிருபர்  ·  கோயம்புத்தூர்"
+    },
+    "body": [
+     {
+      "en": "Raghavan Developers will build 400 low-cost homes on its land off the Thondamuthur road, its founder R. Raghavan (61) said yesterday.",
+      "ta": "தொண்டாமுத்தூர் சாலை அருகே உள்ள தனது நிலத்தில் 400 குறைந்த விலை வீடுகளைக் கட்டப்போவதாக ராகவன் டெவலப்பர்ஸ் நிறுவனர் ஆர். ராகவன் (61) நேற்று தெரிவித்தார்."
+     },
+     {
+      "en": "'These are for the people who build our city,' he said. Work on the first block has begun.",
+      "ta": "'இவை நம் நகரத்தைக் கட்டுபவர்களுக்கானவை' என்றார் அவர். முதல் கட்டிடப் பணி தொடங்கியுள்ளது."
+     },
+     {
+      "en": "Bookings open next month at the firm's office.",
+      "ta": "நிறுவன அலுவலகத்தில் அடுத்த மாதம் முன்பதிவு தொடங்கும்."
+     }
+    ],
+    "side": [
+     {
+      "head": {
+       "en": "Jasmine at ₹900 a kilo at the flower market",
+       "ta": "பூ மார்க்கெட்டில் மல்லிகை கிலோ ₹900"
+      },
+      "body": {
+       "en": "With the wedding season on and rain in Sathy, jasmine prices at the Pookadai doubled in a week, traders said.",
+       "ta": "திருமண சீசனும் சத்தியில் மழையும் சேர்ந்து, ஒரே வாரத்தில் பூக்கடையில் மல்லிகை விலை இரண்டு மடங்கானது என்று வியாபாரிகள் கூறினர்."
+      }
+     }
+    ],
+    "ad": {
+     "head": {
+      "en": "KONGU SILKS",
+      "ta": "கொங்கு சில்க்ஸ்"
+     },
+     "body": {
+      "en": "Wedding collection\nSilk · Cotton · Churidar\nCross-Cut Road, Gandhipuram",
+      "ta": "திருமணத் தொகுப்பு\nபட்டு · பருத்தி · சுடிதார்\nகிராஸ் கட் ரோடு, காந்திபுரம்"
+     }
+    }
+   },
    "set_flag": "arrested",
    "vehicle": "xuv",
    "paint": [

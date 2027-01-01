@@ -413,7 +413,7 @@ func near(p: Vector3) -> bool:
 		return false
 	var d := p - global_position
 	var along := d.dot(-global_basis.z)
-	return Vector2(d.x, d.z).length() < 1.9 and along < wall_z + 0.2 and along > wall_z - 1.9
+	return Vector2(d.x, d.z).length() < 1.5 and along < wall_z + 0.2 and along > wall_z - 1.5 and absf(d.dot(global_basis.x)) < opening / 2.0 + 0.6
 
 
 func prompt(lang := "en") -> String:

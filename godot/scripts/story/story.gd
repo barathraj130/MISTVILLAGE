@@ -204,6 +204,8 @@ var _hide: Node                      # the night in the fields (hide.gd)
 var face_light: SpotLight3D         # a soft key light on whoever is speaking (close-ups)
 const ROOMS := "res://assets/interiors/room_%s.glb"
 const DoorView := preload("res://scripts/city/door_view.gd")
+const NewsRoom := preload("res://scripts/story/news_room.gd")
+var _news_room: Node
 
 var ui: Control
 var backdrop: ColorRect
@@ -4866,6 +4868,36 @@ func _bench_till_six() -> void:
 		await _bench_till_six()
 
 
+## Something to sit on where he's told to sit and wait (the user, 2027-01-01: "check his sitting": at the police
+## station's front desk there was no chair, he sat on air). None within 0.6 m of the mark: one of the room's own chairs
+## copied there, facing the way the mark does, its seat just behind him.
+func _seat_at(m: Node3D) -> void:
+	if m == null or room == null:
+		return
+	var best: MeshInstance3D = null
+	var bd := INF
+	for c in room.find_children("Move_chair*", "MeshInstance3D", true, false):
+		var d: float = Vector2(c.global_position.x - m.global_position.x, c.global_position.z - m.global_position.z).length()
+		if d < 0.6:
+			return
+		if d < bd:
+			bd = d
+			best = c
+	if best == null or room.find_child("SeatFor_" + m.name, true, false):
+		return
+	var chair := MeshInstance3D.new()
+	chair.name = "SeatFor_" + m.name
+	chair.mesh = best.mesh
+	chair.material_override = best.material_override
+	for i in best.get_surface_override_material_count():
+		chair.set_surface_override_material(i, best.get_surface_override_material(i))
+	room.add_child(chair)
+	var yaw := m.global_rotation.y                       # (the chairs face -Z, as the marks do)
+	chair.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(best.global_basis.get_scale()),
+		Vector3(m.global_position.x, best.global_position.y, m.global_position.z) + m.global_basis.z * 0.05)
+	print("STORY a chair for %s (from %s)" % [m.name, best.name])
+
+
 ## A visit without a picture task: what he does when he gets there.
 ##   "sleep_until": "06:10"  lies down; his eyes close and the night goes by (life.gd), to that time the next day
 ##   "wait": minutes         sits there (the mark faces the way he sits) while the clock runs, stress "stress_per_hour"
@@ -4892,6 +4924,11 @@ func _visit_do(v: Dictionary) -> void:
 			var hm: PackedStringArray = str(v["until"]).split(":")
 			mins = float(hm[0]) * 60.0 + float(hm[1]) - fines.sim.minute
 		mins = maxf(mins, 0.0) * (0.2 if _skip else 1.0)
+		if str(v.get("pose", "Sit")).begins_with("Sit"):
+			_seat_at(m)
+		if _skip and "--sitshot" in OS.get_cmdline_user_args():   # (testing: long enough to see him sat, a picture)
+			mins = 80.0
+			get_tree().create_timer(3.2).timeout.connect(_shot)
 		await life.sit_wait(m, fines.sim.minute + mins, str(v.get("pose", "Sit")))
 		life.stress = clampf(s0 + float(v.get("stress_per_hour", 0.0)) * (fines.sim.minute - m0) / 60.0, 0.0, 100.0)
 		if _skip and v.has("until"):                     # (testing: the rest of the wait at once)
@@ -4952,6 +4989,9 @@ var _ride_speed := 0.0
 var _ride_used := {}
 var _ride_snd: AudioStreamPlayer
 var _window: Control                     # the back seat's window: a dark frame and the rear grille's bars
+var _ride_paper: Node3D                  # "paper": the morning's paper lying in the road, seen on the way (paper_in_road)
+var _ride_paper_news: Control
+var _ride_paper_vp: SubViewport
 
 
 func _draw_window() -> void:
@@ -5009,6 +5049,76 @@ func _ride_start() -> void:
 	_ride_snd.volume_db = -14.0
 	add_child(_ride_snd)
 	_ride_snd.play()
+	scene_cam.fov = 62.0
+	_ride_paper = null
+
+
+## The paper in the road (the user, 2027-01-01: "while going to the police station, the newspaper on the road"): part
+## way there the jeep stops at the kerb, and lying in the road by his window is this morning's paper, its front page
+## the builder's new project with his photo (printed before he was found); the wind lifts its edge; the look goes
+## down to it and back, and on. The page is news.gd's, drawn into a picture laid on the road.
+func _paper_in_road(fwd: Vector3, left: Vector3) -> void:
+	_ride_paper_news = News.new()
+	ui.add_child(_ride_paper_news)
+	_ride_paper_news.open(cur["paper"].merged({"medium": "paper"}), lang)
+	var pg: Control = _ride_paper_news._page
+	_ride_paper_news.visible = false
+	_ride_paper_news.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ride_paper_news.set_process_unhandled_key_input(false)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_ride_paper_vp = SubViewport.new()
+	_ride_paper_vp.size = Vector2i(820, 1180)
+	_ride_paper_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_ride_paper_vp)
+	pg.get_parent().remove_child(pg)
+	_ride_paper_vp.add_child(pg)
+	pg.position = Vector2.ZERO
+	pg.rotation = 0.0
+	pg.scale = Vector2.ONE
+	pg.queue_redraw()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.62, 0.89)
+	pm.subdivide_width = 6
+	pm.subdivide_depth = 8
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = """shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D page : source_color, filter_linear_mipmap;
+void vertex() {
+	float lift = smoothstep(0.35, 1.0, UV.y) * (0.5 + 0.5 * sin(TIME * 3.1 + VERTEX.x * 5.0));
+	VERTEX.y += lift * 0.07 + sin(UV.x * 9.0) * 0.006;   // the far edge lifting in the wind, a crease or two
+}
+void fragment() {
+	ALBEDO = texture(page, UV).rgb * 0.9;
+	ROUGHNESS = 0.95;
+}"""
+	mat.set_shader_parameter("page", _ride_paper_vp.get_texture())
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm
+	mi.material_override = mat
+	mi.name = "PaperInRoad"
+	add_child(mi)
+	var at: Vector3 = car.global_position + left * 1.9 + fwd * 0.2
+	at.y = car.global_position.y + 0.02
+	var seat: Vector3 = car.global_position + left * 0.45 - fwd * 0.7
+	var z := Vector3(seat.x - at.x, 0.0, seat.z - at.z).normalized()   # its foot to him: the page the right way up
+	var b := Basis(Vector3.UP.cross(z).normalized(), Vector3.UP, z).rotated(Vector3.UP, deg_to_rad(-9.0))
+	mi.global_transform = Transform3D(b, at)
+	_ride_paper = mi
+	Sfx.play(self, "page_turn", null, -16.0)
+
+
+func _paper_gone() -> void:
+	if _ride_paper:
+		_ride_paper.queue_free()
+		_ride_paper = null
+	if _ride_paper_news:
+		_ride_paper_news.queue_free()
+		_ride_paper_news = null
+	if _ride_paper_vp:
+		_ride_paper_vp.queue_free()
+		_ride_paper_vp = null
 
 
 ## The next stretch of street from p: a road piece that starts or ends there (the bigger roads first, none twice); at
@@ -5070,8 +5180,11 @@ func _ride(dt: float) -> void:
 		if not nxt.is_empty():
 			_ride_path = nxt
 			_ride_i2 = 0
+	var p0 := secs * 0.42                                # the paper: stopping for it, the look, then on
+	var p_hold := 7.0 * (0.6 if _skip else 1.0)
+	var at_paper: bool = cur.has("paper") and t_step > p0 - 2.5 and t_step < p0 + p_hold
 	if _ride_path.size() >= 2 and _ride_i2 < _ride_path.size() - 1 and t_step > 2.5:          # (a moment at the gate first, then away)
-		_ride_speed = move_toward(_ride_speed, 9.0, dt * 2.0)
+		_ride_speed = move_toward(_ride_speed, 0.0 if at_paper else 9.0, dt * (4.0 if at_paper else 2.0))
 		var a := _ride_path[_ride_i2]
 		var b := _ride_path[_ride_i2 + 1]
 		var dir := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
@@ -5090,10 +5203,26 @@ func _ride(dt: float) -> void:
 	var seat: Vector3 = car.global_position + Vector3.UP * float(cur.get("eye", 1.45)) - fwd * 0.7 + left * 0.45 \
 		+ Vector3.UP * sin(t_step * 9.0) * 0.008 * _ride_speed / 9.0
 	scene_cam.global_position = seat                     # the back seat, on the footpath side: out of his window
-	scene_cam.look_at(seat + fwd * 1.6 + left * 2.0 - Vector3.UP * 0.2, Vector3.UP)
+	var look := seat + fwd * 1.6 + left * 2.0 - Vector3.UP * 0.2
+	if cur.has("paper"):
+		if _ride_paper == null and t_step > p0 and t_step < p0 + p_hold:
+			_paper_in_road(fwd, left)
+		var k := 0.0
+		if _ride_paper:
+			k = smoothstep(p0, p0 + 1.2, t_step) * (1.0 - smoothstep(p0 + p_hold - 1.2, p0 + p_hold, t_step))
+			var rt := (_ride_paper.global_position - seat).cross(Vector3.UP).normalized()   # (his right: the page
+			look = look.lerp(_ride_paper.global_position + Vector3.UP * 0.05 + rt * 0.12, k)   #  between the grille's bars)
+			if t_step > p0 + p_hold + 3.0:               # (left behind: gone)
+				_paper_gone()
+		scene_cam.fov = lerpf(62.0, 33.0, k)
+		if _shots != "" and _ride_paper and absf(t_step - (p0 + p_hold * 0.5)) < dt * 0.6:
+			_shot()
+	scene_cam.look_at(look, Vector3.UP)
 	if _shots != "" and int(t_step / 6.0) != int((t_step - dt) / 6.0):   # (testing: the view every 6 s)
 		_shot()
 	if t_step > secs:
+		_paper_gone()
+		scene_cam.fov = 62.0
 		_window.visible = false
 		car.visible = true
 		if _ride_snd:
@@ -6033,9 +6162,16 @@ func _on_dial(c: Dictionary) -> void:
 ## "news": what the city is told about sir's death (news.gd): "medium" radio / tv / paper, its words in the step. He
 ## listens or reads; E reads on, and at the end he's back where he was.
 func _news_open() -> void:
+	_in_task = true
+	if cur.get("in_room", false) and room != null:      # (at home: the radio in the kitchen, the TV in the hall)
+		if _news_room == null:
+			_news_room = NewsRoom.new()
+			_news_room.name = "NewsRoom"
+			add_child(_news_room)
+		_news_room.open(self, cur)
+		return
 	if city.walker:
 		city.walker.active = false
-	_in_task = true
 	news.open(cur, lang)
 	if _skip:                                           # (testing: a look at it, a picture, on)
 		await get_tree().create_timer(2.6).timeout
@@ -7354,7 +7490,7 @@ func _refresh() -> void:
 	small.visible = kind in ["card", "jump"]
 	box.visible = false
 	goal.visible = kind in ["drive", "free", "meet", "home", "eat_out", "gigs", "climb", "covert", "keypad", "ask", "spot", "provoke", "act", "breakdown", "find_map", "dial",
-		"dealer", "learn"]                               # (the showroom told him nothing: no goal, no "E: look", the user, 2026-12-26)
+		"dealer", "learn"] or (kind == "news" and cur.get("in_room", false))   # (the showroom told him nothing: no goal, no "E: look", the user, 2026-12-26)
 	clock.visible = kind in ["drive", "free", "talk", "comfort_verdict", "deliver_verdict", "task", "lapse", "meet", "home", "eat_out", "gigs", "climb", "choose", "breakdown", "find_map"]
 	if kind in ["talk", "choose"] and cur.has("goal"):   # (the corner's objective moves on with the story: not the ride
 		goal.text = tr_(cur["goal"])                     #  he was on while the scooter lies dead, the user's choice)
