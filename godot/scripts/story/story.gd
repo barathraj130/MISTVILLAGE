@@ -1303,6 +1303,11 @@ func _anchor() -> void:
 		var g: float = city.streamer.height_at(float(an[0]), float(an[1]))   #  mechanic's stall stood in the road)
 		_o = Vector3(float(an[0]), g if not is_nan(g) else _o.y, float(an[1]))
 		_f = Vector3(float(an[2]), 0.0, float(an[3])).normalized()
+		if cur.has("floor_at"):                          # (under a roof: the ground's height taken where it's open,
+			var fa: Array = cur["floor_at"]              #  the gate: the porch at sir's house, the user, 2027-01-01)
+			var fg: float = city.streamer.height_at(float(fa[0]), float(fa[1]))
+			if not is_nan(fg):
+				_o.y = fg
 	_r = _f.cross(Vector3.UP)
 
 
@@ -1375,6 +1380,12 @@ func _cast(spec: Dictionary) -> void:
 		elif d.has("world"):                             # (at a place of its own: the hospital's gate, whatever road he stops on)
 			act.place(Vector3(float(d["world"][0]), 0.0, float(d["world"][1])), Vector3(float(d["look_world"][0]), 0.0, float(d["look_world"][1])))
 		elif d.has("pos"):
+			if cur.has("floor_at"):                      # (on the floor under a roof, not on it: see _anchor)
+				act.floor_y = _o.y
+				act.set_meta("floored", true)
+			elif act.has_meta("floored"):
+				act.floor_y = NAN
+				act.remove_meta("floored")
 			act.place(_w2(d["pos"]), _w2(d.get("look", [0.0, 0.0])))
 		var busy := act.get_node_or_null("HomeLife")
 		if d.has("anim"):
@@ -2031,6 +2042,9 @@ func _meet() -> void:
 		if city.walker == null and city.has_method("toggle_on_foot"):
 			car.speed = 0.0
 			city.toggle_on_foot()
+			if city.walker == null:                      # (off it next frame: up to them then)
+				_cut_in = true
+				return
 		if city.walker:
 			city.walker.global_position = a.global_position + Vector3(a.global_basis.z.x, 0.0, a.global_basis.z.z).normalized() * 1.4 + Vector3.UP * 0.1
 		_next()
