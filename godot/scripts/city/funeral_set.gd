@@ -70,6 +70,8 @@ func _process(dt: float) -> void:
 	if _t < 1.0:
 		return
 	_t = 0.0
+	if _root != null:
+		_liven(1.0)
 	var me: Node3D = city.walker if city.walker else city.car
 	var near: bool = "--funeralshot" in OS.get_cmdline_user_args() or (me != null and Vector2(me.global_position.x - SLOT.x, me.global_position.z - SLOT.z).length() < 350.0)
 	var st = city.get("story")                      # (he was there for the scene and has ridden away: it's over)
@@ -85,6 +87,7 @@ func _process(dt: float) -> void:
 	elif not want and _root != null:
 		_root.queue_free()
 		_root = null
+		_living.clear()
 
 
 func _floor(x: float, z: float, g: float) -> float:
@@ -231,6 +234,42 @@ func _build(g: float) -> void:
 
 ## The people: the women sitting by him on mats, either side of the box; chairs on the lawn with men on them; men
 ## standing in twos and threes in the yard and by the gate, all in white, facing him.
+## Alive, not statues (the user, 2027-01-01: "why they stand still, make them talk or something"): the men standing
+## turn to the one beside them and talk, nod, fold their hands, shake their heads; now and then one looks to him in
+## the box. On the chairs and the mats, a word to the next one now and then. Every few seconds each, by turns.
+var _living: Array = []
+const STAND_DO := ["Talk", "Talk", "Talk", "Nod", "HandsFront", "HandsBehind", "Shake", "Idle", "Comfort"]
+
+
+func _liven(dt: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for L in _living:
+		var a = L["a"]
+		if not is_instance_valid(a):
+			continue
+		L["t"] -= dt
+		if L["t"] > 0.0:
+			continue
+		L["t"] = rng.randf_range(4.0, 10.0)
+		if L["pose"] == "Idle":
+			var near: Node3D = null                  # the nearest one standing: turned to them, a word
+			var best := 2.6
+			for M in _living:
+				if M != L and M["pose"] == "Idle" and is_instance_valid(M["a"]):
+					var dd: float = (M["a"] as Node3D).position.distance_to(a.position)
+					if dd < best:
+						best = dd
+						near = M["a"]
+			if near != null and rng.randf() < 0.8:
+				a.face(near.global_position)
+			else:
+				a.face(_root.global_position)        # (to him)
+			a.play(STAND_DO[rng.randi() % STAND_DO.size()])
+		else:
+			a.play("SitTalk" if rng.randf() < 0.35 else "Sit")
+
+
 func _people(g: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 61
@@ -281,8 +320,9 @@ func _people(g: float) -> void:
 			pose = "Sit"
 		a.position = Vector3(lp.x, fy - _root.global_position.y + dy, lp.z)
 		a.rotation.y = yaw
+		a.floor_y = fy + dy                          # (under the porch roof: this floor, not the roof)
 		a.play(pose)
-		a.set_process(false)
+		_living.append({"a": a, "pose": str(sp[3]), "t": rng.randf_range(1.0, 6.0), "lp": lp})
 	print("FUNERAL %d people" % n)
 
 

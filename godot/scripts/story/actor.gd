@@ -7,6 +7,8 @@ extends Node3D
 const PEOPLE := "res://assets/people/%s.glb"
 const NpcLoco := preload("res://scripts/people/npc_loco.gd")
 const HandRelax := preload("res://scripts/people/hand_relax.gd")
+const CrowdClips := preload("res://scripts/city/crowd_clips.gd")
+const WOMEN := ["story_amma", "story_divya", "story_selvi"]
 const WALK_STRIDE := {}                     # m a Walk cycle where it isn't the cast's 1.18 (Raghavan's veshti, gone 2026-12-10: trousers)
 
 var model: Node3D
@@ -18,6 +20,8 @@ var _speed := 1.4
 var _stride := 1.18                    # metres the Walk clip covers in a cycle at speed 1 (story_cast.py --walkstrip)
 var _after := "Idle"
 var floor_y := NAN                     # standing in a room: its floor height (the city's ground isn't there)
+var _person := ""
+var _crowd := false                    # the crowd's gestures (crowd_clips.gd) added: on the first one asked for
 var seated := false                    # on a chair (Sit, SitTalk): keeps facing the way the chair does
 
 
@@ -26,6 +30,7 @@ const HAIR_MARKS := ["short0", "braid", "bob0", "long0", "ponytail", "afro", "ha
 
 func setup(person: String, key: String, height_fn: Callable, hair := Color(0, 0, 0, 0)) -> void:
 	who = key
+	_person = person
 	ground = height_fn
 	_stride = WALK_STRIDE.get(person, 1.18 if person.begins_with("story_") else 1.5)
 	var path := PEOPLE % person
@@ -94,6 +99,18 @@ func play(name: String) -> void:
 			anim.play(npc, 0.3)
 		anim.speed_scale = _speed / NpcLoco.stride(model, npc)   # (a cycle covers exactly their stride)
 		return
+	if anim and not anim.has_animation(name) and not _crowd:   # (a gesture of the crowd's, not his own: Argue, Nod,
+		_crowd = true                                    #  a slap (HookR), a blow taken (HitReact): they're added)
+		var sex := "w" if (_person.begins_with("crowd_w") or _person in WOMEN) else "m"
+		CrowdClips.add(model, sex, _person.begins_with("story_"))
+		for a in anim.get_animation_list():
+			if a.begins_with("crowd/"):
+				anim.get_animation(a).loop_mode = Animation.LOOP_NONE
+		anim.animation_finished.connect(func(n: StringName):   # (a gesture once, then back to standing)
+			if String(n).begins_with("crowd/") and is_instance_valid(anim):
+				anim.play("Sit" if seated and anim.has_animation("Sit") else "Idle", 0.35))
+	if anim and not anim.has_animation(name) and anim.has_animation("crowd/" + name):
+		name = "crowd/" + name
 	if anim and anim.has_animation(name) and anim.current_animation != name:
 		anim.play(name, 0.3)
 	if anim:

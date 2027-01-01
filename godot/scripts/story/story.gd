@@ -1531,6 +1531,8 @@ func _shot_act(a: Node3D, act: Dictionary) -> void:
 		_to_mark(a, str(act["mark"]))
 	if act.has("anim"):
 		a.play(str(act["anim"]))
+		if _skip and a.get("anim"):                      # (testing: which clip it is, the crowd's gestures included)
+			print("STORY shot: %s plays %s" % [a.name, str(a.anim.current_animation)])
 	if act.has("look"):
 		a.face(_w2(act["look"]))
 	if act.has("pos"):

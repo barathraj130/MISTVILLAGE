@@ -477,12 +477,27 @@ func leave(walker: Node3D) -> void:
 	_drop_room()
 	var at: Vector3 = d["pos"] + d["out"] * 1.4
 	var road := _road_side(at, d["pos"], d["out"])       # out to the street: on the footpath by the road, facing it
+	var along := false
+	if road.is_empty() or Vector2(road["pos"].x - d["pos"].x, road["pos"].z - d["pos"].z).length() > 15.0:
+		var sp := _front_of(d["pos"], d["out"])         # (the street found is off to the side, not before the door: the
+		if sp != Vector3.INF:                            #  hospital's drive isn't a street, and he came out 26 m along
+			road = {"pos": sp}                           #  the lane beside it, the user, 2027-01-01: "I am in empty
+			along = true                                 #  place"): straight out of the door instead, where his vehicle is
 	if road.is_empty():
 		walker.global_position = at + Vector3(0, 0.4, 0)
 		walker.rotation.y = atan2(-d["out"].x, -d["out"].z)
 	else:
 		walker.global_position = road["pos"] + Vector3(0, 0.4, 0)
 		walker.rotation.y = atan2(-d["out"].x, -d["out"].z)            # (his back to the building, the street before him)
+		if along:                                        # (a step out of the door: turned along the front, the way with
+			var side: Vector3 = d["out"].cross(Vector3.UP)   #  the most room behind him, so the camera isn't in a wall)
+			var space := (city as Node3D).get_world_3d().direct_space_state
+			var eye: Vector3 = road["pos"] + Vector3.UP * 1.6
+			var room := func(dir: Vector3) -> float:
+				var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + dir * 8.0))
+				return 8.0 if h.is_empty() else eye.distance_to(h["position"])
+			var face: Vector3 = side if room.call(-side) >= room.call(side) else -side
+			walker.rotation.y = atan2(-face.x, -face.z)
 	walker.velocity = Vector3.ZERO
 	print("DOOR out of %s" % d["room"])
 
@@ -552,6 +567,26 @@ func _clear_ground(p: Vector3) -> float:
 	if absf(hy - road_y) > 1.2 or (hit["normal"] as Vector3).y < 0.8:
 		return NAN
 	return hy
+
+
+## Just outside a building's front, straight out from its door mark (which stands inside the building's solid): past
+## the first wall met at waist height going out, a step further, on level ground. INF if none within 12 m.
+func _front_of(door: Vector3, out: Vector3) -> Vector3:
+	var s = city.streamer
+	var space := (city as Node3D).get_world_3d().direct_space_state
+	var gy0: float = s.height_at(door.x, door.z) if s else door.y
+	var y0 := minf(door.y, gy0) if not is_nan(gy0) else door.y
+	var from := Vector3(door.x, y0 + 1.0, door.z)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + out * 12.0))
+	var start := 1.4
+	if not hit.is_empty():
+		start = Vector2(hit["position"].x - door.x, hit["position"].z - door.z).length() + 1.0
+	for k in [0.0, 0.6, 1.4, 2.4]:
+		var p: Vector3 = door + out * (start + float(k))
+		var g := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, y0 + 1.7, p.z), Vector3(p.x, y0 - 3.0, p.z)))
+		if not g.is_empty() and (g["normal"] as Vector3).y > 0.8:
+			return Vector3(p.x, (g["position"] as Vector3).y, p.z)
+	return Vector3.INF
 
 
 func _drop_room() -> void:
