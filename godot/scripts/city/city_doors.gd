@@ -17,6 +17,7 @@ const Prof := preload("res://scripts/drive/prof.gd")
 const Sfx := preload("res://scripts/audio/sfx.gd")
 
 const ROOMS := "res://assets/interiors/room_%s.glb"
+const DoorView := preload("res://scripts/city/door_view.gd")
 const Crowd := preload("res://scripts/city/crowd.gd")
 const RoomWalkers := preload("res://scripts/city/room_walkers.gd")
 const RoomSound := preload("res://scripts/city/room_sound.gd")
@@ -53,6 +54,7 @@ var _room: Node3D
 var _things: Node3D                  # the room's things he can use (interactable.gd), if it has any
 var social: Node                     # the room's people noticing what he does (social.gd), where there are people
 var _exit := Vector3.ZERO
+var _going_out := false
 var _near := {}                      # the door you're standing at, if any
 var _t := 0.0
 var _e_down := false
@@ -138,6 +140,14 @@ func _process_timed(dt: float) -> void:
 			_label.text = ""
 			return
 		var at_door := w.global_position.distance_to(_exit) < 1.8
+		var dv = _room.get_node_or_null("DoorView") if _room else null   # (its door: door_view.gd)
+		if dv and dv.leaf_pivot == null:
+			dv = null
+		if dv and dv.walked_out(w.global_position) and not _going_out:   # walked out through the open door: out
+			_going_out = true
+			leave(w)
+			_going_out = false
+			return
 		var store = city.store if "store" in city else null
 		if store and store.visible:
 			_label.text = ""
@@ -187,6 +197,12 @@ func _process_timed(dt: float) -> void:
 			sign = greet
 		if use != "":
 			sign = use
+		if dv and at_door:                                # by the door: E opens it or shuts it; open, he walks out
+			var lgd: String = city.story.lang if city.story else "en"
+			_label.text = dv.prompt(lgd) + ((" · walk out" if lgd == "en" else " · வெளியே நடங்க") if dv.is_open else "")
+			if pressed:
+				dv.toggle()
+			return
 		_label.text = ("Inside %s · E: go out" % NAMES.get(inside["room"], "the building")) if at_door else \
 			("E: %s" % todo["offer"] if not todo.is_empty() else ("E: " + sign if sign != "" else ""))
 		if at_door and pressed:
@@ -436,6 +452,8 @@ func enter(d: Dictionary, walker: Node3D) -> void:
 			_room.add_child(life)
 	_things = Interact.attach(_room, ROOM_MODEL.get(d["room"], d["room"]), city, city.story if "story" in city else null)
 	social = Social.attach(_room, str(d["room"]), str(d["key"]), city)
+	var dex := ex.global_position if ex else _room.global_position   # the street through the doorway (door_view.gd)
+	DoorView.attach(city, _room, dex, d["out"], d["pos"], d["out"])
 	var at: Vector3 = entry.global_position if entry else _room.global_position
 	var into := (_room.global_position - at)
 	walker.global_position = at + Vector3(0, 0.15, 0) + Vector3(into.x, 0, into.z).normalized() * 0.8
@@ -831,6 +849,56 @@ func _room_test(kinds: Array) -> void:
 					doing.append(str(n.get_meta("doing")).trim_prefix("crowd/"))
 			print("ROOMTEST %s (%s): %s" % [kind, d["key"], ", ".join(doing)])
 			get_viewport().get_texture().get_image().save_jpg("%s/room_%s.jpg" % [city.shots_dir, kind], 0.85)
+			if "--doorviewshot" in OS.get_cmdline_user_args():   # (testing: turned to the doorway, the street through it)
+				await tree.create_timer(1.5).timeout
+				var dv := _room.find_child("DoorView", true, false) as Node3D
+				if dv:
+					var back := dv.global_position + dv.global_basis.z * 2.6
+					w.global_position = Vector3(back.x, w.global_position.y, back.z)
+					var to := dv.global_position - back
+					w._model_yaw = atan2(to.x, to.z)
+					w.rotation.y = w._model_yaw - PI
+					w._pitch = 0.0
+					w.head.rotation.x = 0.0
+					await tree.create_timer(1.2).timeout
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_jpg("%s/door_%s.jpg" % [city.shots_dir, kind], 0.85)
+					var cm := get_viewport().get_camera_3d()
+					var sv := dv.get_node_or_null("Street") as SubViewport
+					if sv:
+						sv.get_texture().get_image().save_jpg("%s/door_%s_street.jpg" % [city.shots_dir, kind], 0.85)
+						print("DOORVIEWCAM at %s near %.2f street door %s out %s" % [str(dv._cam.global_position.snapped(Vector3.ONE * 0.1)), dv._cam.near, str(dv.street_xf.origin.snapped(Vector3.ONE * 0.1)), str((-dv.street_xf.basis.z).snapped(Vector3.ONE * 0.01))])
+					print("DOORVIEWSHOT dv %s out %s walker %s cam %s (%s) exit %s" % [str(dv.global_position.snapped(Vector3.ONE * 0.01)), str((-dv.global_basis.z).snapped(Vector3.ONE * 0.01)), str(w.global_position.snapped(Vector3.ONE * 0.01)), str(cm.global_position.snapped(Vector3.ONE * 0.01)) if cm else "-", cm.name if cm else "-", str(_exit.snapped(Vector3.ONE * 0.01))])
+					w._model_yaw += 0.55
+					w.rotation.y += 0.55
+					await tree.create_timer(0.8).timeout
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_jpg("%s/door_%s_side.jpg" % [city.shots_dir, kind], 0.85)
+					await tree.create_timer(2.0).timeout
+					var f_open := Engine.get_frames_per_second()
+					dv.toggle(false)                           # shut, then open and walked out through
+					await tree.create_timer(1.2).timeout
+					w._model_yaw -= 0.55
+					w.rotation.y -= 0.55
+					await tree.create_timer(0.5).timeout
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_jpg("%s/door_%s_shut.jpg" % [city.shots_dir, kind], 0.85)
+					await tree.create_timer(2.0).timeout
+					print("DOORVIEWFPS %s: door open, in view %.0f fps; shut %.0f fps" % [kind, f_open, Engine.get_frames_per_second()])
+					dv.toggle(true)
+					await tree.create_timer(1.0).timeout
+					var tgt: Vector3 = dv.global_position - dv.global_basis.z * (dv.wall_z + 0.5)
+					for i in 160:
+						if inside.is_empty():
+							break
+						var step := (tgt - w.global_position)
+						step.y = 0.0
+						w.velocity = step.normalized() * 1.3
+						w.global_position += step.normalized() * minf(step.length(), 0.05)
+						await tree.physics_frame
+					print("DOORVIEWWALK out: %s, at %.2f m out, opening %.2f m, wall %.2f m out" % [str(inside.is_empty()), (w.global_position - dv.global_position).dot(-dv.global_basis.z) if is_instance_valid(dv) else -1.0, dv.opening if is_instance_valid(dv) else -1.0, dv.wall_z if is_instance_valid(dv) else -1.0])
+					if inside.is_empty():
+						break
 			leave(w)
 			await tree.create_timer(1.0).timeout
 			break

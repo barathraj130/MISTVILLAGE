@@ -74,6 +74,8 @@ var _auto_lights := false                   # the headlights went on by themselv
 var walker: Walker                          # you on foot (F)
 var doors                                   # the doors of every building (city_doors.gd)
 var indoors := false                        # a story scene in a room under the street: no sun, room light
+var street_look := false                    # lit as outdoors for a moment while he's in: the street seen through the
+                                            # doorway is being drawn (door_view.gd)
 var dark_room := false                      # a story room whose power has failed: only a torch and the street's glow
 var driving := false
 var placed := false                         # the car waits, frozen, until the road under it has loaded
@@ -534,7 +536,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots", "--doorviewshot"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -778,7 +780,7 @@ func _city_lights(n: float) -> void:
 func _daylight() -> void:
 	if fines == null or (story == null and not _free_clock):
 		return
-	if indoors:                                 # in a room: lit by its own lights, the sun can't reach it
+	if indoors and not street_look:             # in a room: lit by its own lights, the sun can't reach it
 		sun.light_energy = 0.0
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.86, 0.82, 0.75)    # light bounced off distemper walls is warm
@@ -3184,6 +3186,8 @@ var _bench_frames := 0
 ## jerking along, the user 2026-12-26.) By the camera, so a scene that cuts to the street from there still has it.
 var _city_off := false
 func _city_asleep() -> void:
+	if street_look:                                       # (the street through a doorway being drawn: door_view.gd)
+		return
 	var c := get_viewport().get_camera_3d()
 	var g: float = streamer.height_at(c.global_position.x, c.global_position.z) if c else NAN
 	if is_nan(g) and car:                                 # (the ground there not loaded yet)

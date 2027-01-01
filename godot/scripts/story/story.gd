@@ -203,6 +203,7 @@ var _fight: Node                     # the godown's fight while it's on (fight.g
 var _hide: Node                      # the night in the fields (hide.gd)
 var face_light: SpotLight3D         # a soft key light on whoever is speaking (close-ups)
 const ROOMS := "res://assets/interiors/room_%s.glb"
+const DoorView := preload("res://scripts/city/door_view.gd")
 
 var ui: Control
 var backdrop: ColorRect
@@ -1221,6 +1222,10 @@ func _next() -> void:
 			_visit = 0
 			_in_task = false
 			_knock_t = 0.0
+			if cur.has("knock") and room:                 # (someone knocking: the door shut, them out on the step)
+				var kdv = room.get_node_or_null("DoorView")
+				if kdv:
+					kdv.shut_now()
 			if str(cur.get("start", "")) == "here" and city.walker:   # (on from where he stands: a talk in between)
 				city.walker.activate()
 				_ring.visible = true
@@ -1341,7 +1346,16 @@ func _cast(spec: Dictionary) -> void:
 				act.untint_cloth(part)
 				if own != "":
 					act.tint_cloth(part, Color.html(own))
-		if d.has("mark") and room != null:
+		if d.has("mark") and room != null and str(d["mark"]) == "door" and cur.has("knock") and _mark("door"):
+			var dm := _mark("door")                      # knocking: outside the shut door, on the step, facing it
+			var outw := room.global_basis.z
+			var kdv = room.get_node_or_null("DoorView")
+			var wz: float = float(kdv.wall_z) if kdv and kdv.leaf_pivot else 0.45
+			var stand := dm.global_position + outw * (wz + 0.75)
+			act.floor_y = dm.global_position.y
+			act.place(stand, stand - outw)
+			act.set_meta("knocking", dm.global_position)
+		elif d.has("mark") and room != null:
 			_to_mark(act, str(d["mark"]))
 			if d.has("turn"):                            # (at the door, facing in: a visitor)
 				act.rotation.y += float(d["turn"])
@@ -1647,6 +1661,23 @@ func _load_room(name: String, at_key: String) -> void:
 			l.position = lp
 			room.add_child(l)
 	interact = Interact.attach(room, name, city, self)
+	var dm := _mark("door")                              # the street through the doorway (door_view.gd), where the room
+	if dm and not DoorView._glare(room, dm.global_position).is_empty():   #  has a doorway onto it (its daylight glare)
+		var pp: Vector3 = place_pos(at_key) if data["places"].has(at_key) else room.global_position
+		var look := room.global_basis.z
+		var from := pp
+		var bd: Dictionary = city.doors._a_door(pp, {}) if city.doors else {}   # (the building's own front door)
+		if not bd.is_empty() and Vector2(bd["pos"].x - pp.x, bd["pos"].z - pp.z).length() < 45.0:
+			from = bd["pos"]
+			look = bd["out"]
+		else:
+			var kerb: Dictionary = city.hospital._kerb_near(pp) if city.hospital else {}
+			if not kerb.is_empty():                      # (none: from the building's front, facing its road)
+				look = Vector3(kerb["at"].x - pp.x, 0.0, kerb["at"].z - pp.z)
+				if look.length() > 0.5:
+					look = look.normalized()
+					from = Vector3(kerb["at"].x, 0.0, kerb["at"].z) - look * 2.5
+		DoorView.attach(city, room, dm.global_position, room.global_basis.z, from, look)
 	city.indoors = true
 
 
@@ -4706,16 +4737,44 @@ func _home() -> void:
 	var use := ""                                        # (not at the visit's place: the room's things, interactable.gd)
 	if not near and interact and is_instance_valid(interact):
 		use = interact.offer(city.walker)
+	var dv = room.get_node_or_null("DoorView") if room else null   # its front door (door_view.gd)
+	if dv and dv.leaf_pivot == null:
+		dv = null
+	var out_v := str(v["to"]) == "door"
+	if dv and out_v and dv.walked_out(city.walker.global_position):   # (walked out through the open door: out)
+		t_step = 0.0
+		_start_visit(v)
+		return
+	var door_use := ""                                   # (by the door, not what he came for: E opens it or shuts it)
+	if dv and not near and use == "" and dv.near(city.walker.global_position):
+		door_use = dv.prompt(lang).trim_prefix("E: ")
 	if (near and e and not _e_down) or (_skip and t_step > 1.0):
+		if dv and (out_v or cur.has("knock")):           # (going out, or someone at it: the door opened first)
+			dv.toggle(true)
+			var came := false
+			for k in cast:                               # (and whoever knocked steps in; they talk once they're in)
+				var ka: Node3D = cast[k]
+				if ka.has_meta("knocking"):
+					var inside: Vector3 = ka.get_meta("knocking")
+					ka.remove_meta("knocking")
+					ka.walk_to(inside, 1.2)
+					came = true
+			if came:
+				_in_task = true
+				_e_down = true
+				goal.text = ""
+				await get_tree().create_timer(1.5).timeout
 		t_step = 0.0
 		_peek = -1
 		_start_visit(v)
+	elif door_use != "" and e and not _e_down:
+		dv.toggle()
 	elif use != "" and e and not _e_down:
 		interact.go(city.walker)
 	_e_down = e
 	_note_t -= get_process_delta_time()
 	goal.text = tr_(v.get("goal", "")) + ("\n" + ("E: " if lang == "en" else "E: ") + tr_(v.get("prompt", {"en": "go", "ta": "போ"})) if near else "") \
-		+ ("\nE: " + use if use != "" else "") \
+		+ ("\nE: " + use if use != "" else "") + ("\nE: " + door_use if door_use != "" else "") \
 		+ ("\n" + _note if _note_t > 0.0 else "") + ("\nF: " + pay if pay != "" else "")
 
 
