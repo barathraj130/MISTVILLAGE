@@ -394,6 +394,8 @@ func _draw_vitals(k: float, vs: Vector2) -> void:
 	var since := now - float(life.get("hit_ms") if life.get("hit_ms") != null else -100000) / 1000.0
 	var rows := [["Health", 1.0 - float(life.hurt) / 100.0, true], ["Hunger", 1.0 - float(life.energy) / 100.0, false],
 		["Rest", 1.0 - float(life.tiredness) / 100.0, true], ["Stress", float(life.stress) / 100.0, false]]
+	if not life.rest_stress_on():                                  # (rest and stress gone: the user, 2027-01-01)
+		rows.resize(2)
 	var w := 236.0 * k
 	var rh := 28.0 * k
 	var h := rows.size() * rh + 16.0 * k
@@ -428,6 +430,8 @@ func _draw_meters(k: float, vs: Vector2) -> void:
 	if life:
 		rows = [["Energy", 1.0 - life.energy / 100.0, life.energy / 100.0], ["Tired", life.tiredness / 100.0, life.tiredness / 100.0],
 			["Stress", life.stress / 100.0, life.stress / 100.0], ["Hurt", life.hurt / 100.0, life.hurt / 100.0]]
+		if not life.rest_stress_on():
+			rows = [rows[0], rows[3]]
 	var bail = life.city.bail if life and life.city and "bail" in life.city else null
 	var h := 44.0 * k + (20.0 * k if fines.challans.size() > 0 else 0.0) + rows.size() * 24.0 * k + (26.0 * k if bail and bail.active else 0.0)
 	UI.panel(self, Rect2(x, y, w, h), k)

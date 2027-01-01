@@ -536,7 +536,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots", "--doorviewshot", "--sitshot"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots", "--doorviewshot", "--sitshot", "--throwtest"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -1081,6 +1081,7 @@ func toggle_on_foot() -> bool:
 			return false
 		bike = false
 	car.set("engine_off", false)
+	_bike_up()                                                  # (it went down in a crash: stood up first)
 	if bike:                                                    # (onto a two-wheeler: to its side, then on)
 		_get_on_bike()
 		Sfx.play(self, "engine_start_kick" if car.get("vehicle") == "bike" else "engine_start_scooter", car.global_position, -6.0, 0.03)
@@ -2218,6 +2219,100 @@ func _back_on_road() -> void:
 ## (a light knock, only words). Walls and kerbs only cost the car.
 var _hurt_t := -99.0
 
+var _tt := 0.0
+var _tt_n := 0
+func _throwtest(dt: float) -> void:
+	if t < 8.0:
+		if car.vehicle != "karthik_scooter":
+			car.configure("karthik_scooter")
+		return
+	_tt += dt
+	if _tt < 3.0:
+		car.autopilot = true
+		return
+	if not has_meta("tt_hit"):
+		set_meta("tt_hit", true)
+		car.autopilot = false
+		car.last_dv = 7.0
+		print("THROWTEST hit at %.0f km/h" % (absf(car.speed) * 3.6))
+		_on_impact("front", 0.6, null)
+	var marks := [0.3, 0.9, 2.0, 4.5, 8.0]
+	if _tt_n < marks.size() and _tt - 3.0 > float(marks[_tt_n]):
+		var dir := shots_dir if shots_dir != "" else "user://"
+		get_viewport().get_texture().get_image().save_jpg("%s/throw_%d.jpg" % [dir, _tt_n], 0.8)
+		print("THROWTEST %.1f s: walker %s down %s, scooter tilt %.0f deg" % [_tt - 3.0, str(walker != null),
+			str(walker.is_down()) if walker else "-", rad_to_deg(car.global_basis.y.angle_to(Vector3.UP))])
+		_tt_n += 1
+	if _tt > 12.0:
+		toggle_on_foot()
+		print("THROWTEST back on: fallen %s, tilt %.0f deg" % [str(car.has_meta("fallen")), rad_to_deg(car.global_basis.y.angle_to(Vector3.UP))])
+		get_tree().quit()
+
+
+## Off the two-wheeler in a crash (the user, 2027-01-01: "if two wheeler crashes he must fall down"): a real hit
+## (about 15 km/h or more of speed lost at once, or a hard knock) and he's thrown off along the way he was going, down
+## on the road (player.gd knock: limp, rolling to rest, then up by himself); the scooter goes down on its side,
+## the key off. F by it stands it up and he gets back on. A scrape: he rides on. Not in a cutscene.
+func _thrown_off(severity: float) -> void:
+	if not car or car.get("two_wheeler") != true or walker != null or _switching or indoors:
+		return
+	if get_viewport().get_camera_3d() != cam:
+		return
+	var dv: float = float(car.last_dv) if "last_dv" in car else severity * 12.0 + 3.0
+	if dv < 4.0 and severity < 0.4:
+		return
+	var fwd: Vector3 = car.forward()
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var at: Vector3 = car.global_position + Vector3.UP * 0.5 + fwd * 0.4
+	car.set("engine_off", true)
+	if car.get("_rider"):
+		car._rider.visible = false
+	Walker.avatar = "res://assets/people/story_karthik.glb"
+	walker = Walker.new()
+	walker.name = "OnFoot"
+	walker.walk_speed = 1.4
+	walker.run_speed = 4.2
+	walker.collision_mask |= 4
+	add_child(walker)
+	Walker.avatar = ""
+	walker.spawn_at(at, at + fwd * 12.0)
+	walker.activate()
+	streamer.target = walker
+	map.target = walker
+	traffic.player = walker
+	var push: Vector3 = fwd * clampf(dv * 0.9, 4.0, 9.0)
+	walker.knock.call_deferred(push, true)
+	print("THROWN off the %s at %.0f km/h lost" % [str(car.get("vehicle")), dv * 3.6])
+	_bike_down()
+
+
+## The scooter on its side where it fell (held there), till he stands it up.
+func _bike_down() -> void:
+	car.set_meta("fallen", car.global_transform)
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.freeze = true
+	var xf: Transform3D = car.global_transform
+	var side := 1.0 if randf() < 0.5 else -1.0
+	var b := xf.basis.rotated(xf.basis.z.normalized(), side * deg_to_rad(78.0))   # (down on its side)
+	var tw := create_tween()
+	tw.tween_property(car, "global_transform", Transform3D(b, xf.origin + Vector3.UP * 0.05), 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+
+func _bike_up() -> void:
+	if not car.has_meta("fallen"):
+		return
+	var xf: Transform3D = car.get_meta("fallen")
+	car.remove_meta("fallen")
+	var f: Vector3 = -xf.basis.z
+	f.y = 0.0
+	car.global_transform = Transform3D(Basis.looking_at(f.normalized(), Vector3.UP), xf.origin + Vector3.UP * 0.1)
+	car.freeze = false
+	if car.get("_rider"):
+		car._rider.visible = false
+
+
 func _on_impact(_zone: String, severity: float, other: Object) -> void:
 	# (he feels it: on two wheels, far more. A knock costs little, a hard hit a lot: four knocks on the scooter had
 	#  killed him, 26 each - "health reduces fast", the user, 2026-12-31. A scrape against the same wall, one hit.)
@@ -2227,6 +2322,7 @@ func _on_impact(_zone: String, severity: float, other: Object) -> void:
 		life.add_hurt(severity * severity * (32.0 if car.two_wheeler else 12.0))
 		if drowsy:
 			drowsy.shock(severity)
+	_thrown_off(severity)                              # (two wheels: off it and onto the road first)
 	if hospital:                                        # (a bad one: the 108, the hospital)
 		hospital.crash(severity, car.two_wheeler)
 	var now := Time.get_ticks_msec() / 1000.0
@@ -3338,6 +3434,9 @@ func _process_timed(dt: float) -> void:
 			return
 		if "--peopletest" in OS.get_cmdline_user_args():         # self-test: at a person on the street, slow then fast
 			_peopletest(dt)
+			return
+		if "--throwtest" in OS.get_cmdline_user_args():          # self-test: on the scooter, a hit: off it and down
+			_throwtest(dt)
 			return
 		if "--crashtest" in OS.get_cmdline_user_args():          # self-test: drive into traffic (a car, an auto, a bus)
 			_crashtest(dt)

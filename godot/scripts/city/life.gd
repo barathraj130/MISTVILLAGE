@@ -17,6 +17,13 @@ const Prof := preload("res://scripts/drive/prof.gd")
 
 const Sim := preload("res://scripts/drive/sim.gd")
 const STRESS0 := 55.0                # where the story finds him: a lot on his mind
+## Rest and stress are gone from the game (the user, 2027-01-01: "remove the rest and stress concept"): held where
+## they do nothing (no drowsiness, no shaking hands, no slowed walk, no nagging), off the screen; sleep is the
+## story's and his own choice, never needed. Food and health stay. (--reststress: the old way, for comparison.)
+const NEUTRAL_TIRED := 20.0
+const NEUTRAL_STRESS := 30.0
+static func rest_stress_on() -> bool:
+	return "--reststress" in OS.get_cmdline_user_args()
 const ENERGY_PER_HOUR := 7.0         # a full stomach lasts about 14 game hours
 const TIRED_PER_HOUR := 5.5          # about 18 game hours awake to the end of him
 const DRIVING_EXTRA := 2.5           # tiredness per game hour more, behind the wheel
@@ -127,6 +134,9 @@ func _process_timed(dt: float) -> void:
 	var f = city.fines
 	if f == null:
 		return
+	if not rest_stress_on():
+		tiredness = NEUTRAL_TIRED
+		stress = NEUTRAL_STRESS
 	if _money < 0:
 		_money = f.sim.money
 		_challans = f.challans.size()
@@ -292,7 +302,7 @@ func go(d: Dictionary, room: Node3D) -> void:
 	if d.get("groceries", false) and f.sim.groceries <= 0:
 		city.hud.say("Amma", "Kanna, the rice and dal are finished. Bring the month's things from the kirana.", 4.0)
 		return
-	if d.get("sleep", false) and tiredness < 35.0:
+	if d.get("sleep", false) and tiredness < 35.0 and rest_stress_on():
 		city.hud.say("Karthik", "(I'm not sleepy yet.)", 3.0)
 		return
 	f.sim.money -= cost

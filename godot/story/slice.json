@@ -4131,6 +4131,8 @@
     }
    },
    "garland": "raghavan",
+   "in_room": true,
+   "wake": true,
    "clock": "08:30",
    "channel": {
     "en": "KONGU NEWS 24×7",
