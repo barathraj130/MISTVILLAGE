@@ -61,6 +61,7 @@ const Table := preload("res://scripts/story/table.gd")
 const Wall := preload("res://scripts/story/wall.gd")
 const Interact := preload("res://scripts/story/interactable.gd")
 const Fight := preload("res://scripts/story/fight.gd")
+const CombatFx := preload("res://scripts/combat/combat_fx.gd")
 const Hide := preload("res://scripts/story/hide.gd")
 const Dvr := preload("res://scripts/story/dvr.gd")
 const News := preload("res://scripts/story/news.gd")
@@ -1092,6 +1093,10 @@ func _next() -> void:
 			_anchor()
 			_set_props(cur.get("props", []))
 			_cast(cur.get("cast", {}))
+			if cur.has("walker_as") and city.walker and cast.has(str(cur["walker_as"])):   # (on foot: he's in the
+				city.walker.visible = false              #  scene as a cast member, and back where that one ends up)
+				city.walker.active = false
+				_walker_in_scene = cast[str(cur["walker_as"])]
 			if cur.get("hide_car", false):
 				car.visible = false
 			_cams_on()
@@ -1317,6 +1322,8 @@ func _w2(v: Array) -> Vector3:
 
 func _w3(v: Array) -> Vector3:
 	var g: float = city.streamer.height_at(_o.x, _o.z)
+	if cur.has("floor_at"):                              # (under a roof: the floor _anchor found, not the roof)
+		g = _o.y
 	var base := Vector3(_o.x, g if not is_nan(g) else _o.y, _o.z)
 	return base + _r * float(v[0]) + Vector3.UP * float(v[1]) + _f * float(v[2])
 
@@ -1454,6 +1461,16 @@ func _next_shot() -> void:
 		else:
 			_unload_room()
 			_cams_back()
+		if _walker_in_scene != null:
+			if is_instance_valid(_walker_in_scene) and city.walker:
+				var wa: Node3D = _walker_in_scene
+				city.walker.global_position = wa.global_position + Vector3.UP * 0.1
+				city.walker.rotation.y = wa.rotation.y       # (both face +Z)
+				wa.visible = false
+			if city.walker:
+				city.walker.visible = true
+				city.walker.active = true
+			_walker_in_scene = null
 		if not cur.get("keep_cast", false) and not cur.get("keep_room", false):
 			_clear_cast()
 		if not cur.get("car_stays_hidden", false):
@@ -1469,25 +1486,13 @@ func _next_shot() -> void:
 		if a == null:
 			continue
 		var act: Dictionary = sh["do"][key]
-		if act.has("walk"):
-			a.walk_to(_w2(act["walk"]), float(act.get("speed", 1.4)), str(act.get("then", "Idle")))
-		if act.has("walk_mark") and room != null:
-			var m := _mark(str(act["walk_mark"]))
-			if m:
-				a.walk_to(m.global_position, float(act.get("speed", 1.2)), str(act.get("then", "Idle")))
-		if act.has("mark") and room != null:
-			_to_mark(a, str(act["mark"]))
-		if act.has("anim"):
-			a.play(str(act["anim"]))
-		if act.has("look"):
-			a.face(_w2(act["look"]))
-		if act.has("pos"):
-			a.place(_w2(act["pos"]), _w2(act.get("look", [0.0, 0.0])))
-		if act.get("hide", false):
-			a.visible = false
-		if act.get("show", false):
-			a.visible = true
-	if sh.has("line") and not sh.get("fixed_cam", false) and _auto_frame(str(sh["line"]["who"]), str(sh["line"].get("to", ""))):
+		if act.has("after"):                             # (a moment into the shot: the slap lands, then he reels)
+			var later := act.duplicate()
+			later.erase("after")
+			get_tree().create_timer(float(act["after"])).timeout.connect(_shot_act.bind(a, later))
+			continue
+		_shot_act(a, act)
+	if sh.has("line") and not sh.get("fixed_cam", false) and _auto_frame(str(sh["line"]["who"]), str(sh.get("face_to", sh["line"].get("to", "")))):
 		pass                                             # dialogue: framed on whoever is speaking (rooms too)
 	elif sh.get("cam") is String and room != null:
 		_room_cam(str(sh["cam"]))                        # a planned shot of the room (wide, the photos...)
@@ -1498,6 +1503,45 @@ func _next_shot() -> void:
 		_put_cam(_wg(sh["cam_world"]), _wg(sh["look_world"]))
 	elif sh.has("cam"):
 		_put_cam(_w3(sh["cam"]), _w3(sh.get("look", [0.0, 1.5, 0.0])))
+	_shot_rest(sh)
+
+
+var _walker_in_scene: Node3D = null
+
+
+## One cast member's part in a shot: walk, a pose, a turn, a sound ("sfx": a fight's sound at their head).
+func _shot_act(a: Node3D, act: Dictionary) -> void:
+	if not is_instance_valid(a):
+		return
+	if act.has("sfx"):
+		var p := AudioStreamPlayer3D.new()
+		p.stream = CombatFx.sound(str(act["sfx"]))
+		p.unit_size = 6.0
+		add_child(p)
+		p.global_position = a.global_position + Vector3.UP * 1.5
+		p.play()
+		p.finished.connect(p.queue_free)
+	if act.has("walk"):
+		a.walk_to(_w2(act["walk"]), float(act.get("speed", 1.4)), str(act.get("then", "Idle")))
+	if act.has("walk_mark") and room != null:
+		var m := _mark(str(act["walk_mark"]))
+		if m:
+			a.walk_to(m.global_position, float(act.get("speed", 1.2)), str(act.get("then", "Idle")))
+	if act.has("mark") and room != null:
+		_to_mark(a, str(act["mark"]))
+	if act.has("anim"):
+		a.play(str(act["anim"]))
+	if act.has("look"):
+		a.face(_w2(act["look"]))
+	if act.has("pos"):
+		a.place(_w2(act["pos"]), _w2(act.get("look", [0.0, 0.0])))
+	if act.get("hide", false):
+		a.visible = false
+	if act.get("show", false):
+		a.visible = true
+
+
+func _shot_rest(sh: Dictionary) -> void:
 	if sh.get("look_tail", false) and _tail:              # (his mirror: from his shoulder, on the car behind him)
 		var tp: Vector3 = _tail.global_position
 		var from: Vector3 = car.global_position + Vector3.UP * 1.5 + (Vector3(tp.x, car.global_position.y, tp.z) - car.global_position).normalized() * 0.6
@@ -1828,11 +1872,26 @@ func _put_cam(at: Vector3, look: Vector3) -> void:
 		ex.append(city.walker.get_rid())
 	q.exclude = ex
 	var hit: Dictionary = space.intersect_ray(q)
+	for k in 8:                                          # (people don't block a shot, only walls: the cast and the
+		if hit.is_empty() or not _is_person(hit["collider"]):   #  mourners at sir's house stood between)
+			break
+		ex.append((hit["collider"] as CollisionObject3D).get_rid())
+		q.exclude = ex
+		hit = space.intersect_ray(q)
 	if not hit.is_empty():
 		at = hit["position"] + (look - at).normalized() * 0.35
 	scene_cam.global_position = at
 	if at.distance_to(look) > 0.05:
 		scene_cam.look_at(look, Vector3.UP)
+
+
+func _is_person(o: Object) -> bool:
+	var n := o as Node
+	while n != null:
+		if n is Actor:
+			return true
+		n = n.get_parent()
+	return false
 
 
 ## Dialogue framing: over the listener's shoulder onto the speaker's face, from the road side; if the speaker isn't

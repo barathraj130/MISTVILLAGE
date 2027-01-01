@@ -4312,42 +4312,130 @@
    }
   },
   {
-   "do": "talk",
+   "do": "scene",
    "when": "funeral_went",
    "life_add": {
     "stress": 12
    },
-   "lines": [
+   "anchor": [947.75, 1980.4, 1.0, 0.0],
+   "floor_at": [957.6, 1990.5],
+   "walker_as": "karthik",
+   "keep_cast": true,
+   "cast": {
+    "karthik": {
+     "pos": [3.0, 0.5],
+     "look": [1.75, 0.1],
+     "anim": "Idle"
+    },
+    "priya": {
+     "pos": [2.3, 0.3],
+     "look": [3.0, 0.5],
+     "anim": "Idle"
+    },
+    "meenakshi": {
+     "pos": [1.75, -0.8],
+     "look": [0.0, -0.3],
+     "anim": "Idle"
+    },
+    "suresh": {
+     "pos": [2.0, 0.95],
+     "look": [2.5, 0.4],
+     "anim": "Idle"
+    }
+   },
+   "shots": [
     {
-     "who": "karthik",
-     "en": "(White veshtis, white saris, a shamiana over the drive. Jasmine and camphor. The car I washed every morning, parked under the neem.)",
-     "ta": "(வெள்ள வேஷ்டி, வெள்ள புடவை, டிரைவ்வே மேல பந்தல். மல்லிகையும் கற்பூரமும். தினமும் காலையில நான் கழுவின கார், வேப்ப மரத்துக்கு கீழ.)"
+     "cam": [6.5, 2.6, 5.5],
+     "look": [1.2, 0.9, 0.0],
+     "fixed_cam": true,
+     "line": {
+      "who": "karthik",
+      "en": "(White veshtis, white saris, a shamiana over the drive. Jasmine and camphor. The car I washed every morning, parked under the neem.)",
+      "ta": "(வெள்ள வேஷ்டி, வெள்ள புடவை, டிரைவ்வே மேல பந்தல். மல்லிகையும் கற்பூரமும். தினமும் காலையில நான் கழுவின கார், வேப்ப மரத்துக்கு கீழ.)"
+     }
     },
     {
-     "who": "priya",
-     "en": "You. YOU. At my father's gate? Today?",
-     "ta": "நீ. நீயா. என் அப்பா கேட்லயா? இன்னைக்கா?",
-     "emotion": "angry",
-     "intensity": "high",
-     "gesture": "argue"
+     "do": {
+      "priya": {
+       "anim": "Argue",
+       "look": [3.0, 0.5]
+      },
+      "karthik": {
+       "look": [2.3, 0.3]
+      }
+     },
+     "face_to": "karthik",
+     "line": {
+      "who": "priya",
+      "en": "You. YOU. At my father's gate? Today?",
+      "ta": "நீ. நீயா. என் அப்பா கேட்லயா? இன்னைக்கா?",
+      "emotion": "angry",
+      "intensity": "high",
+      "gesture": "argue"
+     }
     },
     {
-     "who": "karthik",
-     "en": "(She slaps me. In front of everyone. Nobody says a word.)",
-     "ta": "(என்ன அறையறாங்க. எல்லார் முன்னாடியும். யாரும் ஒரு வார்த்தை பேசல.)"
+     "cam": [4.7, 1.85, 2.3],
+     "look": [2.6, 1.35, 0.35],
+     "fixed_cam": true,
+     "dur": 5.0,
+     "do": {
+      "priya": {
+       "look": [3.0, 0.5],
+       "after": 0.3,
+       "anim": "HookR"
+      },
+      "karthik": {
+       "after": 0.62,
+       "anim": "HitReact",
+       "sfx": "head"
+      }
+     },
+     "line": {
+      "who": "karthik",
+      "en": "(She slaps me. In front of everyone. Nobody says a word.)",
+      "ta": "(என்ன அறையறாங்க. எல்லார் முன்னாடியும். யாரும் ஒரு வார்த்தை பேசல.)"
+     }
     },
     {
-     "who": "suresh",
-     "en": "Priya, ma, enough, enough. ...Karthik. Go home, boss. Not today.",
-     "ta": "பிரியா மா, போதும், போதும். ...கார்த்திக். வீட்டுக்கு போ, பாஸ். இன்னைக்கு வேண்டாம்.",
-     "emotion": "sad",
-     "intensity": "medium",
-     "gesture": "comfort"
+     "do": {
+      "suresh": {
+       "anim": "Comfort",
+       "look": [2.3, 0.3]
+      },
+      "priya": {
+       "anim": "Idle"
+      },
+      "karthik": {
+       "anim": "Idle",
+       "look": [2.3, 0.3]
+      }
+     },
+     "line": {
+      "who": "suresh",
+      "en": "Priya, ma, enough, enough. ...Karthik. Go home, boss. Not today.",
+      "ta": "பிரியா மா, போதும், போதும். ...கார்த்திக். வீட்டுக்கு போ, பாஸ். இன்னைக்கு வேண்டாம்.",
+      "emotion": "sad",
+      "intensity": "medium",
+      "gesture": "comfort"
+     }
     },
     {
-     "who": "karthik",
-     "en": "(Meenakshi amma doesn't look at me. Suresh sir holds her up by the shoulders, and over her head he nods at me. Kindly.)",
-     "ta": "(மீனாட்சி அம்மா என்ன பாக்கல. சுரேஷ் சார் அவங்க தோள புடிச்சு தாங்கறாரு, அவங்க தலைக்கு மேல என்ன பாத்து தலையாட்டறாரு. அன்பா.)"
+     "cam": [9.5, 1.9, 8.5],
+     "look": [3.5, 1.1, 1.5],
+     "fixed_cam": true,
+     "dur": 7.0,
+     "do": {
+      "karthik": {
+       "walk": [8.0, 7.5],
+       "speed": 1.0
+      }
+     },
+     "line": {
+      "who": "karthik",
+      "en": "(Meenakshi amma doesn't look at me. Suresh sir holds her up by the shoulders, and over her head he nods at me. Kindly.)",
+      "ta": "(மீனாட்சி அம்மா என்ன பாக்கல. சுரேஷ் சார் அவங்க தோள புடிச்சு தாங்கறாரு, அவங்க தலைக்கு மேல என்ன பாத்து தலையாட்டறாரு. அன்பா.)"
+     }
     }
    ]
   },

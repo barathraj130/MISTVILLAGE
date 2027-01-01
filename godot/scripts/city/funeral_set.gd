@@ -11,7 +11,9 @@ const SLOT := Vector3(947.75, 0.0, 1980.4)      # slice.json raghavan_house.park
 const GATE := Vector2(957.6, 1990.5)          # the gate (the story's "meet" there)
 const FWD := Vector3(1, 0, 0)                   # from the house out to the gate
 const FROM := 107                               # "they bring sir home this afternoon" ..
-const UNTIL := 113                              # .. the gate scene over
+const UNTIL := 128                              # .. the next morning's paper, or he's been and gone
+const SEEN := 113                               # (past the scene at the porch: once he rides away, it's over for him)
+var _gone := false
 const MEN := ["crowd_m1", "crowd_m2", "crowd_m3", "crowd_m4", "crowd_m5", "crowd_m6"]
 const WOMEN := ["crowd_w1", "crowd_w2", "crowd_w3", "crowd_w4", "crowd_w5", "crowd_w6"]
 
@@ -60,7 +62,7 @@ func active() -> bool:
 	var st = city.get("story")
 	if st == null or not st.has_method("playing") or not st.playing():
 		return false
-	return int(st.step) >= FROM and int(st.step) < UNTIL
+	return int(st.step) >= FROM and int(st.step) < UNTIL and not _gone
 
 
 func _process(dt: float) -> void:
@@ -70,6 +72,9 @@ func _process(dt: float) -> void:
 	_t = 0.0
 	var me: Node3D = city.walker if city.walker else city.car
 	var near: bool = "--funeralshot" in OS.get_cmdline_user_args() or (me != null and Vector2(me.global_position.x - SLOT.x, me.global_position.z - SLOT.z).length() < 350.0)
+	var st = city.get("story")                      # (he was there for the scene and has ridden away: it's over)
+	if _root != null and not near and st != null and int(st.step) >= SEEN:
+		_gone = true
 	var want: bool = active() and near and not city.indoors
 	if want and _root == null:
 		var g: float = city.streamer.height_at(GATE.x, GATE.y)   # (the ground at the gate: at the slot itself,

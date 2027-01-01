@@ -3361,7 +3361,7 @@ func _process_timed(dt: float) -> void:
 			and car.global_position.distance_to(walker.global_position) > 2.5   # (on foot: his vehicle on the minimap, and
 	if map:                                                                     #  a green mark over it, seen through walls)
 		map.car_at = Vector2(car.global_position.x, car.global_position.z) if away else null
-	_car_marker(away)
+	_car_marker(away and walker.visible)                 # (not in a cutscene he's in as one of the cast)
 	if _torch and (walker == null or not is_instance_valid(_torch)):
 		_torch = null
 	_unstick(get_process_delta_time())
