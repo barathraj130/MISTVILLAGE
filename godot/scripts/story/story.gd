@@ -6003,10 +6003,14 @@ func _load_checkpoint(d: Dictionary) -> void:
 		var ft: Array = c["foot"]
 		var gy: float = city.streamer.height_at(float(ft[0]), float(ft[2]))   # (on the ground there, now it's loaded)
 		var y := maxf(gy, float(ft[1]) - 0.4) if not is_nan(gy) else float(ft[1])
+		if not is_nan(gy) and gy > float(ft[1]) + 0.8:  # (well above where he stood: a roof over him, the porch at
+			y = float(ft[1]) + 0.05                      #  sir's house (the user, 2027-01-01: stood on top of it))
 		city.leave_on_foot(Vector3(float(ft[0]), y, float(ft[2])), Vector3(float(ft[3]), y, float(ft[4])))
 		if is_nan(gy) and city.walker:                  # (the ground there not in yet: he'd fall through it, the user
 			_hold_till_ground(city.walker)              #  2026-12-30's "floating" under the city)
 	_sir_suv()
+	if city.walker and "--footcheck" in OS.get_cmdline_user_args():   # (testing: where he stands once it's all in)
+		get_tree().create_timer(12.0).timeout.connect(func(): if city.walker: print("FOOTCHECK ", city.walker.global_position))
 	print("STORY checkpoint: %s the %s, parked %s, %s" % ["on foot by" if city.walker else "on", str(car.vehicle), str(pk.get("kind", "nothing")),
 		str(d.get("weather", ""))])
 
@@ -6021,7 +6025,8 @@ func _hold_till_ground(w: CharacterBody3D) -> void:
 			return
 		var gy: float = city.streamer.height_at(at.x, at.z)
 		if not is_nan(gy):
-			var y: float = city.streamer.ground_near(at.x, at.y + 2.0, at.z, 3.0, 6.0)
+			var y: float = city.streamer.ground_near(at.x, at.y, at.z, 0.7, 6.0)   # (from his knees down: from 5 m up it
+			#  found the porch roof over him at sir's house, and he stood on top of it: the user, 2027-01-01)
 			w.global_position = Vector3(at.x, (y if not is_nan(y) else gy) + 0.3, at.z)
 			w.velocity = Vector3.ZERO
 			w.reset_physics_interpolation()
