@@ -562,7 +562,9 @@ var _music_piece := "-"                             # (not "": the first step fa
 #  2026-12-28: "remove music while playing road, give only scenario sounds")
 ## the score plays at these moments only, quietly (the user, 2026-12-15: it mustn't take the interest from the play);
 ## driving, looking into things and the pressure keep the street's and the room's own sound
-const KEY_MOMENTS := ["home_morning", "court", "verdict_won", "jail", "finale_hills"]   # (no chase: the road has its own sound)
+## (the user, 2027-01-01: "while playing don't play music, only surrounding effects": none at all now; the menu
+##  keeps its theme, faded out as the game starts)
+const KEY_MOMENTS: Array[String] = []
 
 
 func _score() -> void:
