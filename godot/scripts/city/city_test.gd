@@ -133,6 +133,8 @@ var map
 var traffic
 var police                                  # the police checking points (city_police.gd)
 var chicanes                                # the main roads' barricades (road_chicanes.gd)
+var banners                                 # Kanneer Anjali at the junctions (road_banners.gd)
+var funeral                                 # sir's body at his house, the mourners (funeral_set.gd)
 var weather                                 # rain and wet roads (city_weather.gd)
 var bystanders                              # the people on the street, and a vehicle coming at them (city_bystanders.gd)
 var store                                   # a shop's counter (store.gd), opened by city_doors.gd
@@ -536,7 +538,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots", "--doorviewshot", "--sitshot", "--throwtest"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots", "--doorviewshot", "--sitshot", "--throwtest", "--banners", "--bannerprint", "--funeralshot"]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -559,6 +561,15 @@ func _ready() -> void:
 		chicanes.streamer = streamer
 		chicanes.car = car
 		add_child(chicanes)
+		banners = load("res://scripts/city/road_banners.gd").new()     # (Kanneer Anjali for sir, the funeral day:
+		banners.name = "Banners"                                       #  the user 2027-01-01)
+		banners.streamer = streamer
+		banners.car = car
+		add_child(banners)
+		funeral = load("res://scripts/city/funeral_set.gd").new()     # (sir's body at his house: the same day)
+		funeral.name = "Funeral"
+		funeral.city = self
+		add_child(funeral)
 		var hl := CanvasLayer.new()
 		hl.add_child(hud)
 		add_child(hl)
