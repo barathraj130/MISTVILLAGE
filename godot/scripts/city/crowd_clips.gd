@@ -12,7 +12,8 @@ const SRC := {"m": "res://assets/people/crowd_clips_m.glb", "w": "res://assets/p
 ## the hands go to the thighs as he lowers himself. StandUp the same way, from StandUp's own poses: he leans over his
 ## feet and pushes off his thighs. The women's (in a saree): their own clips' hips and legs (the knees together: made
 ## wholly this way the saree tore open at the knees), MotionBricks' lean from the hips, the hands resting on the thighs.
-const OVERRIDE := {"m": ["res://assets/people/crowd_sitdown_mb_m.glb", "res://assets/people/crowd_standup_mb_m.glb"],
+const OVERRIDE := {"m": ["res://assets/people/crowd_sitdown_mb_m.glb", "res://assets/people/crowd_standup_mb_m.glb",
+		"res://assets/people/crowd_climb_m.glb"],        # (ClimbHigh, ClimbUp, Vault: tools/humans/climb_clips.py, player.gd _climb)
 	"w": ["res://assets/people/crowd_sitdown_mb_w.glb", "res://assets/people/crowd_standup_mb_w.glb"]}
 const Kit := preload("res://scripts/story/food_kit.gd")
 const AnimLod := preload("res://scripts/people/anim_lod.gd")

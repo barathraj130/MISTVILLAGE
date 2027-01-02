@@ -1412,44 +1412,115 @@ func climb_spot() -> Dictionary:
 	var over_pt := Vector3(face.x, top_y, face.z) + into * 0.22
 	if not ray.call(over_pt + Vector3.UP * 0.1, over_pt + Vector3.UP * 1.1).is_empty():
 		return {}                                        # (no room on top: under a roof, a gate's arch)
-	var far: Dictionary = ray.call(face + into * 1.6 + Vector3.UP * (h - 0.25), face + Vector3.UP * (h - 0.25))
+	for hg in [0.3, 0.7, 1.1]:                           # (nor bars above it: a railing's plinth, the top found between
+		if not ray.call(face - into * 0.35 + Vector3.UP * (h + hg), face + into * 0.9 + Vector3.UP * (h + hg)).is_empty():
+			return {}                                    #  its bars; he'd have gone through them)
+	# how thick its top is: down from above it, further and further on, till there's no top (a wall's far face,
+	# seen from behind, may not stop a ray: its faces are one-sided): past 1.2 m it's a platform, a roof
+	var thick := -1.0
+	var dd := 0.3
+	while dd <= 1.2:
+		var tq: Dictionary = ray.call(face + into * dd + Vector3.UP * (h + 0.35), face + into * dd + Vector3.UP * (h - 0.3))
+		if tq.is_empty():
+			thick = dd - 0.05
+			break
+		dd += 0.05
+	var far := {} if thick < 0.0 else {"position": face + into * thick + Vector3.UP * (h - 0.25)}
 	var up_at := Vector3(face.x, top_y, face.z) - into * 0.3
 	if far.is_empty():                                   # deep: up onto it and stay there
 		var on := over_pt + into * 0.5
 		if not ray.call(on + Vector3.UP * 0.3, on + Vector3.UP * 1.6).is_empty():
 			return {}
-		return {"up": up_at, "over": over_pt, "land": on + Vector3.UP * 0.02, "h": h}
-	var thick: float = (far["position"] as Vector3).distance_to(face + Vector3.UP * (h - 0.25))
-	var beyond := face + into * (thick + 0.55)
-	var down: Dictionary = ray.call(Vector3(beyond.x, top_y + 0.4, beyond.z), Vector3(beyond.x, base.y - 3.5, beyond.z))
-	if down.is_empty() or (down["normal"] as Vector3).y < 0.7:
+		return {"up": up_at, "over": over_pt, "land": on + Vector3.UP * 0.02, "h": h, "face": Vector3(face.x, base.y, face.z),
+			"into": into, "thick": -1.0, "top_y": top_y}
+	var land := Vector3.INF                              # the ground on the far side: below the top (not another
+	for on in [0.55, 0.8, 1.1]:                          #  wall's top at a corner), room to stand
+		var beyond: Vector3 = face + into * (thick + float(on))
+		var down: Dictionary = ray.call(Vector3(beyond.x, top_y + 0.4, beyond.z), Vector3(beyond.x, top_y - 3.2, beyond.z))
+		if down.is_empty() or (down["normal"] as Vector3).y < 0.7 or (down["position"] as Vector3).y > top_y - 0.45:
+			continue
+		if not ray.call(down["position"] + Vector3.UP * 0.4, down["position"] + Vector3.UP * 1.7).is_empty():
+			continue
+		land = down["position"]
+		break
+	if land == Vector3.INF:
 		return {}
-	var land: Vector3 = down["position"]
-	if not ray.call(land + Vector3.UP * 0.4, land + Vector3.UP * 1.7).is_empty():
-		return {}
-	return {"up": up_at, "over": face + into * (thick * 0.5) + Vector3.UP * (h + 0.05), "land": land + Vector3.UP * 0.02, "h": h}
+	return {"up": up_at, "over": face + into * (thick * 0.5) + Vector3.UP * (h + 0.05), "land": land + Vector3.UP * 0.02, "h": h,
+		"face": Vector3(face.x, base.y, face.z), "into": into, "thick": thick, "top_y": top_y}
+
+
+## The clips (tools/humans/climb_clips.py: crowd_climb_m.glb, into his "crowd" set): the wall each was made on (its
+## height, where its face stood from his ankles, its thickness), where he ends (on from the start, and up), and the
+## stretches of it: hands on the top (jump → let go), over the top (crossing it), the drop to the ground.
+const CLIMBS := {
+	"ClimbHigh": {"h": 1.8, "face": 0.60, "thick": 0.25, "end": 1.40, "grab": [0.10, 0.20], "cross": [0.58, 0.78], "drop": [0.78, 0.93]},
+	"Vault": {"h": 1.0, "face": 0.55, "thick": 0.25, "end": 1.30, "grab": [0.05, 0.16], "cross": [0.16, 0.52], "drop": [0.34, 0.74]},
+	"ClimbUp": {"h": 1.8, "face": 0.60, "thick": 0.25, "end": 0.86, "grab": [0.10, 0.20], "cross": [0.58, 0.78], "drop": [2.0, 2.0]}}
+
+
+static func _ramp(u: float, r: Array) -> float:
+	if u <= float(r[0]):
+		return 0.0
+	if u >= float(r[1]):
+		return 1.0
+	var x := (u - float(r[0])) / maxf(float(r[1]) - float(r[0]), 0.001)
+	return x * x * (3.0 - 2.0 * x)
 
 
 func _climb(c: Dictionary) -> void:
+	var name := "Vault" if float(c["h"]) < 1.35 else ("ClimbUp" if float(c["thick"]) < 0.0 else "ClimbHigh")
+	CrowdClips.add(model, "m")
+	var clip := "crowd/" + name
+	if anim == null or model == null or not anim.has_animation(clip):
+		return                                            # (no clip: not over it at all, rather than sliding)
+	var K: Dictionary = CLIMBS[name]
 	_climbing = true
 	velocity = Vector3.ZERO
-	var to: Vector3 = c["land"] - global_position
-	_model_yaw = atan2(to.x, to.z)
-	_want_yaw = _model_yaw
+	var into: Vector3 = c["into"]
+	var start: Vector3 = c["face"] - into * float(K["face"])   # (where the clip had him stand: that far from the face)
+	start.y = global_position.y
+	var my := atan2(into.x, into.z)                       # (the model faces +Z)
 	if gait:
-		set_crouch(true)                                 # (low, hands on the top, as he goes over)
-	var h: float = c["h"]
-	var tw := create_tween()
-	tw.tween_property(self, "global_position", Vector3(global_position.x, (c["up"] as Vector3).y - 0.35, global_position.z)
-		.lerp(c["up"], 0.6), 0.25 + h * 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(self, "global_position", c["over"], 0.35).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(self, "global_position", c["land"], 0.3 + clampf((c["over"].y - c["land"].y) * 0.08, 0.0, 0.3)) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		gait.release()
+	if _shape:
+		_shape.set_deferred("disabled", true)
+	model.global_rotation = Vector3(0.0, my, 0.0)
+	_model_yaw = my
+	_want_yaw = my
+	var tw := create_tween()                              # (a half step to the spot, facing the wall)
+	tw.tween_property(self, "global_position", start, clampf(start.distance_to(global_position) / 1.2, 0.05, 0.4))
 	await tw.finished
-	if gait:
-		set_crouch(false)
-	velocity = Vector3.ZERO
+	var a := anim.get_animation(clip)
+	a.loop_mode = Animation.LOOP_NONE
+	anim.play(clip, 0.15)
+	var hh := float(c["h"]) - float(K["h"])               # the wall higher (+) than the clip's: everything up by it
+	var thick := maxf(float(c["thick"]), 0.0) - float(K["thick"]) if float(c["thick"]) >= 0.0 else 0.0
+	var land_dy: float = float((c["land"] as Vector3).y) - start.y if name != "ClimbUp" else float(c["h"])
+	var end_at := start + into * (float(K["end"]) + thick)
+	end_at.y = start.y + land_dy
+	var t := 0.0
+	var dur := a.length
+	while t < dur:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+		var u := clampf(t / dur, 0.0, 1.0)
+		var up := hh * _ramp(u, K["grab"])               # (hands onto its top: as high as the wall, from the jump)
+		if name != "ClimbUp":                             # (down the far side: to the ground there, not the clip's)
+			up = lerpf(up, land_dy, _ramp(u, K["drop"]))
+		var fwd := thick * _ramp(u, K["cross"])           # (over a thicker top: on by the difference as he crosses)
+		var glide := _ramp(u, [0.15, 0.95])               # his body (and the camera) on with him, the model held back
+		var body := start.lerp(end_at, glide)             #  by as much: the clip's own hips carry him
+		global_position = body
+		var off := start + into * fwd + Vector3.UP * up - body
+		model.position = global_basis.inverse() * off
+	global_position = end_at + Vector3.UP * 0.02
+	model.position = Vector3.ZERO
 	reset_physics_interpolation()
+	if _shape:
+		_shape.set_deferred("disabled", false)
+	if gait:
+		gait.resume()
+	velocity = Vector3.ZERO
 	_climbing = false
 
 
@@ -1457,38 +1528,68 @@ func _climb(c: Dictionary) -> void:
 func climb_test(at: Vector2) -> void:
 	var tree := get_tree()
 	await tree.create_timer(8.0).timeout
+	var want_h := -1.0
+	for a in OS.get_cmdline_user_args():                  # (--climbh=lo,hi: a wall of that height only)
+		if a.begins_with("--climbh="):
+			want_h = float(a.get_slice("=", 1).get_slice(",", 0))
+	var hi := 99.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--climbh="):
+			hi = float(a.get_slice("=", 1).get_slice(",", 1))
 	var space := get_world_3d().direct_space_state
 	var gy := global_position.y
 	var g := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, gy + 60.0, at.y), Vector3(at.x, gy - 60.0, at.y)))
 	var o := Vector3(at.x, (g["position"] as Vector3).y if not g.is_empty() else gy, at.y)
-	for k in 24:
-		var d := Vector3(sin(k * TAU / 24.0), 0.0, cos(k * TAU / 24.0))
-		var q := PhysicsRayQueryParameters3D.create(o + Vector3.UP * 0.55, o + Vector3.UP * 0.55 + d * 10.0)
-		q.exclude = [get_rid()]
-		var h := space.intersect_ray(q)
-		if h.is_empty():
-			continue
-		var stand: Vector3 = (h["position"] as Vector3) - d * 0.55
-		global_position = Vector3(stand.x, o.y + 0.05, stand.z)
-		_model_yaw = atan2(d.x, d.z)
-		await tree.physics_frame
-		var c := climb_spot()
-		if c.is_empty():
-			continue
-		print("CLIMBTEST wall %.2f m high at %s, from %s" % [float(c["h"]), str(h["position"]), str(global_position)])
-		camera.make_current()
-		await tree.create_timer(1.0).timeout
-		await _fall_snap("climb_0_before")
-		_climb(c)
-		await tree.create_timer(0.55).timeout
-		await _fall_snap("climb_1_up")
-		while _climbing:
+	for ring in [0.0, 6.0, 12.0, 18.0]:
+		for k in 24:
+			var d := Vector3(sin(k * TAU / 24.0), 0.0, cos(k * TAU / 24.0))
+			var o2: Vector3 = o + Vector3(cos(k * 1.7), 0, sin(k * 1.7)) * float(ring)
+			var q := PhysicsRayQueryParameters3D.create(o2 + Vector3.UP * 0.55, o2 + Vector3.UP * 0.55 + d * 10.0)
+			q.exclude = [get_rid()]
+			var h := space.intersect_ray(q)
+			if h.is_empty():
+				continue
+			var stand: Vector3 = (h["position"] as Vector3) - d * 0.55
+			global_position = Vector3(stand.x, o2.y + 0.05, stand.z)
+			_model_yaw = atan2(d.x, d.z)
 			await tree.physics_frame
-		await tree.create_timer(1.0).timeout
-		await _fall_snap("climb_2_over")
-		print("CLIMBTEST over: at %s, on the floor %s" % [str(global_position), is_on_floor()])
-		tree.quit()
-		return
+			await tree.physics_frame
+			var c := climb_spot()
+			if c.is_empty() or (want_h > 0.0 and (float(c["h"]) < want_h or float(c["h"]) > hi)):
+				continue
+			print("CLIMBTEST wall %.2f m high, %.2f thick, at %s" % [float(c["h"]), float(c["thick"]), str(h["position"])])
+			var into: Vector3 = c["into"]
+			var side := Camera3D.new()                    # from the side, level with the top
+			side.fov = 55.0
+			get_parent().add_child(side)
+			var mid: Vector3 = c["face"] + into * 0.4 + Vector3.UP * float(c["h"]) * 0.7
+			side.global_position = mid + into.cross(Vector3.UP) * 4.2 + Vector3.UP * 0.3
+			side.look_at(mid, Vector3.UP)
+			side.make_current()
+			await tree.create_timer(0.6).timeout
+			_climb(c)
+			var t0 := Time.get_ticks_msec()
+			var n := 0
+			var sk := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			while _climbing and n < 12:
+				await tree.create_timer(0.22).timeout
+				var hl := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l"))
+				var hr := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r"))
+				print("CLIMBTEST t %.2f body %s hands y over the top %.2f %.2f, past the face %.2f %.2f" % [(Time.get_ticks_msec() - t0) / 1000.0,
+					str(global_position), hl.origin.y - float(c["top_y"]), hr.origin.y - float(c["top_y"]),
+					(hl.origin - (c["face"] as Vector3)).dot(into), (hr.origin - (c["face"] as Vector3)).dot(into)])
+				await _fall_snap("climb_%02d" % n)
+				n += 1
+			while _climbing:
+				await tree.physics_frame
+			await tree.create_timer(0.8).timeout
+			await _fall_snap("climb_%02d" % n)
+			camera.make_current()
+			await tree.create_timer(0.6).timeout
+			await _fall_snap("climb_end")
+			print("CLIMBTEST over: at %s, on the floor %s, moving %.2f" % [str(global_position), is_on_floor(), velocity.length()])
+			tree.quit()
+			return
 	print("CLIMBTEST no wall to climb near %s" % str(at))
 	tree.quit()
 
