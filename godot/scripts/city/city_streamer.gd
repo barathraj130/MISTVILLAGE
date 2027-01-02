@@ -5284,10 +5284,10 @@ func _landmarks(k: Vector2i, node: Node3D) -> void:
 			l.pixel_size = float(lb["h"]) / 96.0
 			l.modulate = Color.html(lb.get("color", "#000000"))
 			l.position = Vector3(lb["at"][0], lb["at"][2], -float(lb["at"][1]))
-			l.shaded = true
+			l.shaded = not bool(lb.get("lit", false))      # ("lit": a lit board's letters, read at night)
 			l.double_sided = false
 			sc.add_child(l)
-		if lm.has("door") and lm.has("room") and not _old_doors:
+		if lm.has("door") and lm.has("room") and not _old_doors and bool(lm.get("door_glass", true)):
 			_landmark_door(sc, Vector3(float(lm["door"][0]), 0.0, -float(lm["door"][1])), "ENTRANCE")
 			for d2 in lm.get("doors", []):               # (more ways in: [x, d, sign], as "door"; the Kongu
 				_landmark_door(sc, Vector3(float(d2[0]), 0.0, -float(d2[1])), str(d2[2]))   #  hospital's emergency porch)
@@ -5295,7 +5295,8 @@ func _landmarks(k: Vector2i, node: Node3D) -> void:
 
 ## The way in at a landmark's door (the user, 2026-12-30: "give opening to the door, opening to the hospital": its
 ## wall was blank where he goes in): glass double doors in an aluminium frame, set a little into the wall, with
-## a lit panel over them and the doors' handles; on the landmark's front (+Z of its own frame). (--olddoors: none)
+## a lit panel over them and the doors' handles; on the landmark's front (+Z of its own frame). (--olddoors: none;
+## "door_glass": false on a landmark whose design has its own doorway: the police station's wooden doors, up its steps)
 var _old_doors := "--olddoors" in OS.get_cmdline_user_args()
 static var _door_mats: Array = []
 func _landmark_door(sc: Node3D, at: Vector3, text: String) -> void:

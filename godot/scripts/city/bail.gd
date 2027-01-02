@@ -88,7 +88,20 @@ func _test(dir: String) -> void:
 	var pol: Vector2 = city.doors._police
 	var w: Node3D = city.walker
 	var d := {}
-	for r in [6.0, 10.0, 14.0, 18.0, 24.0, 30.0]:                # (round the station's place: its building's wall)
+	for lm in city.streamer.landmarks:                          # (a station of its own, a landmark: before its door)
+		if str(lm.get("room", "")) == "police" and lm.has("door"):
+			var c := cos(float(lm["yaw"]))
+			var sn := sin(float(lm["yaw"]))
+			var gz := -float(lm["door"][1])
+			w.global_position = Vector3(float(lm["x"]) + float(lm["door"][0]) * c + gz * sn, float(lm["y"]) + 1.5,
+				float(lm["z"]) - float(lm["door"][0]) * sn + gz * c) + Vector3(sn, 0, c) * 1.2
+			w.velocity = Vector3.ZERO
+			for k in 10:                                        # (its collision in first)
+				await tree.create_timer(1.0).timeout
+				d = city.doors.door_near(w.global_position)
+				if not d.is_empty():
+					break
+	for r in ([] if not d.is_empty() else [6.0, 10.0, 14.0, 18.0, 24.0, 30.0]):   # (round the station's place: its wall)
 		for k in 12:
 			var a := TAU * k / 12.0
 			w.global_position = Vector3(pol.x + cos(a) * r, w.global_position.y + 30.0, pol.y + sin(a) * r)

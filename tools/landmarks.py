@@ -16,6 +16,7 @@ import os
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -724,6 +725,394 @@ def airport():
 
 LANDMARKS.update({"temple": temple, "codissia": codissia, "psg_tech": psg_tech, "hospital_private": hospital_private,
                   "airport": airport})
+
+
+# ---- Nagar Police Station, Gandhipuram -----------------------------------------------------------------------------
+VEH = os.path.join(HERE, "..", "godot", "assets", "vehicles")
+
+
+def _packed_tex(name, rgb):
+    """A picture made here (n × n × 3 in [0, 1]) as a Blender image packed into the file: it goes into the glb."""
+    n = rgb.shape[0]
+    img = bpy.data.images.new(name, n, n, alpha=False)
+    px = np.ones((n, n, 4), np.float32)
+    px[:, :, :3] = np.clip(rgb[::-1], 0, 1)
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+    return img
+
+
+def _brick_tex():
+    """Exposed brick, one metre square: 12 courses of 4 bricks (half-bond), each brick its own shade, grey mortar."""
+    n = 512
+    rng = np.random.default_rng(7)
+    noise = R._noise(n, 5, 3)
+    rgb = np.zeros((n, n, 3))
+    rows, per = 12, 4
+    ch, cw = n / rows, n / per
+    yy, xx = np.mgrid[0:n, 0:n]
+    row = (yy // ch).astype(int)
+    off = np.where(row % 2 == 1, cw / 2, 0.0)
+    col = (((xx + off) // cw).astype(int)) % per
+    shade = rng.uniform(0.78, 1.12, (rows, per))
+    hue = rng.uniform(-0.04, 0.04, (rows, per))
+    base = np.array([0.58, 0.2, 0.11])
+    for k in range(3):
+        rgb[:, :, k] = base[k] * shade[row, col] + (hue[row, col] if k == 1 else 0.0)
+    rgb *= (0.85 + 0.3 * noise)[:, :, None]
+    mortar = (((yy % ch) < 4) | (((xx + off) % cw) < 4))
+    rgb[mortar] = np.array([0.42, 0.38, 0.34]) * (0.9 + 0.2 * noise[mortar])[:, None]
+    return _packed_tex("police_brick", rgb)
+
+
+def _plaster_tex(name, colour, seed):
+    """Painted plaster: the paint's unevenness, a little grime washed down from the top (the monsoon's streaks)."""
+    n = 256
+    v = R._noise(n, 6, seed)
+    rgb = np.array(colour)[None, None, :] * (0.88 + 0.22 * v)[:, :, None]
+    cols = R._noise(n, 4, seed + 9)[0]                     # vertical rain streaks
+    rgb *= (1.0 - 0.08 * np.clip(cols * 2 - 1, 0, 1))[None, :, None]
+    return _packed_tex(name, rgb)
+
+
+def _win(x, y, z, w, h, face, glass, frame, grille, chajja=None):
+    """A window in a wall: frame, dark glass, the painted steel grille's bars; face '-y', '+x' or '-x' (the way it
+    looks). chajja: the concrete sunshade over it."""
+    if face == "-y":
+        R.box((x, y - 0.03, z), (w + 0.2, 0.06, h + 0.2), frame)
+        R.box((x, y - 0.065, z), (w, 0.02, h), glass)
+        for k in range(1, 6):
+            R.box((x - w / 2 + k * w / 6, y - 0.1, z), (0.025, 0.025, h), grille)
+        R.box((x, y - 0.1, z), (w, 0.025, 0.025), grille)
+        if chajja:
+            R.box((x, y - 0.3, z + h / 2 + 0.2), (w + 0.6, 0.6, 0.08), chajja)
+    else:
+        s = 1 if face == "+x" else -1
+        R.box((x + s * 0.03, y, z), (0.06, w + 0.2, h + 0.2), frame)
+        R.box((x + s * 0.065, y, z), (0.02, w, h), glass)
+        for k in range(1, 6):
+            R.box((x + s * 0.1, y - w / 2 + k * w / 6, z), (0.025, 0.025, h), grille)
+        R.box((x + s * 0.1, y, z), (0.025, w, 0.025), grille)
+        if chajja:
+            R.box((x + s * 0.3, y, z + h / 2 + 0.2), (0.6, w + 0.6, 0.08), chajja)
+
+
+def _thin(objs, ratio):
+    """Fewer triangles (everything in a landmark is also its collision)."""
+    for o in objs:
+        if o.type == "MESH" and len(o.data.polygons) > 60:
+            md = o.modifiers.new("thin", 'DECIMATE')
+            md.ratio = ratio
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier=md.name)
+
+
+def _import_vehicle(fn, at, yaw, tint=None, dusty=False, thin=0.4):
+    """A game vehicle (godot/assets/vehicles/fn) parked at `at`, turned by yaw. AI-made models carry no metallic in
+    their glb (they load as solid metal, black): metallic 0 here. dusty: a seized bike left out for months."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(VEH, fn))
+    new = [o for o in bpy.data.objects if o not in before]
+    pivot = R._link(bpy.data.objects.new("VehPivot", None))
+    for o in new:
+        if o.parent is None:
+            o.parent = pivot
+        if o.type == 'MESH':
+            for slot in o.material_slots:
+                m = slot.material
+                if m is None or not m.use_nodes:
+                    continue
+                if dusty:
+                    m = m.copy()
+                    slot.material = m
+                p = m.node_tree.nodes.get("Principled BSDF")
+                if p is None:
+                    continue
+                if fn.startswith("bike_"):
+                    p.inputs["Metallic"].default_value = 0.0
+                if dusty:
+                    for l in list(p.inputs["Base Color"].links):
+                        m.node_tree.links.remove(l)
+                    p.inputs["Base Color"].default_value = tint or (0.36, 0.3, 0.24, 1)
+                    p.inputs["Roughness"].default_value = 0.95
+    pivot.location = at
+    pivot.rotation_euler = (0, 0, yaw) if not isinstance(yaw, tuple) else yaw
+    bpy.context.view_layer.update()
+    _thin(new, thin)
+    return new
+
+
+def _police_suv(at, yaw):
+    """The checkpoint's police SUV (white, the blue band, the light bar, the livery: tools/police_checkpoint.py),
+    its meshes thinned: everything in a landmark becomes its collision."""
+    import police_checkpoint as PC
+    before = set(bpy.data.objects)
+    PC.police_suv(Vector(at), yaw)
+    _thin([o for o in bpy.data.objects if o not in before], 0.12)
+
+
+def police_station():
+    """Nagar Police Station, Gandhipuram (the user, 2027-01-02: "DESIGN THE POLICE STATION WELL"): a city police
+    station as Tamil Nadu builds them, painted the red the State's stations are known by, trimmed in white. A compound
+    of exposed brick with white copings and a steel railing along the street; the gate, open, between white pillars
+    with lamps, its name board over it on steel posts; the sentry post inside the gate; the flag on its pedestal in
+    the lawn. The two-floor block stands back across the yard behind a verandah on both floors (white square
+    columns, the upper one with its parapet), a porch forward on round columns with the blue board "காவல் நிலையம் /
+    POLICE STATION" on its fascia, three steps up to the plinth, the doorway with its two wooden doors folded back;
+    over the verandah the raised blue name board NAGAR POLICE STATION (the Tamil by the game). Blue-painted window
+    grilles, concrete sunshades, a stair tower with its ventilator grid and the wireless mast, the black water tank.
+    In the yard two police SUVs, the duty motorcycles under a tin shed, and along the far wall the seized vehicles
+    going to dust, as every station in the State has."""
+    X0, X1, YF, YB = -14.0, 14.0, -13.5, 13.5
+    PL, G, F1 = 0.6, 3.6, 3.3
+    TOP = PL + G + F1                                            # the roof slab
+    bx0, bx1, by0, by1 = -11.0, 8.5, 0.0, 11.0
+    vy = -2.4                                                    # the verandah's front
+    red = R.mat("police_red", (0.62, 0.14, 0.09), 0.85, tex=_plaster_tex("police_red_plaster", (0.62, 0.14, 0.09), 11), scale=2.0)
+    white = R.mat("police_white", (0.93, 0.92, 0.88), 0.7, tex=_plaster_tex("police_white_plaster", (0.93, 0.92, 0.88), 12), scale=2.0)
+    brick = R.mat("police_brick", (0.56, 0.22, 0.13), 0.9, tex=_brick_tex(), scale=1.0)
+    stone = R.mat("police_plinth", (0.42, 0.41, 0.4), 0.8)
+    floor = R.mat("police_floor_tile", (0.72, 0.66, 0.56), 0.5)
+    paving = R.mat("police_paving", (0.5, 0.49, 0.47), 0.85)
+    grass = R.mat("police_lawn", (0.22, 0.38, 0.12), 0.95)
+    glass = R.mat("police_glass", (0.08, 0.1, 0.11), 0.15, 0.3)
+    grille = R.mat("police_grille_blue", (0.06, 0.2, 0.5), 0.4, 0.3)
+    blue = R.mat("police_board_blue", (0.03, 0.1, 0.42), 0.45)
+    letters = R.mat("police_letters_lit", (0.97, 0.97, 0.97), 0.4, emit=(1.0, 1.0, 0.97), strength=1.6)   # (read at the
+    # evening signing, 6–7 PM, as the boards' lamps light them)
+    wood = R.mat("police_door_wood", (0.32, 0.17, 0.08), 0.6)
+    dark = R.mat("police_inside", (0.16, 0.13, 0.1), 0.9, emit=(0.5, 0.42, 0.3), strength=0.35)
+    steel = R.mat("police_steel", (0.55, 0.57, 0.58), 0.4, 0.8)
+    tin = R.mat("police_tin_roof", (0.5, 0.53, 0.55), 0.45, 0.6)
+    black = R.mat("tank_black", (0.03, 0.03, 0.03), 0.6)
+    lamp = R.mat("police_lamp", (1.0, 0.97, 0.88), 0.3, emit=(1.0, 0.93, 0.78), strength=4.0)
+    terracotta = R.mat("pot_terracotta", (0.55, 0.25, 0.13), 0.9)
+    leaf = R.mat("pot_leaf", (0.15, 0.36, 0.1), 0.85)
+    paper = R.mat("notice_paper", (0.92, 0.9, 0.82), 0.8)
+    cork = R.mat("notice_board", (0.2, 0.28, 0.22), 0.8)
+
+    # the yard: paving, the lawn by the flag
+    R.box((0, 0, 0.03), (X1 - X0, YB - YF, 0.06), paving)
+    R.box((-9.4, -8.2, 0.09), (8.6, 9.2, 0.06), grass)
+    R.box((-9.4, -3.55, 0.1), (8.6, 0.12, 0.14), white)        # the lawn's kerb
+    R.box((-5.05, -8.2, 0.1), (0.12, 9.2, 0.14), white)
+
+    # the compound wall: exposed brick, white coping and piers; along the street a low wall and a blue railing
+    def wall_run(a, b, fixed, along_x, h, railing=False):
+        ln = b - a
+        mid = (a + b) / 2
+        lo = 0.95 if railing else h
+        if along_x:
+            R.box((mid, fixed, lo / 2), (ln, 0.25, lo), brick)
+            R.box((mid, fixed, lo + 0.05), (ln + 0.05, 0.32, 0.1), white)
+        else:
+            R.box((fixed, mid, lo / 2), (0.25, ln, lo), brick)
+            R.box((fixed, mid, lo + 0.05), (0.32, ln + 0.05, 0.1), white)
+        n = max(1, int(round(ln / 2.8)))
+        for k in range(n + 1):
+            t = a + k * ln / n
+            c = (t, fixed) if along_x else (fixed, t)
+            R.box((c[0], c[1], (h + 0.25) / 2), (0.42, 0.42, h + 0.25), white, 0.01)
+            R.box((c[0], c[1], h + 0.3), (0.5, 0.5, 0.1), red)
+        if railing:
+            R.box((mid, fixed, h - 0.05), (ln, 0.06, 0.06), grille)
+            R.box((mid, fixed, lo + 0.18), (ln, 0.06, 0.05), grille)
+            k = 0
+            while a + 0.12 * k < b:
+                R.box((a + 0.12 * k, fixed, (lo + h) / 2), (0.022, 0.022, h - lo), grille)
+                k += 1
+
+    GX0, GX1 = -4.6, 2.6                                         # the gate's opening (7.2 m)
+    wall_run(X0, GX0 - 0.45, YF, True, 2.0, railing=True)
+    wall_run(GX1 + 0.45, X1, YF, True, 2.0, railing=True)
+    wall_run(X0, X1, YB, True, 2.2)
+    wall_run(YF, YB, X0, False, 2.2)
+    wall_run(YF, YB, X1, False, 2.2)
+    for gx in (GX0 - 0.42, GX1 + 0.42):                          # the gate pillars, their lamps, the board's posts
+        R.box((gx, YF, 1.4), (0.8, 0.8, 2.8), white, 0.02)
+        R.box((gx, YF, 0.5), (0.84, 0.84, 1.0), brick)
+        R.box((gx, YF, 2.55), (0.86, 0.86, 0.18), red)
+        R.box((gx, YF, 2.9), (0.9, 0.9, 0.12), white)
+        R.cyl((gx, YF, 3.05), 0.06, 0.2, steel, 8)
+        R.dome((gx, YF, 3.12), 0.22, 0.42, lamp, segs=14)
+        R.cyl((gx, YF - 0.5, 2.6), 0.08, 5.2, steel, 10)
+    R.box(((GX0 + GX1) / 2, YF - 0.55, 4.45), (GX1 - GX0 + 1.5, 0.1, 1.15),                # the gate's name board,
+          R.mat("police_board_lit", (0.95, 0.95, 0.92), 0.5, emit=(1.0, 0.98, 0.92), strength=0.3), 0.01)   # lit
+    R.box(((GX0 + GX1) / 2, YF - 0.5, 4.45), (GX1 - GX0 + 1.62, 0.06, 1.27), blue)
+    R.text("NAGAR POLICE STATION", ((GX0 + GX1) / 2, YF - 0.61, 4.17), 0.36, blue, "-y")
+    for side, x0g in ((-1, GX0), (1, GX1)):                      # the gate's two leaves, open against the wall inside
+        lx = x0g - 1.85 if side < 0 else x0g + 1.85
+        R.box((lx, YF + 0.3, 0.1), (3.5, 0.08, 0.08), grille)
+        R.box((lx, YF + 0.3, 1.75), (3.5, 0.08, 0.08), grille)
+        R.box((lx, YF + 0.3, 0.95), (3.5, 0.06, 0.06), grille)
+        for k in range(15):
+            R.box((lx - 1.7 + k * 3.4 / 14, YF + 0.3, 0.93), (0.03, 0.03, 1.7), grille)
+        R.cyl((lx, YF + 0.3, 1.0), 0.35, 0.03, grille, 16, rot=(math.pi / 2, 0, 0))
+
+    # the sentry post inside the gate: a small cabin, white and red, a window to the gate, a sloping roof
+    sx, sy = 4.6, -11.5
+    R.box((sx, sy, 0.15), (1.7, 1.7, 0.3), stone)
+    R.box((sx, sy, 1.35), (1.5, 1.5, 2.1), white, 0.01)
+    R.box((sx, sy, 0.55), (1.52, 1.52, 0.5), red)
+    R.box((sx, sy, 2.5), (1.9, 1.9, 0.12), red, rot=(math.radians(-6), 0, 0))
+    R.box((sx - 0.76, sy, 1.55), (0.04, 0.8, 0.7), glass)        # its window to the gate
+    R.box((sx, sy - 0.76, 1.55), (0.8, 0.04, 0.7), glass)        # and to the street
+    R.box((sx + 0.3, sy + 0.76, 1.2), (0.7, 0.04, 1.9), dark)    # its open door, into the yard
+    R.text("SENTRY", (sx, sy - 0.79, 2.15), 0.18, blue, "-y")
+
+    # the flag on its pedestal in the lawn
+    fx, fy = -9.2, -8.0
+    for k, (r, h) in enumerate(((1.3, 0.2), (1.0, 0.2), (0.7, 0.2))):
+        R.cyl((fx, fy, 0.1 + 0.2 * k + h / 2), r, h, white if k % 2 == 0 else red, 24)
+    india_flag(fx, fy, 9.0)
+    for k in range(6):                                           # shrubs along the lawn's street side
+        R.dome((-13.0 + k * 1.5, -12.6, 0.1), 0.55, 0.75, leaf, segs=10)
+
+    # the main block: red plaster on a grey plinth, a white floor band, a white parapet
+    cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+    bw, bd = bx1 - bx0, by1 - by0
+    R.box((cx, cy, TOP / 2), (bw, bd, TOP), red, 0.02)
+    R.box((cx, cy, PL / 2), (bw + 0.2, bd + 0.2, PL), stone)
+    R.box((cx, cy, PL + G), (bw + 0.3, bd + 0.3, 0.3), white)
+    R.box((cx, cy, TOP + 0.1), (bw + 0.2, bd + 0.2, 0.2), R.mat("police_roof", (0.55, 0.54, 0.52), 0.9))
+    for (ccx, ccy, sx_, sy_) in ((cx, by0 - 0.1, bw + 0.4, 0.2), (cx, by1 + 0.1, bw + 0.4, 0.2),
+                                 (bx0 - 0.1, cy, 0.2, bd + 0.4), (bx1 + 0.1, cy, 0.2, bd + 0.4)):
+        R.box((ccx, ccy, TOP + 0.5), (sx_, sy_, 0.8), white)
+        R.box((ccx, ccy, TOP + 0.62), (sx_ + 0.04, sy_ + 0.04, 0.12), red)
+    # the verandah on both floors along the front
+    R.box((cx, vy / 2, PL / 2), (bw + 0.2, -vy, PL), stone)
+    R.box((cx, vy / 2, PL + 0.01), (bw, -vy - 0.1, 0.02), floor)
+    R.box((cx, vy / 2, PL + G), (bw + 0.3, -vy + 0.15, 0.3), white)
+    R.box((cx, vy / 2, TOP + 0.05), (bw + 0.4, -vy + 0.3, 0.3), white)
+    R.box((cx, vy + 0.05, PL + G + 0.6), (bw, 0.2, 1.0), red)     # the upper verandah's parapet wall
+    R.box((cx, vy + 0.05, PL + G + 1.13), (bw + 0.1, 0.3, 0.08), white)
+    R.box((cx, vy - 0.1, TOP + 0.5), (bw + 0.4, 0.2, 0.8), white)  # the parapet over it
+    ncol = 7
+    for k in range(ncol):
+        x = bx0 + 0.25 + k * (bw - 0.5) / (ncol - 1)
+        if -4.0 < x < 2.0:                                       # (none in the porch's way to the door)
+            continue
+        R.box((x, vy + 0.25, (PL + TOP) / 2), (0.45, 0.45, TOP - PL), white, 0.02)
+        R.box((x, vy + 0.25, PL + 0.2), (0.55, 0.55, 0.4), stone)
+    # the raised name board over the porch (the Tamil line above: landmarks.json)
+    R.box((-1.0, vy - 0.1, TOP + 1.2), (10.4, 0.3, 2.2), white, 0.02)
+    R.box((-1.0, vy - 0.27, TOP + 1.15), (9.8, 0.06, 1.75), blue)
+    R.text("NAGAR POLICE STATION", (-1.0, vy - 0.31, TOP + 0.62), 0.5, letters, "-y")
+    R.box((-1.0, vy - 0.1, TOP + 2.35), (10.6, 0.4, 0.12), red)
+    R.cyl((-1.0, vy - 0.02, TOP + 2.75), 0.55, 0.12, white, 28, rot=(math.pi / 2, 0, 0))   # a crest (not the real one)
+    R.cyl((-1.0, vy - 0.09, TOP + 2.75), 0.42, 0.04, blue, 28, rot=(math.pi / 2, 0, 0))
+    for k in range(5):
+        R.box((-1.0, vy - 0.12, TOP + 2.75), (0.5, 0.02, 0.1), R.mat("brass", (0.8, 0.6, 0.25), 0.3, 1.0),
+              rot=(0, k * math.pi / 5, 0))
+    # the porch: its floor on the plinth, round white columns, the slab and the blue board on its fascia
+    px0, px1, py0 = -4.3, 2.3, -6.5
+    R.box(((px0 + px1) / 2, (vy + py0) / 2, PL / 2), (px1 - px0, vy - py0, PL), stone)
+    R.box(((px0 + px1) / 2, (vy + py0) / 2, PL + 0.01), (px1 - px0 - 0.1, vy - py0 - 0.1, 0.02), floor)
+    for x in (px0 + 0.3, px1 - 0.3):
+        R.cyl((x, py0 + 0.3, (PL + G) / 2 + PL / 2), 0.22, G, white, 20)
+        R.box((x, py0 + 0.3, PL + 0.15), (0.6, 0.6, 0.3), white)
+    R.box(((px0 + px1) / 2, (vy + py0) / 2, PL + G + 0.15), (px1 - px0 + 0.3, vy - py0 + 0.3, 0.3), white)
+    R.box(((px0 + px1) / 2, py0 - 0.1, PL + G + 0.35), (px1 - px0 + 0.4, 0.14, 0.95), blue)
+    R.text("POLICE STATION", ((px0 + px1) / 2, py0 - 0.18, PL + G + 0.13), 0.3, letters, "-y")
+    R.box(((px0 + px1) / 2, (vy + py0) / 2, PL + G - 0.02), (0.9, 0.3, 0.05), lamp)   # the porch light
+    for k in range(4):                                           # the steps up to it
+        h = PL - (k + 1) * 0.15
+        if h <= 0.0:
+            break
+        R.box(((px0 + px1) / 2, py0 - 0.2 - k * 0.35, h / 2), (5.2, 0.4, h), stone)
+    for x in (px0 - 0.5, px1 + 0.5):                             # potted plants by the steps, along the verandah
+        R.cyl((x, vy - 0.35, 0.25), 0.25, 0.5, terracotta, 14, r2=0.18)
+        R.dome((x, vy - 0.35, 0.5), 0.35, 0.55, leaf, segs=10)
+    # the doorway: the dark hall behind, a white frame, the two wooden doors folded back against the wall
+    dx_ = -1.0
+    R.box((dx_, -0.02, PL + 1.35), (1.9, 0.04, 2.7), dark)
+    R.box((dx_, -0.05, PL + 2.78), (2.3, 0.1, 0.16), white)
+    for s in (-1, 1):
+        R.box((dx_ + s * 1.03, -0.05, PL + 1.38), (0.16, 0.1, 2.76), white)
+        R.box((dx_ + s * 1.6, -0.08, PL + 1.35), (0.9, 0.05, 2.6), wood)
+        for z in (0.7, 1.55, 2.3):
+            R.box((dx_ + s * 1.6, -0.11, PL + z), (0.7, 0.02, 0.5), R.mat("police_door_panel", (0.26, 0.13, 0.06), 0.6))
+    R.box((dx_, -0.06, PL + 3.15), (2.0, 0.05, 0.4), blue)
+    R.text("RECEPTION", (dx_, -0.09, PL + 3.15), 0.2, letters, "-y")
+    # the notice board and the bench on the verandah
+    R.box((3.6, -0.03, PL + 1.8), (1.6, 0.04, 1.1), cork)
+    for k, (ox, oz, w, h) in enumerate(((-0.45, 0.2, 0.42, 0.3), (0.1, 0.22, 0.3, 0.42), (0.5, 0.1, 0.32, 0.32),
+                                          (-0.3, -0.28, 0.5, 0.36), (0.4, -0.3, 0.38, 0.28))):
+        R.box((3.6 + ox, -0.06, PL + 1.8 + oz), (w, 0.01, h), paper)
+    R.text("NOTICE", (3.6, -0.07, PL + 2.45), 0.14, blue, "-y")
+    for bxx in (-7.4, 5.9):
+        R.box((bxx, -0.6, PL + 0.45), (1.9, 0.45, 0.05), steel)
+        R.box((bxx, -0.38, PL + 0.75), (1.9, 0.04, 0.4), steel)
+        for s in (-1, 1):
+            R.box((bxx + s * 0.9, -0.55, PL + 0.22), (0.05, 0.4, 0.45), steel)
+    # windows: behind the verandah, and on the sides and back with their sunshades
+    for x in (-9.3, -6.1, 3.2 + 3.0, 7.3):
+        _win(x, 0.0, PL + 1.55, 1.2, 1.5, "-y", glass, white, grille)
+    for x in (-9.3, -6.1, -3.0, 1.0, 4.4, 7.3):
+        _win(x, 0.0, PL + G + 1.55, 1.2, 1.4, "-y", glass, white, grille)
+    for fl in (PL + 1.55, PL + G + 1.55):
+        for y in (2.2, 5.5, 8.8):
+            _win(bx0, y, fl, 1.2, 1.4, "-x", glass, white, grille, chajja=white)
+        for y in (1.5, 3.0):
+            _win(bx1, y, fl, 1.0, 1.4, "+x", glass, white, grille, chajja=white)
+    for fl in (PL + 1.55, PL + G + 1.55):                        # the back: seen from the lane behind
+        for x in (-9, -5.5, -2, 1.5, 5):
+            R.box((x, by1 + 0.03, fl), (1.4, 0.06, 1.6), white)
+            R.box((x, by1 + 0.065, fl), (1.2, 0.02, 1.4), glass)
+    # the stair tower at the east end: its ventilator grid, the wireless mast on top
+    tx0, tx1, ty0, ty1, TH = bx1, bx1 + 3.0, 4.0, 10.0, TOP + 2.8
+    R.box(((tx0 + tx1) / 2, (ty0 + ty1) / 2, TH / 2), (tx1 - tx0, ty1 - ty0, TH), red, 0.02)
+    R.box(((tx0 + tx1) / 2, (ty0 + ty1) / 2, TH + 0.2), (tx1 - tx0 + 0.3, ty1 - ty0 + 0.3, 0.4), white)
+    R.box(((tx0 + tx1) / 2, (ty0 + ty1) / 2, PL / 2), (tx1 - tx0 + 0.2, ty1 - ty0 + 0.2, PL), stone)
+    gx_ = (tx0 + tx1) / 2
+    R.box((gx_, ty0 - 0.03, PL + 4.2), (1.2, 0.06, 6.6), white)
+    for k in range(1, 22):
+        R.box((gx_, ty0 - 0.07, PL + 0.9 + k * 0.3), (1.0, 0.04, 0.05), R.mat("vent_shadow", (0.2, 0.2, 0.2), 0.9))
+    for k in range(1, 4):
+        R.box((gx_ - 0.5 + k * 0.25, ty0 - 0.07, PL + 4.2), (0.05, 0.04, 6.4), white)
+    R.box((gx_, ty0 - 0.02, PL + 1.2), (1.1, 0.04, 2.3), wood)   # its door to the yard
+    mx, my = gx_, (ty0 + ty1) / 2
+    R.cyl((mx, my, TH + 0.4 + 4.0), 0.06, 8.0, steel, 8)
+    for k, z in enumerate((TH + 4.0, TH + 5.6, TH + 7.0)):
+        R.box((mx, my, z), (1.6 - k * 0.35, 0.04, 0.04), steel)
+    for s in (-1, 1):
+        R.box((mx + s * 0.9, my, TH + 2.6), (0.02, 0.02, 4.4), steel, rot=(0, s * 0.2, 0))
+    R.cyl((mx, my, TH + 8.5), 0.09, 0.2, R.mat("mast_red", (0.8, 0.05, 0.03), 0.4, emit=(1, 0.1, 0.05), strength=3.0), 8)
+    # the black water tank on its stand on the roof
+    R.box((-8.0, 8.0, TOP + 1.0), (2.0, 2.0, 0.2), white)
+    for s1 in (-1, 1):
+        for s2 in (-1, 1):
+            R.box((-8.0 + s1 * 0.8, 8.0 + s2 * 0.8, TOP + 0.9 - 0.45), (0.2, 0.2, 1.0), white)
+    R.cyl((-8.0, 8.0, TOP + 1.8), 0.78, 1.4, black, 20)
+    R.cyl((-8.0, 8.0, TOP + 2.55), 0.35, 0.12, black, 16)
+    for k in range(4):
+        R.cyl((-8.0, 8.0, TOP + 1.3 + k * 0.33), 0.8, 0.05, black, 20)
+
+    # the duty motorcycles under their tin shed along the east wall
+    sx0, sx1, sy0, sy1 = X1 - 2.6, X1 - 0.15, -10.0, 2.0
+    for y in (sy0 + 0.2, (sy0 + sy1) / 2, sy1 - 0.2):
+        R.cyl((sx0 + 0.1, y, 1.2), 0.05, 2.4, steel, 8)
+    R.box(((sx0 + sx1) / 2, (sy0 + sy1) / 2, 2.5), (sx1 - sx0 + 0.6, sy1 - sy0 + 0.4, 0.04), tin, rot=(0, math.radians(-8), 0))
+    for k in range(5):
+        R.box(((sx0 + sx1) / 2, sy0 + 0.6 + k * 2.6, 2.53), (sx1 - sx0 + 0.6, 0.04, 0.03), steel, rot=(0, math.radians(-8), 0))
+    for k, fn in enumerate(("bike_motorcycle_0.glb", "bike_motorcycle_1.glb", "bike_motorcycle_2.glb",
+                            "bike_motorcycle_3.glb", "bike_motorcycle_1.glb", "bike_motorcycle_0.glb")):
+        _import_vehicle(fn, (X1 - 1.4, sy0 + 1.0 + k * 1.9, 0.06), math.pi / 2)
+    # two police SUVs in the yard, nose to the verandah
+    _police_suv((6.2, -7.0, 0.06), 0.0)
+    _police_suv((9.2, -7.5, 0.06), 0.0)
+    # the seized vehicles along the west wall, behind the lawn: months of dust, one on its side
+    for k, (fn, y, yaw) in enumerate((("bike_scooter_1.glb", 0.8, 0.2), ("bike_motorcycle_2.glb", 2.2, -0.15),
+                                       ("bike_scooter_3.glb", 3.6, 0.35), ("bike_motorcycle_0.glb", 5.2, 0.05),
+                                       ("bike_scooter_0.glb", 6.7, -0.3), ("bike_motorcycle_3.glb", 8.4, 0.25),
+                                       ("bike_scooter_2.glb", 10.2, (math.radians(82), 0, 1.6)),
+                                       ("bike_motorcycle_1.glb", 11.8, -0.2))):
+        tint = [(0.36, 0.3, 0.24, 1), (0.3, 0.27, 0.24, 1), (0.42, 0.33, 0.24, 1)][k % 3]
+        _import_vehicle(fn, (X0 + 1.5, y, 0.06 if not isinstance(yaw, tuple) else 0.4),
+                        yaw if isinstance(yaw, tuple) else math.pi / 2 + yaw, tint=tint, dusty=True, thin=0.2)
+
+
+LANDMARKS["police_station"] = police_station
 
 
 def export(name):
