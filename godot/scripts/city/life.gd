@@ -48,7 +48,7 @@ const DOINGS := {
 	"mall_sathy": [{"mark": "Mark_ticket", "cost": 190, "hours": 2.75, "stress": -40.0, "food": 10.0,
 		"offer": "Buy a ticket (₹190) for the film",
 		"caption": "Mazhai Kaalam at the multiplex. He laughs out loud at the interval scene."}],
-	"church": [{"mark": "Mark_pray", "cost": 0, "hours": 0.5, "stress": -12.0,
+	"church": [{"mark": "Mark_pray", "cost": 0, "hours": 0.5, "stress": -12.0, "free_seat": true, "pose": "Sit", "cine": true,
 		"offer": "Sit a while in the quiet", "caption": "The fans turning slowly. The noise of the road far away."}],
 	"temple_hall": [{"mark": "Mark_pray", "cost": 0, "hours": 0.75, "stress": -18.0,
 		"offer": "Pray at the sanctum", "caption": "The bell, the camphor flame, the priest's chant. His mind goes quiet."}],
@@ -285,6 +285,10 @@ func offer(room_name: String, room: Node3D, p: Vector3) -> Dictionary:
 		var m := room.find_child(d["mark"], true, false) as Node3D
 		if m and Vector2(m.global_position.x - p.x, m.global_position.z - p.z).length() < 1.8:
 			return d
+		if m == null and d.get("free_seat", false):    # (no mark: by a pew with a place free in it)
+			var fs := _free_seat(room, p)
+			if fs and Vector2(fs.global_position.x - p.x, fs.global_position.z - p.z).length() < 1.8:
+				return d
 	return {}
 
 
@@ -311,7 +315,35 @@ func go(d: Dictionary, room: Node3D) -> void:
 		f.sim.groceries -= 1
 	var mins: float = (sleep_hours() if d.get("sleep", false) else float(d.get("hours", 0.5))) * 60.0
 	var seat: Node3D = room.find_child(d.get("seat", "-"), true, false) as Node3D if room else null
+	_room_now = room
+	if d.get("free_seat", false) and room and city.walker:     # (a pew: the nearest place nobody's sitting in)
+		seat = _free_seat(room, (city.walker as Node3D).global_position)
 	await _pass(mins, d["caption"], seat, d)
+
+
+var _room_now: Node3D = null
+
+
+## The nearest of a room's Crowd_sit places that nobody is in (the user, 2027-01-02, in the church: "show sitting
+## as cut scene": he goes and sits in a pew, not the screen going dark where he stands).
+func _free_seat(room: Node3D, p: Vector3) -> Node3D:
+	var people: Array = room.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("crowd_pose"))
+	var best: Node3D = null
+	var bd := 14.0
+	for m in room.find_children("Crowd_sit_*", "", true, false):
+		var mk := m as Node3D
+		var dd := mk.global_position.distance_to(p)
+		if dd >= bd:
+			continue
+		var taken := false
+		for pp in people:
+			if (pp as Node3D).global_position.distance_to(mk.global_position) < 0.4:
+				taken = true
+				break
+		if not taken:
+			best = mk
+			bd = dd
+	return best
 
 
 ## He's on his feet past the end of him: asleep where he stands, 5 hours, badly.
@@ -328,7 +360,9 @@ func _pass(mins: float, caption: String, seat: Node3D, d: Dictionary) -> void:
 	var sleep: bool = d.get("sleep", false)
 	var sits: bool = seat != null and w != null and not sleep and str(d.get("pose", "")).begins_with("Sit") and w.has_method("sit_down_at")
 	if sits:                                           # (a chair, a stand's seat: he goes and sits down in it, seen)
-		await w.sit_down_at(seat.global_position - Vector3(0, float(d.get("drop", 0.0)), 0), seat.global_rotation.y + PI, str(d["pose"]))
+		var f := -seat.global_basis.z                  # (a crowd's place faces -Z; a mark of our own, +Z: turned round)
+		var yaw := atan2(f.x, f.z) - PI if d.get("free_seat", false) else seat.global_rotation.y + PI
+		await w.sit_down_at(seat.global_position - Vector3(0, float(d.get("drop", 0.0)), 0), yaw, str(d["pose"]))
 	elif sleep:
 		await body.eyes(true, 2.0)                     # his eyes close
 	else:
@@ -340,8 +374,24 @@ func _pass(mins: float, caption: String, seat: Node3D, d: Dictionary) -> void:
 			w.anim.play(d["pose"], 0.3)
 	if not sleep and seat and not sits:
 		await _fade(0.0, 0.6)                          # we watch him there while the hours go
+	var cine: Camera3D = null
+	var shown: Array = []
+	if sits and d.get("cine", false):                  # (as a cut scene: a camera of its own before him, drifting a little,
+		cine = _sit_camera(w, seat)                    #  the clock and the map away)
+		for k in ["hud", "map"]:
+			var c = city.get(k)
+			if c is Object and (c is CanvasItem or c is CanvasLayer) and c.visible:   # (the map: a layer of its own)
+				c.visible = false
+				shown.append(c)
 	var was: Array[int] = [roundi(energy), roundi(tiredness), roundi(stress)]
-	await _run_clock(mins, clampf(mins / 60.0 * 1.6, 3.0, 9.0))
+	await _run_clock(mins, clampf(mins / 60.0 * 1.6, 8.0 if cine else 3.0, 9.0))
+	if cine:
+		cine.queue_free()
+		if w.get("camera") is Camera3D:
+			(w.get("camera") as Camera3D).make_current()
+		for c in shown:
+			if is_instance_valid(c):
+				c.visible = true
 	energy = clampf(energy + float(d.get("food", 0.0)) - (2.0 * mins / 60.0 if sleep else 0.0), 0.0, 100.0)
 	if sleep:
 		tiredness = 25.0 if d.get("rough", false) else 0.0
@@ -365,6 +415,29 @@ func _pass(mins: float, caption: String, seat: Node3D, d: Dictionary) -> void:
 		if now != was[k]:
 			parts.append("%s %d → %d" % [["energy", "tiredness", "stress"][k], was[k], now])
 	print("LIFE %s: %s" % [caption.left(40), " · ".join(parts)])
+
+
+## The cut scene's camera for him in his seat: ahead of him and to the aisle side, a little above his head, looking
+## back at him; it drifts slowly sideways while the time goes.
+func _sit_camera(w: Node3D, seat: Node3D) -> Camera3D:
+	var m := w.get("model") as Node3D
+	var my: float = m.global_rotation.y if m else w.rotation.y + PI
+	var fwd := Vector3(sin(my), 0.0, cos(my))
+	var right := fwd.cross(Vector3.UP).normalized()
+	var at := seat.global_position + Vector3.UP * 0.75
+	var side := 1.0                                      # (to the aisle: the room's middle line, where its door is)
+	if _room_now and is_instance_valid(_room_now):
+		side = 1.0 if (_room_now.global_position - seat.global_position).dot(right) >= 0.0 else -1.0
+	var cam := Camera3D.new()
+	cam.fov = 45.0
+	w.get_parent().add_child(cam)
+	cam.global_position = at + fwd * 2.2 + right * side * 2.0 + Vector3.UP * 0.9
+	cam.look_at(at, Vector3.UP)
+	cam.make_current()
+	var tw := cam.create_tween()
+	tw.tween_property(cam, "global_position", cam.global_position + right * side * 0.6 - fwd * 0.3, 8.0).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_method(func(_t: float) -> void: cam.look_at(at, Vector3.UP), 0.0, 1.0, 8.0)
+	return cam
 
 
 ## The clock runs on: mins of game time in secs of real time (the sun and the street lights with it).

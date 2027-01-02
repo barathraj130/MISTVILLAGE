@@ -3296,7 +3296,7 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 		var yp := PackedVector2Array()                   # (a yard or a wall in a landmark's clear outline: it goes
 		for i in n:                                      #  with the buildings there, the landmark has its own)
 			yp.append(Vector2(p[i * 3], p[i * 3 + 2]))
-		if _in_clear(yp):
+		if _in_clear(yp) or _over_parking(yp):
 			continue
 		if kind == 1 or kind == 2 or kind == 6:
 			var t: Array = con if kind == 2 else pav
@@ -3320,7 +3320,9 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 				faces.append_array([a, c, b])
 		elif kind > 100:
 			if (kind == 101 or kind == 102) and not bike_meshes.is_empty():
-				_park_bikes(p, kind == 101, bikes)
+				var row := _park_bikes(p, kind == 101, bikes)
+				if not row.is_empty() and not g.is_empty() and not _bare_bikes:
+					_bike_pad(row, p, g, con, faces)
 			var cen := Vector3.ZERO                          # (its middle: the banks go away from it)
 			for i in n:
 				cen += Vector3(p[i * 3], 0, p[i * 3 + 2])
@@ -3408,7 +3410,7 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 			if fmod(absf(p[0] * 3.7 + p[2] * 1.3), 1.0) > 0.6:     # thin the planting a little
 				continue
 			var q := Vector3(p[0], p[1] - 0.1, p[2])
-			if _on_road(q.x, q.z, ysegs, 0.6):
+			if _on_road(q.x, q.z, ysegs, 0.6) or in_parking(q.x, q.z):
 				continue
 			var hsh := absf(sin(q.x * 12.9898 + q.z * 78.233) * 43758.5453)
 			var ti := int(hsh) % tree_meshes.size()
@@ -3417,6 +3419,19 @@ func _yards(yards: Array, out: Dictionary, g: Array = [], roads: Array = []) -> 
 			if not trees.has(tkey):
 				trees[tkey] = []
 			trees[tkey].append(Transform3D(Basis(Vector3.UP, fmod(hsh * 7.0, TAU)).scaled(Vector3(sc, sc, sc)), q))
+	if not g.is_empty():                                 # (a landmark's own parking: its outline, in the tile its
+		var tk: Vector2i = g[0]                          #  middle is in)
+		var ts: float = g[4]
+		for lm in landmarks:
+			if not lm.has("parking"):
+				continue
+			var pp := _parking_poly(lm)
+			var pc := Vector2.ZERO
+			for q in pp:
+				pc += q
+			pc /= pp.size()
+			if floori(pc.x / ts) == tk.x and floori(pc.y / ts) == tk.y:
+				lots.append([pp, lm])
 	var lot_cars: Array = []
 	var lot_bays: Array = []
 	for lp in lots:
@@ -3677,14 +3692,47 @@ func _lot(lp: Array, g: Array, con: Array, faces: PackedVector3Array, bikes: Dic
 
 ## Parked two-wheelers in a forecourt (shops: 2–5) or a house yard (0–2): a row along the yard's long side, nose
 ## towards the building, each a little askew.
-func _park_bikes(p: PackedFloat32Array, shop: bool, bikes: Dictionary) -> void:
+## Under the yard's parked two-wheelers, a concrete pad (the user, 2027-01-02: "parking, not bare wall": the bikes
+## stood on the sand): the row's length and a bike's length plus a little, in 1 m squares on the ground, only inside
+## the yard. (--barebikes: on the ground as before)
+var _bare_bikes := "--barebikes" in OS.get_cmdline_user_args()
+func _bike_pad(row: Dictionary, p: PackedFloat32Array, g: Array, con: Array, faces: PackedVector3Array) -> void:
+	var poly := PackedVector2Array()
+	var n := p.size() / 3
+	for i in n:
+		poly.append(Vector2(p[i * 3], p[i * 3 + 2]))
+	var c: Vector3 = row["c"]
+	var dir: Vector3 = row["dir"]
+	var across := Vector3(dir.z, 0, -dir.x)
+	var half_l := float(row["len"]) * 0.5 + 0.6
+	var gy := func(q: Vector3) -> Vector3: return Vector3(q.x, _ground_at(g, q.x, q.z) + 0.045, q.z)
+	var steps := ceili(half_l * 2.0)
+	for i in steps:
+		for j in 3:                                      # (three 0.9 m strips across: 2.7 m, a bike's length and room)
+			var u0 := -half_l + i * (half_l * 2.0 / steps)
+			var u1 := u0 + half_l * 2.0 / steps
+			var v0 := -1.35 + j * 0.9
+			var v1 := v0 + 0.9
+			var m := c + dir * ((u0 + u1) * 0.5) + across * ((v0 + v1) * 0.5)
+			if not Geometry2D.is_point_in_polygon(Vector2(m.x, m.z), poly):
+				continue
+			var a: Vector3 = gy.call(c + dir * u0 + across * v0)
+			var b: Vector3 = gy.call(c + dir * u1 + across * v0)
+			var cc: Vector3 = gy.call(c + dir * u1 + across * v1)
+			var d: Vector3 = gy.call(c + dir * u0 + across * v1)
+			_quad(con, a, b, cc, d, Vector3.UP, Color.WHITE, Vector2(a.x, a.z) / 2.0, Vector2(b.x, b.z) / 2.0,
+				Vector2(cc.x, cc.z) / 2.0, Vector2(d.x, d.z) / 2.0, Vector2.ZERO)
+			faces.append_array([a, b, cc, a, cc, d])
+
+
+func _park_bikes(p: PackedFloat32Array, shop: bool, bikes: Dictionary) -> Dictionary:
 	var n := p.size() / 3
 	if n < 4:
-		return
+		return {}
 	# only inside a closed compound: an open wall (a front wall alone, a U open to the street) has its middle on the
 	# footpath or the road, where bikes were standing in the traffic
 	if Vector2(p[0] - p[(n - 1) * 3], p[2] - p[(n - 1) * 3 + 2]).length() > 0.5:
-		return
+		return {}
 	var poly := PackedVector2Array()
 	for i in n - 1:
 		poly.append(Vector2(p[i * 3], p[i * 3 + 2]))
@@ -3701,11 +3749,12 @@ func _park_bikes(p: PackedFloat32Array, shop: bool, bikes: Dictionary) -> void:
 			dir = e.normalized()
 	c /= n - 1
 	if not (is_finite(c.x) and is_finite(c.z)):
-		return
+		return {}
 	var h := fposmod(absf(sin(c.x * 12.9898 + c.z * 78.233) * 43758.5453), 1000.0)
 	var count := (2 + int(h) % 4) if shop else (int(h) % 3)
 	count = mini(count, int(best / 0.9) - 1)
 	var across := Vector3(dir.z, 0, -dir.x)
+	var placed := 0
 	for k in count:
 		var q := c + dir * ((k - (count - 1) * 0.5) * 0.9) + Vector3(0, 0.02, 0)
 		if not Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), poly):     # the whole bike inside the yard
@@ -3719,6 +3768,10 @@ func _park_bikes(p: PackedFloat32Array, shop: bool, bikes: Dictionary) -> void:
 		if not bikes.has(bi):
 			bikes[bi] = []
 		bikes[bi].append(Transform3D(basis, q))
+		placed += 1
+	if placed == 0:
+		return {}
+	return {"c": Vector3(c.x, 0.0, c.z), "dir": dir, "len": count * 0.9}
 
 
 static func _mat(c: Color, metal := 0.0, rough := 0.6, emit := Color.BLACK, energy := 0.0) -> StandardMaterial3D:
@@ -4368,6 +4421,46 @@ func _clears() -> Array:
 	return _clear_polys
 
 
+## A landmark's own parking (the user, 2027-01-02, at the church: "parking, not bare wall": the bikes stood on the
+## sand by a wall): "parking": [[x, z], ...] world corners, built as the big places' lots are (_lot: concrete, rows
+## of two-wheelers, a row of cars where it's wide enough), open to the landmark's yard: no wall.
+func _parking_poly(lm: Dictionary) -> PackedVector2Array:
+	var pp := PackedVector2Array()
+	for q in lm["parking"]:
+		pp.append(Vector2(float(q[0]), float(q[1])))
+	return pp
+
+
+## A yard or a wall over a landmark's parking (its ground is the parking's now).
+func _over_parking(poly: PackedVector2Array) -> bool:
+	if poly.size() < 2:
+		return false
+	for lm in landmarks:
+		if not lm.has("parking"):
+			continue
+		var pp := _parking_poly(lm)
+		for q in poly:
+			if Geometry2D.is_point_in_polygon(q, pp):
+				return true
+		if poly.size() >= 3 and not Geometry2D.intersect_polygons(poly, pp).is_empty():
+			return true
+	return false
+
+
+func in_parking(x: float, z: float, grow := 0.0) -> bool:
+	for lm in landmarks:
+		if not lm.has("parking"):
+			continue
+		var pp := _parking_poly(lm)
+		if Geometry2D.is_point_in_polygon(Vector2(x, z), pp):
+			return true
+		if grow > 0.0:
+			for i in pp.size():
+				if Geometry2D.get_closest_point_to_segment(Vector2(x, z), pp[i], pp[(i + 1) % pp.size()]).distance_to(Vector2(x, z)) < grow:
+					return true
+	return false
+
+
 ## Does a footprint (or a yard, a wall) overlap a landmark's clear outline at all? Its centre alone wasn't enough: a
 ## building half over a petrol bunk's lot stayed and stood through its canopy, and a compound wall across its front.
 func _in_clear(poly: PackedVector2Array) -> bool:
@@ -4388,6 +4481,8 @@ func _landmark_lot(c: Vector2) -> bool:
 		for lot in lm.get("lots", []):
 			if c.distance_to(Vector2(lot[0], lot[1])) < 3.0:
 				return true
+		if lm.has("parking") and Geometry2D.is_point_in_polygon(c, _parking_poly(lm)):
+			return true
 		if lm.has("clear"):                          # (an outline whose blocks all go: a bus stand's yard)
 			var poly := PackedVector2Array()
 			for q in lm["clear"]:
@@ -4822,7 +4917,8 @@ func _forest(k: Vector2i, n: int, h: PackedFloat32Array, out: Dictionary, fill :
 				if _hash2(gi, gj, 3.0) > dens:
 					continue
 				if not notree and _on_road(px, pz, segs, 1.8 if layer[0] == "canopy" else 1.2) \
-						or not notree and _in_junction(px, pz, jtris):   # (no tree or bush in a road:
+						or not notree and _in_junction(px, pz, jtris) \
+						or in_parking(px, pz, 2.5 if layer[0] == "canopy" else 0.5):   # (no tree or bush in a road:
 					continue                                  #  the user, 2026-12-24; the pockets' outlines run over them)
 				var mi := -1
 				var sc := 1.0

@@ -376,16 +376,30 @@ func _spawn(q: Dictionary, at: Vector3) -> bool:
 	return false
 
 
+var _dbg_clear := "--walkclearlog" in OS.get_cmdline_user_args()
+var _old_clear := "--oldwalkclear" in OS.get_cmdline_user_args()
+
+
 func _think(q: Dictionary, i: int, dt: float, me: Node3D, on_foot: bool, vel: Vector3, d: float) -> void:
 	var node: Node3D = q["node"]
 	q["timer"] = float(q["timer"]) - dt
 	if q.get("test_hold", false):                         # (testing, --strucktest: stood still, no dodging, so the
 		return                                            #  car meets them; a hit still knocks them down as ever)
-	# a vehicle coming along the footpath at them: off it, quickly
+	# a vehicle coming along the footpath at them: off it, quickly. Only when its own line would reach them (within
+	# about a body and a vehicle's half width of it) and soon: not one going by on the road beside the path (the user,
+	# 2027-01-02: "I have this much gap but they start to run")
 	if not on_foot and d < 9.0 and vel.length() > 3.0:
 		var to_me := me.global_position - node.global_position
-		if vel.dot(-to_me) > 0.0 and absf(to_me.normalized().cross(vel.normalized()).y) < 0.5 and q["state"] != "clear":
+		var fwd := Vector3(vel.x, 0.0, vel.z).normalized()
+		var ahead := -to_me.dot(fwd)                      # (how far along its way they stand)
+		var off_line := absf(Vector3(to_me.x, 0.0, to_me.z).cross(fwd).y)   # (how far to its side)
+		var hits := ahead > 0.0 and off_line < 1.6 and ahead / vel.length() < 2.0
+		if _old_clear:                                    # (--oldwalkclear: any vehicle in a 30° cone, 9 m, as before)
+			hits = vel.dot(-to_me) > 0.0 and absf(to_me.normalized().cross(vel.normalized()).y) < 0.5
+		if hits and q["state"] != "clear":
 			q["state"] = "clear"
+			if _dbg_clear:
+				print("WALKCLEAR off %.1f ahead %.1f v %.1f" % [off_line, ahead, vel.length()])
 			q["timer"] = 1.6
 			q["side"] = _road_side(_strips[q["strip"]]) * -1.0       # (off the paving, onto the verge behind)
 			_anim(q, "Run", 1.2)

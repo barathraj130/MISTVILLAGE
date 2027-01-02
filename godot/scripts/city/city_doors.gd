@@ -916,6 +916,25 @@ func _room_test(kinds: Array) -> void:
 					doing.append(str(n.get_meta("doing")).trim_prefix("crowd/"))
 			print("ROOMTEST %s (%s): %s" % [kind, d["key"], ", ".join(doing)])
 			get_viewport().get_texture().get_image().save_jpg("%s/room_%s.jpg" % [city.shots_dir, kind], 0.85)
+			if "--sitcine" in OS.get_cmdline_user_args() and city.get("life"):   # (testing: the room's sit, as it plays)
+				var lf = city.life
+				var dd: Dictionary = lf.DOINGS.get(str(kind), [{}])[0]
+				var fs: Node3D = lf._free_seat(_room, w.global_position)
+				print("SITCINE seat %s" % [fs.name if fs else "none"])
+				if fs:
+					w.global_position = fs.global_position + (-fs.global_basis.z) * 1.2 + Vector3(0, 0.1, 0)
+					await tree.create_timer(0.5).timeout
+					lf.go(dd, _room)
+					for i in 6:
+						await tree.create_timer(1.6).timeout
+						await RenderingServer.frame_post_draw
+						get_viewport().get_texture().get_image().save_jpg("%s/sitcine_%d.jpg" % [city.shots_dir, i], 0.85)
+					while lf.busy:
+						await tree.create_timer(0.5).timeout
+					await tree.create_timer(1.5).timeout
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_jpg("%s/sitcine_after.jpg" % city.shots_dir, 0.85)
+					print("SITCINE done at %s" % str(w.global_position.snapped(Vector3.ONE * 0.1)))
 			if "--doorviewshot" in OS.get_cmdline_user_args():   # (testing: turned to the doorway, the street through it)
 				await tree.create_timer(1.5).timeout
 				var dv := _room.find_child("DoorView", true, false) as Node3D
