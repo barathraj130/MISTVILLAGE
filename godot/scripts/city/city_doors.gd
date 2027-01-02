@@ -478,6 +478,13 @@ func leave(walker: Node3D) -> void:
 	var at: Vector3 = d["pos"] + d["out"] * 1.4
 	var road := _road_side(at, d["pos"], d["out"])       # out to the street: on the footpath by the road, facing it
 	var along := false
+	var porch := _porch_spot(d["pos"], d["out"])        # (a forecourt before the door, a porch over it: the hospital's)
+	if not road.is_empty() and porch != Vector3.INF and Vector2(road["pos"].x - d["pos"].x, road["pos"].z - d["pos"].z).length() > 7.0:
+		walker.global_position = porch + Vector3(0, 0.4, 0)   # (a few steps out of the door, facing the street)
+		walker.rotation.y = atan2(-d["out"].x, -d["out"].z)
+		walker.velocity = Vector3.ZERO
+		print("DOOR out of %s, under its porch at %s (the door at y %.2f)" % [d["room"], str(porch), d["pos"].y])
+		return
 	if road.is_empty() or Vector2(road["pos"].x - d["pos"].x, road["pos"].z - d["pos"].z).length() > 15.0:
 		var sp := _front_of(d["pos"], d["out"])         # (the street found is off to the side, not before the door: the
 		if sp != Vector3.INF:                            #  hospital's drive isn't a street, and he came out 26 m along
@@ -500,6 +507,31 @@ func leave(walker: Node3D) -> void:
 			walker.rotation.y = atan2(-face.x, -face.z)
 	walker.velocity = Vector3.ZERO
 	print("DOOR out of %s" % d["room"])
+
+
+## Three metres out of a door onto open ground before it (the floor found from above the door's head: under a porch
+## roof, not on it), clear to stand in. INF if it's a wall, a drop or a car there.
+func exit_spot(door: Vector3, out: Vector3) -> Vector3:
+	return _porch_spot(door, out)
+
+
+func _porch_spot(door: Vector3, out: Vector3) -> Vector3:
+	var space := (city as Node3D).get_world_3d().direct_space_state
+	for dist in [3.0, 2.2, 3.8]:
+		var p: Vector3 = door + out * dist
+		var hq := PhysicsRayQueryParameters3D.create(Vector3(p.x, door.y + 1.2, p.z), Vector3(p.x, door.y - 2.5, p.z))
+		var hit := space.intersect_ray(hq)
+		if hit.is_empty() or (hit["normal"] as Vector3).y < 0.8:
+			continue
+		var g: Vector3 = hit["position"]
+		var bq := PhysicsRayQueryParameters3D.create(g + Vector3.UP * 0.5, g + Vector3.UP * 1.8)
+		if not space.intersect_ray(bq).is_empty():
+			continue
+		var wq := PhysicsRayQueryParameters3D.create(door + Vector3.UP * 1.0 + out * 0.4, g + Vector3.UP * 1.0)
+		if not space.intersect_ray(wq).is_empty():
+			continue
+		return g
+	return Vector3.INF
 
 
 ## The road nearest a door (within 40 m): a place on its edge, the door's side (on the footpath, a step off the

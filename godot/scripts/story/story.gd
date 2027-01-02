@@ -5882,9 +5882,10 @@ func note_health() -> void:
 		if dr != null and not (dr.inside as Dictionary).is_empty():
 			var dp: Vector3 = dr.inside["pos"]
 			var out: Vector3 = dr.inside["out"]
-			var w := dp + out * 2.0
+			var es: Vector3 = dr.exit_spot(dp, out)
+			var w := es if es != Vector3.INF else dp + out * 2.0
 			var lk := w + out * 5.0
-			(d["car"] as Dictionary)["foot"] = [w.x, dp.y, w.z, lk.x, lk.z]
+			(d["car"] as Dictionary)["foot"] = [w.x, w.y if es != Vector3.INF else dp.y, w.z, lk.x, lk.z]
 		# hospital's parking: the checkpoint had it where he went down, and Continue put it back there, kilometres
 		# off, the user 2026-12-31: "better keep my vehicle in the hospital parking itself")
 	var fa := FileAccess.open(SAVE, FileAccess.WRITE)

@@ -415,6 +415,8 @@ def hospital():
     for s in (-1, 1):                                                     # the wings behind (12 m: the block's street
         R.box((s * (W / 2 - 15), D / 2 + 6, H / 2), (12.0, 12.0, H), cream, 0.03)   # behind, 24 m ran over it)
     R.box((0, -D / 2 - 5.0, 4.2), (16.0, 10.0, 0.4), cream, 0.02)        # the porch
+    R.box((0, -D / 2 - 6.0, 0.04), (17.0, 12.0, 0.08), R.mat("gh_drive", (0.52, 0.51, 0.49), 0.9))   # its paved drive,
+    #  the door to the road's kerb (a lawn under it had him step out of the door onto grass)
     for sx in (-1, 1):
         for yy in (-D / 2 - 9.4, -D / 2 - 1.0):
             R.box((sx * 7.4, yy, 2.0), (0.5, 0.5, 4.0), oxide)

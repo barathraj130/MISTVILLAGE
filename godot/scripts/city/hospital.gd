@@ -21,9 +21,9 @@ const Occupants := preload("res://scripts/drive/occupants.gd")
 const AMB := "res://assets/vehicles/ambulance.glb"
 const DRIVE := ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street"]
 const HOSPITALS := [
-	{"key": "hospital", "x": 236.3, "z": 2446.45, "door": [0.0, -17.8], "yaw": 3.1416, "room": "hospital_gov", "gov": true,
+	{"key": "hospital", "x": 236.3, "y": 419.5, "z": 2446.45, "door": [0.0, -7.8], "yaw": 3.1416, "room": "hospital_gov", "gov": true,
 		"en": "Coimbatore Medical College Hospital", "ta": "கோயம்புத்தூர் அரசு மருத்துவக் கல்லூரி மருத்துவமனை"},
-	{"key": "hospital_private", "x": 7882.6, "z": -2842.2, "door": [0.0, -18.2], "yaw": -1.5708, "room": "hospital_pvt", "gov": false,
+	{"key": "hospital_private", "x": 7882.6, "y": 431.0, "z": -2842.2, "door": [0.0, -18.2], "yaw": -1.5708, "room": "hospital_pvt", "gov": false,
 		"en": "Kongu Multispeciality Hospital", "ta": "கொங்கு மல்டிஸ்பெஷாலிட்டி மருத்துவமனை"}]
 const STARVE_MIN := 45.0               # game minutes at no food, on his feet, before he goes down
 const GOV_PER_DAY := 250
@@ -258,6 +258,10 @@ func admit(why: String, how_bad := 0.5, short := false) -> void:
 	await _shot("inside")
 	set_meta("woke", Time.get_ticks_msec())
 	var gy: float = city.streamer.height_at(dp.x, dp.z) if city.streamer else NAN   # (the street there loaded by now:
+	var fl := (city as Node3D).get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
+		Vector3(dp.x, float(h.get("y", 419.5)) + 1.5, dp.z) + Vector3(sn, 0, c) * 0.6, Vector3(dp.x, float(h.get("y", 419.5)) - 3.0, dp.z) + Vector3(sn, 0, c) * 0.6))
+	if not fl.is_empty():                                # (the floor at the door, under its porch: not the porch's roof,
+		gy = (fl["position"] as Vector3).y               #  the ground's height there, since the door went in the wall)
 	if not is_nan(gy) and not city.doors.inside.is_empty():                          #  out of the door onto it)
 		city.doors.inside["pos"].y = gy
 	_park_at(dp, Vector3(sn, 0, c), gy)
