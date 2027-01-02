@@ -420,7 +420,7 @@ func _physics_process_timed(delta: float) -> void:
 		velocity.z = cv.z
 	elif active:
 		if Input.is_action_just_pressed("jump") and is_on_floor():
-			var cs := climb_spot()                       # a wall before him he can get over: up, over, down
+			var cs := climb_spot() if CLIMB_ON else {}   # a wall before him he can get over: up, over, down
 			if not cs.is_empty():
 				_climb(cs)
 				return
@@ -1387,6 +1387,11 @@ var _climbing := false
 
 
 var climb_why := ""                   # (testing: why the last wall before him wasn't one to climb)
+
+
+## Climbing walls with Space is off (the user, 2027-01-02: "not good or avoid climbing"): without real motion capture
+## it didn't look right. Space is a plain jump again. --climb turns it back on (and --climbtest uses it).
+static var CLIMB_ON := "--climb" in OS.get_cmdline_user_args() or " ".join(OS.get_cmdline_user_args()).contains("--climbtest=")
 
 
 func climb_spot() -> Dictionary:
