@@ -48,6 +48,14 @@ def star(c, r, m, depth=0.06, facing_y=-1.0):
     return R._link(bpy.data.objects.new("Star", me))
 
 
+def flagpole(x, y, top):
+    """The national flag's pole, cap and halyard only: the flag itself is the game's, flown 6 AM to 6 PM (the user,
+    2027-01-02: "lower the flag after 6pm"; landmarks.json "flag", city_streamer.gd _flag)."""
+    R.cyl((x, y, top / 2), 0.05, top, R.mat("pole_steel", (0.85, 0.85, 0.87), 0.25, 1.0), 12)
+    R.cyl((x, y, top + 0.06), 0.08, 0.1, R.mat("brass", (0.8, 0.6, 0.25), 0.3, 1.0), 12)
+    R.box((x + 0.06, y, top / 2 + 0.1), (0.01, 0.01, top - 0.4), R.mat("halyard", (0.9, 0.9, 0.85), 0.8))
+
+
 def flag(x, y, top, colours, chakra=False):
     """A flagpole with its flag flying towards +X: three bands top to bottom (the tricolour: the chakra on white)."""
     R.cyl((x, y, top / 2), 0.05, top, R.mat("pole_steel", (0.85, 0.85, 0.87), 0.25, 1.0), 12)
@@ -188,8 +196,7 @@ def build():
     # flagpoles by the road: the national flag in the middle, the hotel's own either side
     for k, x in enumerate((-9.8, -8.4, -7.0)):
         if k == 1:
-            flag(x, y0 + 0.6, 10.5, [(1.0, 0.318, 0.033), (0.95, 0.95, 0.93), (0.0065, 0.246, 0.0024)], chakra=True)
-            # (India saffron #FF9933, white, India green #138808, as linear colours)
+            flagpole(x, y0 + 0.6, 10.5)                  # (the tricolour the game's: landmarks.json "flag")
         else:                                             # the hotel's: ivory, its five stars in a row in maroon
             flag(x, y0 + 0.6, 9.5, [(0.95, 0.92, 0.82)] * 3)
             for j in range(5):

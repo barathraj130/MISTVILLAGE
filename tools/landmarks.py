@@ -367,41 +367,339 @@ def pointed_window(x, y, z, w, h, glass, frame, facing_y=True):
 
 
 def india_flag(x, y, top):
-    from hotel_grand import flag
-    flag(x, y, top, [(1.0, 0.318, 0.033), (0.95, 0.95, 0.93), (0.0065, 0.246, 0.0024)], chakra=True)
+    """The national flag's pole: the flag is the game's, flown 6 AM to 6 PM (landmarks.json "flag": [x, y, top])."""
+    from hotel_grand import flagpole
+    flagpole(x, y, top)
+
+
+def _arch_row(x0, x1, y, z0, spring, n, pier, depth, wall, trim, top=None):
+    """A row of round arches on square piers (a verandah's face): the piers from z0 to the springing, each bay's
+    spandrel (the wall between the arch and the band over it) as one mesh with its soffit, a cream keyline round each
+    arch and its keystone. Returns the height of the band's top."""
+    import bmesh
+    step = (x1 - x0) / n
+    r = step / 2 - pier / 2
+    top = top if top is not None else spring + r + 0.45
+    for k in range(n + 1):
+        x = x0 + k * step
+        R.box((x, y, (z0 + spring) / 2), (pier, depth, spring - z0), wall)
+        R.box((x, y - depth / 2 - 0.03, spring - 0.12), (pier + 0.12, 0.08, 0.24), trim)   # the impost
+        R.box((x, y, z0 + 0.2), (pier + 0.14, depth + 0.14, 0.4), trim)                    # the base
+    segs = 12
+    for k in range(n):
+        cx = x0 + (k + 0.5) * step
+        bm = bmesh.new()
+        arc = [(cx - r * math.cos(math.pi * i / segs), spring + r * math.sin(math.pi * i / segs)) for i in range(segs + 1)]
+        f = [bm.verts.new((ax, y - depth / 2, az)) for ax, az in arc]
+        b = [bm.verts.new((ax, y + depth / 2, az)) for ax, az in arc]
+        ft = [bm.verts.new((ax, y - depth / 2, top)) for ax, _ in arc]
+        bt = [bm.verts.new((ax, y + depth / 2, top)) for ax, _ in arc]
+        for i in range(segs):
+            bm.faces.new((f[i], f[i + 1], ft[i + 1], ft[i]))
+            bm.faces.new((b[i + 1], b[i], bt[i], bt[i + 1]))
+            bm.faces.new((b[i], b[i + 1], f[i + 1], f[i]))
+        bm.normal_update()
+        R._uv_box(bm, wall.get("uv_scale", 1.0))
+        me = bpy.data.meshes.new("Arch")
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(wall)
+        R._link(bpy.data.objects.new("Arch", me))
+        bm = bmesh.new()                                     # the keyline: a cream band round the arch's face
+        yk = y - depth / 2 - 0.025
+        inner = [bm.verts.new((cx - r * math.cos(math.pi * i / segs), yk, spring + r * math.sin(math.pi * i / segs)))
+                 for i in range(segs + 1)]
+        outer = [bm.verts.new((cx - (r + 0.2) * math.cos(math.pi * i / segs), yk,
+                               spring + (r + 0.2) * math.sin(math.pi * i / segs))) for i in range(segs + 1)]
+        for i in range(segs):
+            bm.faces.new((inner[i], inner[i + 1], outer[i + 1], outer[i]))
+        bm.normal_update()
+        R._uv_box(bm, 1.0)
+        me = bpy.data.meshes.new("Keyline")
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(trim)
+        R._link(bpy.data.objects.new("Keyline", me))
+        R.box((cx, yk - 0.03, spring + r + 0.05), (0.3, 0.08, 0.42), trim)                  # the keystone
+    R.box(((x0 + x1) / 2, y, top + 0.15), (x1 - x0 + pier, depth + 0.1, 0.3), trim)          # the band over it
+    return top + 0.3
+
+
+def _balustrade(x0, x1, y, z, m, h=0.9, along_x=True):
+    """A parapet of short balusters between a plinth course and a handrail."""
+    ln = x1 - x0
+    mid = (x0 + x1) / 2
+    size = (ln, 0.32, 0.16) if along_x else (0.32, ln, 0.16)
+    c = (mid, y) if along_x else (y, mid)
+    R.box((c[0], c[1], z + 0.08), size, m)
+    R.box((c[0], c[1], z + h - 0.07), (size[0] + (0.06 if along_x else 0.1), size[1] + (0.06 if not along_x else 0.1), 0.14), m)
+    n = int(ln / 0.34)
+    for k in range(n):
+        t = x0 + (k + 0.5) * ln / n
+        p = (t, y) if along_x else (y, t)
+        R.cyl((p[0], p[1], z + h / 2), 0.07, h - 0.3, m, 6)
+
+
+def _chhatri(x, y, z, s, cream, red, brass):
+    """A chhatri: a small domed kiosk on four posts, as the Indo-Saracenic builders set on a roof's corners."""
+    R.box((x, y, z + 0.12 * s), (1.5 * s, 1.5 * s, 0.24 * s), cream)
+    for dx in (-1, 1):
+        for dy in (-1, 1):
+            R.box((x + dx * 0.58 * s, y + dy * 0.58 * s, z + 0.24 * s + 0.75 * s), (0.16 * s, 0.16 * s, 1.5 * s), cream)
+    R.box((x, y, z + 1.86 * s), (1.7 * s, 1.7 * s, 0.24 * s), red)
+    R.dome((x, y, z + 1.98 * s), 0.72 * s, 0.9 * s, cream, segs=16)
+    R.cyl((x, y, z + 3.05 * s), 0.05 * s, 0.5 * s, brass, 6)
 
 
 def collectorate():
-    """The District Collectorate: a four-floor government building in red brick with white trim, arcaded verandahs
-    on every floor along its 92 m front, a central entrance block rising to a tower with a small dome, the
-    national flag in front, its name in English (and Tamil, by the game)."""
-    W, D, H = 92.0, 40.0, 16.0
-    brick = R.mat("collectorate_brick", (0.55, 0.2, 0.13), 0.8)
-    white = R.mat("trim_white", (0.93, 0.92, 0.88), 0.6)
-    glass = R.mat("rail_glass", (0.18, 0.22, 0.24), 0.2, 0.3)
-    R.box((0, 0, H / 2), (W, D, H), brick, 0.03)
+    """The District Collectorate, Coimbatore (the user, 2027-01-02: "redesign collectorate"): a Madras Presidency
+    government office as the Indo-Saracenic builders left them, painted the terracotta red the State's old offices
+    wear, trimmed in cream. A long two-floor front range behind a verandah of round arches on both floors (the upper
+    one behind its balustrade), its offices' tall doors with green shutters folded back; a pavilion at each end with a
+    chhatri on its roof. In the middle the entrance pavilion comes forward: the great arched doorway, three arched
+    windows over it on their balcony, the name board, and the tower rising from it with a clock on three faces, an
+    eight-sided drum and the dome, chhatris at its corners. The porte-cochère on four pairs of columns shelters the
+    officials' cars at the door. Behind, round a courtyard, the two wings and the new annexe in cream concrete and
+    glass (the offices the district grew into). In front the forecourt: the drive, the lawns with the flag on its
+    pedestal, the visitors' two-wheelers, and the compound wall along the road with its gate."""
+    red = R.mat("coll_red", (0.6, 0.17, 0.1), 0.85, tex=_plaster_tex("coll_red_plaster", (0.6, 0.17, 0.1), 21), scale=2.5)
+    cream = R.mat("coll_cream", (0.9, 0.83, 0.66), 0.7, tex=_plaster_tex("coll_cream_plaster", (0.9, 0.83, 0.66), 22), scale=2.0)
+    annexe = R.mat("coll_annexe", (0.86, 0.84, 0.78), 0.75, tex=_plaster_tex("coll_annexe_plaster", (0.86, 0.84, 0.78), 23), scale=2.5)
+    stone = R.mat("coll_plinth", (0.45, 0.43, 0.4), 0.85)
+    roof = R.mat("coll_roof", (0.5, 0.46, 0.42), 0.9)
+    glass = R.mat("coll_glass", (0.07, 0.09, 0.1), 0.15, 0.3)
+    inside = R.mat("coll_inside", (0.18, 0.14, 0.1), 0.9, emit=(0.5, 0.42, 0.3), strength=0.25)
+    shutter = R.mat("coll_shutter_green", (0.08, 0.26, 0.15), 0.6)
+    teak = R.mat("coll_teak", (0.3, 0.16, 0.07), 0.55)
+    brass = R.mat("brass", (0.8, 0.6, 0.25), 0.3, 1.0)
+    face = R.mat("coll_clock_face", (0.95, 0.94, 0.88), 0.5, emit=(1.0, 0.97, 0.88), strength=0.25)
+    black = R.mat("coll_clock_black", (0.03, 0.03, 0.03), 0.5)
+    paving = R.mat("coll_paving", (0.52, 0.5, 0.47), 0.85)
+    drive = R.mat("coll_drive", (0.28, 0.28, 0.29), 0.85)
+    grass = R.mat("coll_lawn", (0.2, 0.37, 0.11), 0.95)
+    leaf = R.mat("coll_hedge", (0.13, 0.32, 0.09), 0.85)
+    board = R.mat("coll_board", (0.95, 0.93, 0.86), 0.5, emit=(1.0, 0.97, 0.9), strength=0.15)
+    maroon = R.mat("letters_maroon", (0.4, 0.05, 0.05), 0.5)
+    rail = R.mat("coll_railing", (0.1, 0.1, 0.1), 0.5, 0.4)
+    tin = R.mat("coll_shed_roof", (0.5, 0.53, 0.55), 0.45, 0.6)
+    lamp = R.mat("coll_lamp", (1.0, 0.97, 0.88), 0.3, emit=(1.0, 0.93, 0.78), strength=4.0)
+
+    PL, G, F1 = 0.9, 5.0, 4.6
+    Z1 = PL + G                      # the first floor
+    TOP = Z1 + F1                    # the roof
+    X0, X1 = -43.0, 43.0
+    YW, YB = -16.0, -4.0             # the front range's wall and back
+    YV = -19.0                       # the verandah's arcade
+    PX = 10.0                        # the entrance pavilion's half width
+    PY = -23.0                       # its front (the door)
+
+    # ---- the front range
+    R.box((0, (YW + YB) / 2, TOP / 2), (X1 - X0, YB - YW, TOP), red)
+    R.box((0, (YV + YB) / 2, PL / 2), (X1 - X0 + 0.4, YB - YV + 0.4, PL), stone)
+    R.box((0, (YV + YW) / 2, PL + 0.01), (X1 - X0, YW - YV, 0.02), R.mat("coll_verandah_floor", (0.62, 0.55, 0.45), 0.5))
+    R.box((0, (YV + YW) / 2, Z1), (X1 - X0, YW - YV, 0.35), cream)            # the upper verandah's floor
+    R.box((0, (YV + YB) / 2, TOP + 0.1), (X1 - X0 + 0.3, YB - YV + 0.3, 0.2), roof)
+    for side in (-1, 1):                                          # the two arcades, pavilion to end pavilion
+        a, b = (X0 + 8.0, -PX) if side < 0 else (PX, X1 - 8.0)
+        n = int(round((b - a) / 3.6))
+        _arch_row(a, b, YV, PL, PL + 3.1, n, 0.75, 0.75, red, cream, top=Z1 - 0.15)
+        _arch_row(a, b, YV, Z1 + 0.15, Z1 + 2.6, n, 0.6, 0.6, red, cream, top=TOP - 0.15)
+        _balustrade(a, b, YV - 0.05, Z1 + 0.15, cream)
+        _balustrade(a, b, YV - 0.05, TOP + 0.2, cream)
+        step = (b - a) / n
+        for k in range(n):                                        # the offices' doors behind the arches
+            cx = a + (k + 0.5) * step
+            for z, h in ((PL, 3.0), (Z1 + 0.2, 2.6)):
+                R.box((cx, YW - 0.04, z + h / 2), (1.5, 0.06, h), inside)
+                R.box((cx, YW - 0.08, z + h + 0.12), (1.8, 0.1, 0.24), cream)
+                for s in (-1, 1):                                 # the green shutters, folded back to the wall
+                    R.box((cx + s * 1.05, YW - 0.1, z + h / 2), (0.6, 0.05, h - 0.1), shutter)
+                    for j in range(6):
+                        R.box((cx + s * 1.05, YW - 0.13, z + 0.3 + j * (h - 0.6) / 5), (0.56, 0.02, 0.05), teak)
+    R.box((0, YW - 0.1, Z1 - 0.6), (X1 - X0, 0.2, 0.25), cream)    # the cornice under the upper floor, inside
+    for side in (-1, 1):                                          # the end pavilions: forward, taller, a chhatri
+        ex = side * (X1 - 4.0)
+        R.box((ex, (YV - 1.5 + YB) / 2, (TOP + 2.0) / 2), (8.0, YB - YV + 1.5, TOP + 2.0), red)
+        R.box((ex, YV - 1.5 - 0.02, PL / 2), (8.4, 0.5, PL), stone)
+        for z, h in ((PL + 0.6, 3.4), (Z1 + 0.5, 3.0)):           # a tall arched window on each floor, shuttered
+            R.box((ex, YV - 1.55, z + h / 2), (1.8, 0.06, h), glass)
+            R.cyl((ex, YV - 1.55, z + h), 0.9, 0.06, glass, 16, rot=(math.pi / 2, 0, 0))
+            R.cyl((ex, YV - 1.58, z + h), 1.08, 0.04, cream, 16, rot=(math.pi / 2, 0, 0))
+            R.box((ex, YV - 1.6, z + h / 2), (2.16, 0.04, h), cream)
+            R.box((ex, YV - 1.62, z + h / 2), (1.7, 0.04, h - 0.1), shutter)
+            R.box((ex, YV - 1.8, z - 0.1), (2.6, 0.6, 0.16), cream)
+        for z in (Z1, TOP + 1.0):
+            R.box((ex, (YV - 1.5 + YB) / 2, z), (8.3, YB - YV + 1.8, 0.35), cream)
+        for dx in (-3.8, 3.8):                                    # its corner pilasters
+            R.box((ex + dx, YV - 1.6, (TOP + 2.0) / 2), (0.6, 0.2, TOP + 2.0), cream)
+        _balustrade(ex - 3.9, ex + 3.9, YV - 1.5, TOP + 2.0, cream, 0.8)
+        _chhatri(ex, YV + 2.5, TOP + 2.0, 1.4, cream, red, brass)
+    # the range's back (to the courtyard) and the wings and their windows
+    for side in (-1, 1):
+        wx = side * 38.0
+        R.box((wx, 7.0, TOP / 2), (10.0, 22.0, TOP), red)
+        R.box((wx, 7.0, PL / 2), (10.4, 22.4, PL), stone)
+        R.box((wx, 7.0, TOP + 0.5), (10.3, 22.3, 1.0), cream)
+        R.box((wx, 7.0, Z1), (10.3, 22.3, 0.3), cream)
+        fx = wx + side * 5.0
+        for y in [-1.0 + k * 3.6 for k in range(6)]:
+            for z in (PL + 1.0, Z1 + 0.8):
+                _win(fx, y, z + 1.1, 1.2, 2.0, "+x" if side > 0 else "-x", glass, cream, shutter, chajja=cream)
+    # ---- the annexe: the new block behind, cream concrete and glass, four floors
+    R.box((0, 14.0, 8.0), (52.0, 10.0, 16.0), annexe)
     for f in range(4):
-        z0 = f * 4.0
-        if f == 0:                                                   # the ground floor's arcade
-            arcade(-W / 2 + 1, W / 2 - 1, -D / 2 - 1.4, z0 + 3.2, 4.2, 0.6, white, brick)
-        R.box((0, -D / 2 - 0.1, z0 + 4.0), (W, 0.3, 0.3), white)
-        windows_row(-W / 2 + 2, W / 2 - 2, -D / 2 - 0.02, z0 + 2.2, 1.2, 2.0, 22, glass, white, arched=True)
-    R.box((0, 0, H + 0.4), (W + 0.6, D + 0.6, 0.8), white, 0.02)
-    tw = 14.0                                                        # the entrance block and its tower
-    R.box((0, -D / 2 - 3.0, 9.0), (tw, 6.0, 18.0), brick, 0.03)
-    R.box((0, -D / 2 - 3.0, 18.3), (tw + 0.6, 6.6, 0.6), white)
-    R.box((0, -D / 2 - 3.0, 22.0), (7.0, 6.0, 7.0), brick, 0.02)
-    R.box((0, -D / 2 - 3.0, 25.7), (7.6, 6.6, 0.5), white)
-    R.dome((0, -D / 2 - 3.0, 25.9), 2.8, 3.2, white, segs=24)
-    R.cyl((0, -D / 2 - 3.0, 30.0), 0.12, 1.6, R.mat("brass", (0.8, 0.6, 0.25), 0.3, 1.0), 8)
-    R.cyl((0, -D / 2 - 6.02, 2.6), 2.2, 0.1, glass, 24, rot=(math.pi / 2, 0, 0))
-    R.box((0, -D / 2 - 6.02, 1.3), (4.4, 0.1, 2.6), glass)
-    R.box((0, -D / 2 - 6.1, 14.6), (12.0, 0.12, 1.8), white)
-    R.text("DISTRICT COLLECTORATE", (0, -D / 2 - 6.2, 14.85), 0.62, R.mat("letters_maroon", (0.4, 0.05, 0.05), 0.5), "-y")
-    india_flag(-10.0, -D / 2 - 8.0, 12.0)
-    R.box((0, -D / 2 - 5.0, 0.06), (W, 10.0, 0.12), R.mat("forecourt", (0.5, 0.49, 0.47), 0.8))
-    for x in (-30, -15, 15, 30):
-        palm(x, -D / 2 - 7.0, 6.0)
+        z = 1.0 + f * 3.75
+        R.box((0, 8.95, z + 1.5), (50.0, 0.1, 1.6), glass)
+        R.box((0, 8.6, z + 2.6), (52.4, 0.8, 0.14), annexe)          # its sunshades
+    for k in range(14):
+        R.box((-25 + k * 50 / 13, 8.7, 8.0), (0.3, 0.6, 16.0), annexe)   # the fins
+    R.box((0, 14.0, 16.2), (52.3, 10.3, 0.4), roof)
+    R.box((18.0, 14.0, 17.6), (4.0, 4.0, 2.8), annexe)                    # the lift machine room
+    R.box((0, 14.0, 0.45), (52.4, 10.4, 0.9), stone)
+    # ---- the entrance pavilion and its tower
+    PH = TOP + 3.5
+    R.box((0, (PY + YB) / 2, PH / 2), (2 * PX, YB - PY, PH), red)
+    R.box((0, PY - 0.2, PL / 2), (2 * PX + 0.6, 0.8, PL), stone)
+    for dx in (-PX + 0.35, -3.6, 3.6, PX - 0.35):                 # pilasters on its face
+        R.box((dx, PY - 0.12, PH / 2), (0.7, 0.24, PH), cream)
+    for z in (Z1, TOP + 0.2):
+        R.box((0, PY - 0.15, z), (2 * PX + 0.4, 0.5, 0.35), cream)
+    R.box((0, (PY + YB) / 2, PH + 0.2), (2 * PX + 0.4, YB - PY + 0.4, 0.4), cream)
+    _balustrade(-PX, PX, PY - 0.1, PH + 0.4, cream, 0.8)
+    for dx in (-PX + 0.4, PX - 0.4):                              # small domes on its front corners
+        R.cyl((dx, PY + 0.2, PH + 1.5), 0.45, 1.4, cream, 8)
+        R.dome((dx, PY + 0.2, PH + 2.2), 0.5, 0.7, cream, segs=12)
+        R.cyl((dx, PY + 0.2, PH + 3.1), 0.04, 0.4, brass, 6)
+    # the great doorway: a deep arch, the teak doors folded back, the hall's light inside
+    R.box((0, PY - 0.03, PL + 2.0), (3.2, 0.06, 4.0), inside)
+    R.cyl((0, PY - 0.03, PL + 4.0), 1.6, 0.06, inside, 20, rot=(math.pi / 2, 0, 0))
+    R.cyl((0, PY - 0.08, PL + 4.0), 2.0, 0.06, cream, 20, rot=(math.pi / 2, 0, 0))
+    R.box((0, PY - 0.06, PL + 2.0), (4.0, 0.05, 4.0), cream)
+    R.box((0, PY - 0.1, PL + 2.0), (3.2, 0.05, 4.0), inside)
+    R.cyl((0, PY - 0.1, PL + 4.0), 1.6, 0.05, inside, 20, rot=(math.pi / 2, 0, 0))
+    for s in (-1, 1):
+        R.box((s * 1.9, PY - 0.45, PL + 1.9), (0.08, 0.8, 3.8), teak)
+    for dx in (-6.8, 6.8):                                        # a window either side of it
+        R.box((dx, PY - 0.05, PL + 2.0), (1.6, 0.06, 2.8), glass)
+        R.cyl((dx, PY - 0.05, PL + 3.4), 0.8, 0.06, glass, 14, rot=(math.pi / 2, 0, 0))
+        R.cyl((dx, PY - 0.08, PL + 3.4), 0.98, 0.04, cream, 14, rot=(math.pi / 2, 0, 0))
+        R.box((dx, PY - 0.1, PL + 2.0), (1.5, 0.04, 2.7), shutter)
+    # over the porch: three arched windows on their balcony
+    for dx in (-2.4, 0.0, 2.4):
+        R.box((dx, PY - 0.05, Z1 + 1.9), (1.5, 0.06, 2.6), glass)
+        R.cyl((dx, PY - 0.05, Z1 + 3.2), 0.75, 0.06, glass, 14, rot=(math.pi / 2, 0, 0))
+        R.cyl((dx, PY - 0.08, Z1 + 3.2), 0.93, 0.04, cream, 14, rot=(math.pi / 2, 0, 0))
+        R.box((dx, PY - 0.1, Z1 + 1.9), (1.4, 0.04, 2.5), shutter)
+    for dx in (-6.8, 6.8):
+        R.box((dx, PY - 0.05, Z1 + 1.9), (1.5, 0.06, 2.4), glass)
+        R.box((dx, PY - 0.1, Z1 + 1.9), (1.4, 0.04, 2.3), shutter)
+        R.box((dx, PY - 0.3, Z1 + 3.3), (2.0, 0.6, 0.1), cream)
+    # the name board over them (the Tamil line above it: landmarks.json)
+    R.box((0, PY - 0.2, TOP + 1.45), (12.0, 0.12, 1.5), board)
+    R.box((0, PY - 0.16, TOP + 1.45), (12.3, 0.08, 1.8), maroon)
+    R.text("DISTRICT COLLECTORATE", (0, PY - 0.27, TOP + 0.95), 0.56, maroon, "-y")
+    # the tower: the clock on three faces, the drum, the dome, chhatris at its corners
+    ty, tw = -14.0, 7.0
+    T0, T1 = PH + 0.4, PH + 8.5
+    R.box((0, ty, (T0 + T1) / 2), (tw, tw, T1 - T0), red)
+    for dx in (-tw / 2 + 0.3, tw / 2 - 0.3):
+        for dy in (-tw / 2 + 0.3, tw / 2 - 0.3):
+            R.box((dx, ty + dy, (T0 + T1) / 2), (0.7, 0.7, T1 - T0), cream)
+    R.box((0, ty, T0 + 2.4), (tw + 0.3, tw + 0.3, 0.3), cream)
+    R.box((0, ty, T1), (tw + 0.5, tw + 0.5, 0.45), cream)
+    cz = T0 + 5.2
+    for fc, rot, off in (("-y", (math.pi / 2, 0, 0), (0, -tw / 2 - 0.04)), ("+x", (0, math.pi / 2, 0), (tw / 2 + 0.04, 0)),
+                         ("-x", (0, math.pi / 2, 0), (-tw / 2 - 0.04, 0))):
+        px, py = off[0], ty + off[1]
+        R.cyl((px, py, cz), 1.75, 0.06, cream, 28, rot=rot)
+        s = 1.0 if fc != "-x" else -1.0
+        ox, oy = (0, -0.03) if fc == "-y" else (0.03 * s, 0)
+        R.cyl((px + ox, py + oy, cz), 1.5, 0.06, face, 28, rot=rot)
+        ox2, oy2 = (0, -0.07) if fc == "-y" else (0.07 * s, 0)
+        for k in range(12):                                       # the hour marks
+            a = k * math.pi / 6
+            u, v = math.cos(a) * 1.3, math.sin(a) * 1.3
+            p = (px + (u if fc == "-y" else 0) + ox2, py + (0 if fc == "-y" else u) + oy2, cz + v)
+            R.box(p, (0.08, 0.08, 0.2) if fc == "-y" else (0.08, 0.08, 0.2), black, rot=(0, -a + math.pi / 2, 0) if fc == "-y" else (a - math.pi / 2, 0, 0))
+        hand = (0.09, 0.06, 0.95) if fc == "-y" else (0.06, 0.09, 0.95)
+        R.box((px + ox2 + (0.0 if fc != "-y" else 0.0), py + oy2, cz + 0.45), hand, black)            # ten to two
+        R.box((px + ox2, py + oy2, cz), hand, black, rot=(0, math.radians(-60), 0) if fc == "-y" else (math.radians(60), 0, 0))
+    R.cyl((0, ty, T1 + 1.3), 2.9, 2.2, cream, 8)                  # the eight-sided drum
+    for k in range(8):
+        a = (k + 0.5) * math.pi / 4
+        R.box((math.cos(a) * 2.72, ty + math.sin(a) * 2.72, T1 + 1.3), (0.5, 0.5, 1.4), inside, rot=(0, 0, a))
+    R.cyl((0, ty, T1 + 2.5), 3.1, 0.25, red, 8)
+    R.dome((0, ty, T1 + 2.6), 2.8, 3.4, cream, segs=24)
+    R.cyl((0, ty, T1 + 6.0), 0.35, 0.3, cream, 12)
+    R.cyl((0, ty, T1 + 6.8), 0.06, 1.4, brass, 8)
+    R.dome((0, ty, T1 + 6.15), 0.3, 0.5, brass, segs=10)
+    for dx in (-tw / 2 + 0.6, tw / 2 - 0.6):
+        for dy in (-tw / 2 + 0.6, tw / 2 - 0.6):
+            _chhatri(dx, ty + dy, T1 + 0.22, 0.7, cream, red, brass)
+    # ---- the porte-cochère: four pairs of round columns, its flat roof with the balustrade
+    QY0, QY1 = -30.0, PY
+    for x in (-4.6, 4.6):
+        for y in (QY0 + 0.5, QY1 - 0.5):
+            for dx in (-0.35, 0.35):
+                R.cyl((x + dx, y, PL / 2 + 0.1), 0.34, 0.2, cream, 14)
+                R.cyl((x + dx, y, (0.2 + Z1) / 2), 0.24, Z1 - 0.2, cream, 14)
+                R.box((x + dx, y, Z1 - 0.1), (0.6, 0.6, 0.2), cream)
+    R.box((0, (QY0 + QY1) / 2, Z1 + 0.3), (10.4, QY1 - QY0 + 0.4, 0.6), red)
+    R.box((0, (QY0 + QY1) / 2, Z1 + 0.65), (10.6, QY1 - QY0 + 0.6, 0.15), cream)
+    _balustrade(-5.2, 5.2, QY0 - 0.1, Z1 + 0.72, cream, 0.8)
+    for x in (-5.2, 5.2):
+        _balustrade(QY0 - 0.1, QY1, x, Z1 + 0.72, cream, 0.8, along_x=False)
+    R.box((0, QY0 - 0.15, Z1 + 0.3), (10.0, 0.06, 0.4), maroon)
+    R.box((0, (QY0 + QY1) / 2, Z1 - 0.02), (9.6, QY1 - QY0 - 0.4, 0.04), R.mat("coll_soffit", (0.88, 0.84, 0.74), 0.8))
+    for x in (-2.5, 2.5):
+        R.box((x, (QY0 + QY1) / 2, Z1 - 0.08), (1.2, 0.12, 0.06), lamp)
+    for k in range(3):                                            # the steps up to the doorway
+        y0, top = PY - 1.05 + 0.35 * k, 0.3 * (k + 1)
+        R.box((0, (y0 + PY) / 2, top / 2), (7.0 - k * 0.3, PY - y0, top), stone)
+    # ---- the forecourt: the drive, the lawns, the flag, hedges, the wall along the road and its gate
+    R.box((0, -25.5, 0.03), (94.0, 11.0, 0.06), paving)
+    R.box((0, -26.5, 0.05), (12.0, 9.0, 0.04), drive)
+    for s in (-1, 1):
+        lx = s * 25.0
+        R.box((lx, -25.0, 0.08), (28.0, 8.0, 0.06), grass)
+        R.box((lx, -29.05, 0.1), (28.0, 0.12, 0.16), cream)
+        R.box((lx, -20.95, 0.1), (28.0, 0.12, 0.16), cream)
+        for k in range(9):
+            R.dome((lx - 12.5 + k * 3.1, -28.5, 0.1), 0.6, 0.8, leaf, segs=10)
+    fx, fy = -17.0, -25.0
+    for k, (r, h) in enumerate(((1.5, 0.25), (1.15, 0.25), (0.8, 0.25))):
+        R.cyl((fx, fy, 0.12 + 0.25 * k + h / 2), r, h, cream if k % 2 == 0 else red, 24)
+    india_flag(fx, fy, 12.0)
+    for x in (-34.0, 34.0):
+        palm(x, -24.0, 8.0)
+    # the visitors' two-wheelers under their shed, the officials' cars under the porch
+    R.box((30.0, -22.0, 2.6), (14.0, 3.6, 0.08), tin)
+    for x in (23.5, 36.5):
+        for y in (-23.6, -20.4):
+            R.cyl((x, y, 1.3), 0.05, 2.6, rail, 8)
+    bikes = ["bike_scooter_0.glb", "bike_motorcycle_1.glb", "bike_scooter_2.glb", "bike_motorcycle_3.glb",
+             "bike_scooter_1.glb", "bike_motorcycle_0.glb"]
+    for k, fn in enumerate(bikes):
+        _import_vehicle(fn, (24.5 + k * 2.2, -22.0, 0.06), math.pi / 2, thin=0.2)
+    _import_vehicle("car_kovira_sereno.glb", (0.0, -26.2, 0.06), 0.0, thin=0.15)
+    # the compound wall: cream piers, red panels, a black railing; the gate open in the middle
+    YR = -30.8
+    for a, b in ((-47.0, -7.5), (7.5, 47.0)):
+        mid, ln = (a + b) / 2, b - a
+        R.box((mid, YR, 0.45), (ln, 0.3, 0.9), red)
+        R.box((mid, YR, 0.95), (ln + 0.05, 0.38, 0.1), cream)
+        R.box((mid, YR, 1.95), (ln, 0.05, 0.05), rail)
+        k = 0
+        while a + 0.2 * k < b:
+            R.box((a + 0.2 * k, YR, 1.45), (0.025, 0.025, 1.0), rail)
+            k += 1
+        n = int(round(ln / 3.0))
+        for j in range(n + 1):
+            R.box((a + j * ln / n, YR, 1.1), (0.45, 0.45, 2.2), cream)
+    for x in (-7.9, 7.9):
+        R.box((x, YR, 1.6), (0.9, 0.9, 3.2), cream, 0.02)
+        R.box((x, YR, 3.3), (1.05, 1.05, 0.2), red)
+        R.dome((x, YR, 3.4), 0.3, 0.5, lamp, segs=12)
 
 
 def clock_tower():

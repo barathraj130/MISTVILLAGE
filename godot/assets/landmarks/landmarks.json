@@ -2,6 +2,7 @@
  {
   "name": "hotel_grand",
   "glb": "res://assets/landmarks/hotel_grand.glb",
+  "flag": [-8.4, -21.4, 10.5],
   "x": 2927.85,
   "y": 407.2,
   "z": -408.95,
@@ -282,6 +283,7 @@
  {
   "name": "collectorate",
   "glb": "res://assets/landmarks/collectorate.glb",
+  "flag": [-17.0, -25.0, 12.0],
   "x": -87.84,
   "y": 418.7,
   "z": 2003.55,
@@ -303,18 +305,20 @@
     "text": "மாவட்ட ஆட்சியர் அலுவலகம்",
     "at": [
      0,
-     -26.3,
-     14.2
+     -23.33,
+     12.15
     ],
-    "h": 0.5,
+    "h": 0.46,
     "color": "#661010"
    }
   ],
+  "clear": [[-47.3, 1964.1], [-139.8, 1981.1], [-130.3, 2032.7], [-37.8, 2015.7]],
   "room": "collectorate",
   "door": [
    0,
-   -26.4
-  ]
+   -23.0
+  ],
+  "door_glass": false
  },
  {
   "name": "clock_tower",
@@ -572,6 +576,7 @@
  {
   "name": "codissia",
   "glb": "res://assets/landmarks/codissia.glb",
+  "flag": [-24.0, -115.0, 10.0],
   "x": 6293.0,
   "y": 430.0,
   "z": -2714.0,
