@@ -397,6 +397,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_process_timed(delta: float) -> void:
+	if _climbing:                                        # (over a wall: the climb has him, not the keys or gravity)
+		velocity = Vector3.ZERO
+		return
 	if ragdoll and _down > 0.0 and (ragdoll.active or _ragdoll_rising):   # (limp, or rising from it: the ragdoll and
 		velocity = Vector3.ZERO                         #  the get-up clip have him; the body waits, its capsule off)
 		_downed(delta)
@@ -417,6 +420,10 @@ func _physics_process_timed(delta: float) -> void:
 		velocity.z = cv.z
 	elif active:
 		if Input.is_action_just_pressed("jump") and is_on_floor():
+			var cs := climb_spot()                       # a wall before him he can get over: up, over, down
+			if not cs.is_empty():
+				_climb(cs)
+				return
 			velocity.y = jump_velocity
 		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if auto_input == Vector2.INF else auto_input
 		if auto_input == Vector2.INF:                    # a controller's right stick looks about, as the mouse does
@@ -1372,6 +1379,120 @@ func act(kind: String, secs := -1.0) -> bool:
 
 ## Low or up: the capsule shortened to a crouching man's height (1.15 m) or back; standing only where there's room
 ## over his head (a ray up the capsule's extra height). Returns whether he's now crouched.
+## Climbing (the user, 2027-01-02: "make him climb the wall"): Space facing a wall from a knee to 2.4 m high, a
+## step from it: he reaches up, pulls himself onto its top, swings over and drops down the far side (a compound
+## wall); if it's deep (a raised platform, a low roof) he stays up on it. Not into a drop of more than 3.5 m.
+## {"up": the top at his side, "over": on the top, "land": where he comes down, "h": its height}. Empty if none.
+var _climbing := false
+
+
+func climb_spot() -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var fwd := Vector3(sin(_model_yaw), 0.0, cos(_model_yaw))
+	var base := global_position
+	var ex: Array[RID] = [get_rid()]
+	var ray := func(a: Vector3, b: Vector3) -> Dictionary:
+		var q := PhysicsRayQueryParameters3D.create(a, b)
+		q.exclude = ex
+		return space.intersect_ray(q)
+	var hit: Dictionary = ray.call(base + Vector3.UP * 0.55, base + Vector3.UP * 0.55 + fwd * 1.1)
+	if hit.is_empty() or absf((hit["normal"] as Vector3).y) > 0.35:
+		return {}
+	var face: Vector3 = hit["position"]
+	var into := -(hit["normal"] as Vector3)
+	into.y = 0.0
+	into = into.normalized()
+	var top: Dictionary = ray.call(face + into * 0.22 + Vector3.UP * (2.9 - 0.55), face + into * 0.22 - Vector3.UP * 0.2)
+	if top.is_empty() or (top["normal"] as Vector3).y < 0.7:
+		return {}
+	var top_y: float = (top["position"] as Vector3).y
+	var h := top_y - base.y
+	if h < 0.5 or h > 2.45:
+		return {}
+	var over_pt := Vector3(face.x, top_y, face.z) + into * 0.22
+	if not ray.call(over_pt + Vector3.UP * 0.1, over_pt + Vector3.UP * 1.1).is_empty():
+		return {}                                        # (no room on top: under a roof, a gate's arch)
+	var far: Dictionary = ray.call(face + into * 1.6 + Vector3.UP * (h - 0.25), face + Vector3.UP * (h - 0.25))
+	var up_at := Vector3(face.x, top_y, face.z) - into * 0.3
+	if far.is_empty():                                   # deep: up onto it and stay there
+		var on := over_pt + into * 0.5
+		if not ray.call(on + Vector3.UP * 0.3, on + Vector3.UP * 1.6).is_empty():
+			return {}
+		return {"up": up_at, "over": over_pt, "land": on + Vector3.UP * 0.02, "h": h}
+	var thick: float = (far["position"] as Vector3).distance_to(face + Vector3.UP * (h - 0.25))
+	var beyond := face + into * (thick + 0.55)
+	var down: Dictionary = ray.call(Vector3(beyond.x, top_y + 0.4, beyond.z), Vector3(beyond.x, base.y - 3.5, beyond.z))
+	if down.is_empty() or (down["normal"] as Vector3).y < 0.7:
+		return {}
+	var land: Vector3 = down["position"]
+	if not ray.call(land + Vector3.UP * 0.4, land + Vector3.UP * 1.7).is_empty():
+		return {}
+	return {"up": up_at, "over": face + into * (thick * 0.5) + Vector3.UP * (h + 0.05), "land": land + Vector3.UP * 0.02, "h": h}
+
+
+func _climb(c: Dictionary) -> void:
+	_climbing = true
+	velocity = Vector3.ZERO
+	var to: Vector3 = c["land"] - global_position
+	_model_yaw = atan2(to.x, to.z)
+	_want_yaw = _model_yaw
+	if gait:
+		set_crouch(true)                                 # (low, hands on the top, as he goes over)
+	var h: float = c["h"]
+	var tw := create_tween()
+	tw.tween_property(self, "global_position", Vector3(global_position.x, (c["up"] as Vector3).y - 0.35, global_position.z)
+		.lerp(c["up"], 0.6), 0.25 + h * 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(self, "global_position", c["over"], 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(self, "global_position", c["land"], 0.3 + clampf((c["over"].y - c["land"].y) * 0.08, 0.0, 0.3)) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tw.finished
+	if gait:
+		set_crouch(false)
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
+	_climbing = false
+
+
+## (testing) --climbtest=x,z: there, the nearest wall he can get over in any direction; up and over it, pictures.
+func climb_test(at: Vector2) -> void:
+	var tree := get_tree()
+	await tree.create_timer(8.0).timeout
+	var space := get_world_3d().direct_space_state
+	var gy := global_position.y
+	var g := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, gy + 60.0, at.y), Vector3(at.x, gy - 60.0, at.y)))
+	var o := Vector3(at.x, (g["position"] as Vector3).y if not g.is_empty() else gy, at.y)
+	for k in 24:
+		var d := Vector3(sin(k * TAU / 24.0), 0.0, cos(k * TAU / 24.0))
+		var q := PhysicsRayQueryParameters3D.create(o + Vector3.UP * 0.55, o + Vector3.UP * 0.55 + d * 10.0)
+		q.exclude = [get_rid()]
+		var h := space.intersect_ray(q)
+		if h.is_empty():
+			continue
+		var stand: Vector3 = (h["position"] as Vector3) - d * 0.55
+		global_position = Vector3(stand.x, o.y + 0.05, stand.z)
+		_model_yaw = atan2(d.x, d.z)
+		await tree.physics_frame
+		var c := climb_spot()
+		if c.is_empty():
+			continue
+		print("CLIMBTEST wall %.2f m high at %s, from %s" % [float(c["h"]), str(h["position"]), str(global_position)])
+		camera.make_current()
+		await tree.create_timer(1.0).timeout
+		await _fall_snap("climb_0_before")
+		_climb(c)
+		await tree.create_timer(0.55).timeout
+		await _fall_snap("climb_1_up")
+		while _climbing:
+			await tree.physics_frame
+		await tree.create_timer(1.0).timeout
+		await _fall_snap("climb_2_over")
+		print("CLIMBTEST over: at %s, on the floor %s" % [str(global_position), is_on_floor()])
+		tree.quit()
+		return
+	print("CLIMBTEST no wall to climb near %s" % str(at))
+	tree.quit()
+
+
 func set_crouch(low: bool) -> bool:
 	if gait == null or low == gait.crouched:
 		return gait != null and gait.crouched

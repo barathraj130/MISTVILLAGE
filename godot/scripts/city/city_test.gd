@@ -538,7 +538,7 @@ func _ready() -> void:
 
 		for flag in ["--testdrive", "--carshot", "--trafficshot", "--crashtest", "--peopletest", "--parkedtest",
 				"--potholetest", "--flyover", "--clock=", "--weather=", "--nohud", "--doortest", "--threattest", "--surfacetest", "--jointest", "--walkertest", "--activitytest",
-				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots", "--doorviewshot", "--sitshot", "--throwtest", "--banners", "--bannerprint", "--funeralshot", "--bannershots=", "--footcheck"]:
+				"--hospitaltest", "--citizentest", "--interviewtest", "--unsticktest", "--livingtest", "--livingbench", "--hospitalat", "--shotview", "--interacttest", "--falltest", "--stairtest", "--gaittest", "--standtest", "--gangtest", "--gangstage", "--pursuittest", "--socialtest", "--streetaudit", "--sittest", "--ride", "--gfxaudit", "--bunktest", "--bunksurvey", "--financetest", "--sfvehicletest", "--camtest", "--keydrive", "--cockpitshots", "--trafficpeople", "--framecost", "--taketest", "--traffictest", "--lamptest", "--pedcheck", "--moneytest", "--menushot", "--crosstest", "--popwatch", "--forestshots", "--cpusplit", "--trafficab", "--wadetest", "--drivewadetest", "--npcbunktest", "--furnituretest", "--foodtest", "--floodtest", "--puddletest", "--groundtest", "--strucktest", "--uturntest", "--horntest", "--routestats", "--womansit", "--cluetest", "--nodesweep", "--walltest", "--damagetest", "--pausetest", "--looktest", "--policeshots", "--streetsoundtest", "--roadaudit", "--turnshots", "--parkshots", "--rampprobe", "--lookat", "--healthtest", "--peoplesizes", "--throughground", "--spikeprobe", "--hudshot=", "--hailtest", "--startat=", "--hailat=", "--hailnoskip", "--haildest=", "--dozetest", "--roomwalkprobe", "--chicaneshots", "--doorviewshot", "--sitshot", "--throwtest", "--banners", "--bannerprint", "--funeralshot", "--bannershots=", "--footcheck", "--climbtest="]:
 			self_test = self_test or " ".join(args).contains(flag)
 		fines.persist = not self_test
 		hud = DriveHud.new()
@@ -3144,6 +3144,15 @@ func _process(dt: float) -> void:
 				var rtp: Node = load("res://tests/route_probe.gd").new()
 				rtp.city = self
 				add_child(rtp)
+			if a.begins_with("--climbtest=") and not _sfv_started and t > 12.0:   # (player.gd climb_test: off the car,
+				if walker == null:                       #  then the nearest wall there he can get over)
+					car.freeze = false
+					if absf(car.speed) < 0.5:
+						toggle_on_foot()
+				else:
+					_sfv_started = true
+					var cxz := a.get_slice("=", 1).split_floats(",")
+					walker.climb_test(Vector2(cxz[0], cxz[1]))
 			if a.begins_with("--lookat=") and not _sfv_started:   # (tests/look_at.gd: a picture of a place from a point)
 				_sfv_started = true
 				var lk: Node = load("res://tests/look_at.gd").new()

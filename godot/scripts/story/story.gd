@@ -5876,6 +5876,15 @@ func note_health() -> void:
 	d["stress"] = city.life.stress
 	if d.get("car") is Dictionary and car and is_instance_valid(car):   # (his vehicle where it's been brought to, the
 		(d["car"] as Dictionary)["at"] = [car.global_position.x, car.global_position.z, car.forward().x, car.forward().z]
+		# and him outside its door (still in the ward now): Continue had him back where he'd been before he went
+		# down, kilometres from the vehicle (the user, 2027-01-02: "where is my parked vehicle?")
+		var dr = city.get("doors")
+		if dr != null and not (dr.inside as Dictionary).is_empty():
+			var dp: Vector3 = dr.inside["pos"]
+			var out: Vector3 = dr.inside["out"]
+			var w := dp + out * 2.0
+			var lk := w + out * 5.0
+			(d["car"] as Dictionary)["foot"] = [w.x, dp.y, w.z, lk.x, lk.z]
 		# hospital's parking: the checkpoint had it where he went down, and Continue put it back there, kilometres
 		# off, the user 2026-12-31: "better keep my vehicle in the hospital parking itself")
 	var fa := FileAccess.open(SAVE, FileAccess.WRITE)

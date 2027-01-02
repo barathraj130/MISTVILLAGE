@@ -21,7 +21,7 @@ const Occupants := preload("res://scripts/drive/occupants.gd")
 const AMB := "res://assets/vehicles/ambulance.glb"
 const DRIVE := ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street"]
 const HOSPITALS := [
-	{"key": "hospital", "x": 236.3, "z": 2435.95, "door": [0.0, -17.8], "yaw": 3.1416, "room": "hospital_gov", "gov": true,
+	{"key": "hospital", "x": 236.3, "z": 2446.45, "door": [0.0, -17.8], "yaw": 3.1416, "room": "hospital_gov", "gov": true,
 		"en": "Coimbatore Medical College Hospital", "ta": "கோயம்புத்தூர் அரசு மருத்துவக் கல்லூரி மருத்துவமனை"},
 	{"key": "hospital_private", "x": 7882.6, "z": -2842.2, "door": [0.0, -18.2], "yaw": -1.5708, "room": "hospital_pvt", "gov": false,
 		"en": "Kongu Multispeciality Hospital", "ta": "கொங்கு மல்டிஸ்பெஷாலிட்டி மருத்துவமனை"}]

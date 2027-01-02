@@ -412,8 +412,8 @@ def hospital():
         R.box((0, -D / 2 - 0.15, z0 + 3.85), (W, 0.3, 0.3), oxide)
         for k in range(21):
             R.box((-W / 2 + 0.5 + k * (W - 1) / 20, -D / 2 - 0.15, z0 + 2.4), (0.4, 0.3, 2.4), cream)
-    for s in (-1, 1):                                                     # the wings behind
-        R.box((s * (W / 2 - 15), D / 2 + 12, H / 2), (12.0, 24.0, H), cream, 0.03)
+    for s in (-1, 1):                                                     # the wings behind (12 m: the block's street
+        R.box((s * (W / 2 - 15), D / 2 + 6, H / 2), (12.0, 12.0, H), cream, 0.03)   # behind, 24 m ran over it)
     R.box((0, -D / 2 - 5.0, 4.2), (16.0, 10.0, 0.4), cream, 0.02)        # the porch
     for sx in (-1, 1):
         for yy in (-D / 2 - 9.4, -D / 2 - 1.0):
