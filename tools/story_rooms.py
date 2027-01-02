@@ -1195,49 +1195,102 @@ def mess(T):
 
 
 def police(T):
+    """Nagar Police Station's front room (the user, 2027-01-02: "design the police station interior well"), as a
+    Tamil Nadu city station's is: pale vitrified tiles, cream walls over a brown dado, tube lights and fans. The
+    enquiry counter facing the door (the signing register, the CCTNS computer, the phone, the stamp pad; Constable
+    Selvi behind it), steel visitors' seats under the Citizen's Charter, the inspector's teak table at the back with
+    its glass top and nameplate, the lock-up in the back right corner behind its steel grille, the wireless set,
+    the almirahs and the racks of case bundles, the water can, the seized helmets, the CCTV dome."""
     W, D, h = 10.0, 8.0, 3.4
-    floor = mat("red_oxide", (1, 1, 1), 0.25, tex=T["red_oxide"], scale=2.0)
+    floor = mat("police_floor_vitrified", (0.86, 0.84, 0.8), 0.22, tex=T["tile_cream"], scale=1.2)
     wall = mat("wall_cream_police", (1, 1, 1), 0.92, tex=T["wall_cream_police"], scale=2.5)
     shell(W, D, h, floor, wall, mat("ceiling_white", (0.93, 0.93, 0.9), 0.95),
           mat("dado_brown", (1, 1, 1), 0.4, tex=T["dado_brown"]), 1.1, door_w=1.6, door_x=-1.5,
           windows=[("L", 0.0, 1.2, 1.0, 1.4), ("B", -2.5, 1.2, 1.2, 1.2)])
     wood = mat("timber", (1, 1, 1), 0.55, tex=os.path.join(GTEX, "warm_natural_timber_base.jpg"), scale=1.2)
+    teak = mat("teak_dark", (0.3, 0.16, 0.07), 0.4)
     steel = mat("steel", (0.74, 0.75, 0.77), 0.32, 0.55)
-    # the front desk with the signing register (Karthik signs here every evening)
-    box((-1.0, -0.6, 0.5), (2.0, 0.75, 1.0), wood, 0.01)
-    box((-1.0, -0.6, 1.02), (2.05, 0.8, 0.04), wood, 0.005)
+    glass_top = mat("desk_glass", (0.55, 0.7, 0.68), 0.05, 0.1, alpha=0.5)
+    blue = mat("police_blue", (0.08, 0.15, 0.4), 0.4)
+    black = mat("black_plastic", (0.04, 0.04, 0.045), 0.35)
+    # the enquiry counter: a teak counter with a raised front to the visitors, its glass top (the register where
+    # Karthik signs every evening stays where the cameras look: -1.2, -0.75)
+    box((-1.0, -0.6, 0.5), (2.4, 0.75, 1.0), wood, 0.01)
+    box((-1.0, -0.6, 1.02), (2.45, 0.8, 0.04), teak, 0.005)
+    box((-1.0, -0.6, 1.045), (2.3, 0.7, 0.008), glass_top)
+    box((-1.0, -1.0, 0.55), (2.45, 0.05, 1.1), teak, 0.005)             # the front panel, where ENQUIRY hangs
+    for x in (-2.0, -1.0, 0.0):
+        box((x, -1.03, 0.55), (0.8, 0.01, 0.9), mat("counter_panel", (0.36, 0.2, 0.09), 0.45), 0.003)
+    box((0.35, -0.2, 0.5), (0.7, 1.0, 1.0), wood, 0.01)                 # its return (the L), the computer on it
+    box((0.35, -0.2, 1.02), (0.75, 1.05, 0.04), teak, 0.005)
     box((-1.2, -0.75, 1.06), (0.45, 0.32, 0.03), mat("register", (0.15, 0.25, 0.45), 0.6), 0.004)
     box((-1.2, -0.75, 1.08), (0.43, 0.3, 0.004), mat("register_page", (0.95, 0.94, 0.9), 0.8))
     cyl((-0.9, -0.75, 1.07), 0.006, 0.14, mat("pen_blue", (0.1, 0.2, 0.6), 0.3), 8, rot=(0, math.pi / 2, 0.3))
+    for k, c in enumerate(((0.55, 0.12, 0.1), (0.15, 0.3, 0.18), (0.6, 0.5, 0.3))):   # registers stacked at the end
+        box((-2.0, -0.45, 1.06 + k * 0.045), (0.34, 0.26, 0.04), mat("reg_%d" % k, c, 0.7), 0.003)
+    monitor(0.35, -0.1, 1.04, math.pi)                                  # the CCTNS computer, facing Selvi
+    box((0.2, -0.45, 1.05), (0.42, 0.14, 0.02), black, 0.003)           # its keyboard
+    box((0.35, 0.25, 0.3), (0.2, 0.42, 0.45), black, 0.01)              # the tower under the return
+    box((-0.35, -0.5, 1.07), (0.2, 0.22, 0.06), black, 0.01)            # the phone, its handset
+    box((-0.35, -0.5, 1.115), (0.2, 0.05, 0.04), black, 0.01)
+    cyl((-1.65, -0.8, 1.06), 0.05, 0.02, mat("stamp_pad", (0.15, 0.1, 0.4), 0.6), 16)
+    cyl((-1.55, -0.8, 1.1), 0.018, 0.08, wood, 10)                      # the rubber stamp
+    box((-0.75, -0.4, 1.08), (0.3, 0.24, 0.06), mat("in_tray", (0.2, 0.35, 0.6), 0.5), 0.004)
     chair_poly(-1.0, 0.0, math.pi, (0.12, 0.25, 0.55))
-    # visitors' bench along the left wall
-    box((-W / 2 + 0.4, -1.5, 0.45), (0.45, 2.4, 0.05), wood, 0.01)
-    for s in (-1.0, 0.0, 1.0):
-        box((-W / 2 + 0.4, -1.5 + s, 0.22), (0.4, 0.05, 0.44), wood)
-    # the inspector's table at the back with files, a desk bell, a cap on the table
-    table(2.0, 2.4, 1.6, 0.85, 0.78, mat("green_baize", (0.12, 0.3, 0.15), 0.9), wood)
+    # the visitors' steel seats along the left wall (three on a beam), facing the counter
+    for y0 in (-3.2, -1.7):
+        box((-W / 2 + 0.45, y0 + 0.6, 0.22), (0.08, 1.7, 0.05), steel)
+        for k in range(3):
+            y = y0 + k * 0.6
+            box((-W / 2 + 0.45, y, 0.45), (0.46, 0.5, 0.025), steel, 0.01)
+            box((-W / 2 + 0.2, y, 0.7), (0.025, 0.5, 0.42), steel, 0.01, rot=(0, -0.12, 0))
+        for yy in (y0 - 0.1, y0 + 1.3):
+            box((-W / 2 + 0.45, yy, 0.11), (0.4, 0.05, 0.22), steel)
+    # the inspector's teak table at the back: glass top, green baize, his high-back chair, two chairs before it
+    table(2.0, 2.4, 1.8, 0.95, 0.78, mat("green_baize", (0.12, 0.3, 0.15), 0.9), teak)
+    box((2.0, 2.4, 0.795), (1.75, 0.9, 0.008), glass_top)
     office_chair(2.0, 3.1, math.pi)
-    for x in (1.6, 2.4):
+    box((2.0, 3.38, 1.0), (0.56, 0.08, 0.62), mat("chair_back_maroon", (0.2, 0.05, 0.04), 0.55), 0.04)   # the high back
+    for x in (1.5, 2.5):
         chair_poly(x, 1.6, 0.0, (0.3, 0.3, 0.32))
-    box((2.4, 2.5, 0.84), (0.4, 0.3, 0.1), mat("file_stack", (0.8, 0.7, 0.45), 0.8))
-    cyl((1.5, 2.3, 0.82), 0.04, 0.04, steel, 16)
-    # the lock-up at the back right: bars and a door
+    box((1.35, 2.5, 0.83), (0.34, 0.26, 0.06), mat("file_stack", (0.8, 0.7, 0.45), 0.8))
+    box((1.35, 2.5, 0.88), (0.34, 0.26, 0.04), mat("file_red", (0.6, 0.12, 0.1), 0.8))
+    box((2.75, 2.55, 0.83), (0.2, 0.22, 0.06), black, 0.01)             # his phone
+    cyl((1.75, 2.2, 0.82), 0.04, 0.04, steel, 16)                       # the desk bell
+    # the lock-up in the back right corner: its side wall, a steel grille across the front, the door and padlock
     bars = mat("cell_bars", (0.15, 0.15, 0.17), 0.4, 0.7)
-    for k in range(18):
-        box((3.2 + k * 0.1, 0.6, h / 2), (0.025, 0.025, h), bars)
-    box((4.0, 0.6, h - 0.1), (1.8, 0.06, 0.08), bars)
-    box((4.0, 0.6, 1.0), (1.8, 0.04, 0.05), bars)
-    # the wireless set, almirahs, the notice board (wanted / missing)
-    box((-3.8, D / 2 - 0.35, 0.95), (0.9, 0.5, 0.06), wood)
-    box((-3.8, D / 2 - 0.35, 1.08), (0.4, 0.3, 0.2), mat("wireless", (0.2, 0.25, 0.2), 0.5, 0.3), 0.01)
+    box((3.15, 2.3, h / 2), (0.15, 3.4, h), wall)
+    box((4.1, D / 2 - 0.02, 1.6), (1.8, 0.02, 3.0), mat("cell_wall", (0.62, 0.6, 0.55), 0.95))   # its grimier wall
+    for k in range(17):
+        box((3.3 + k * 0.1, 0.6, h / 2), (0.028, 0.028, h), bars)
+    for z in (0.12, 1.05, 2.1, h - 0.1):
+        box((4.1, 0.6, z), (1.8, 0.05, 0.06), bars)
+    # the wireless set, almirahs (two, grey steel), the racks of case bundles
+    box((-3.8, D / 2 - 0.35, 0.95), (1.1, 0.55, 0.06), wood)
+    for s in (-1, 1):
+        box((-3.8 + s * 0.5, D / 2 - 0.35, 0.47), (0.05, 0.5, 0.94), wood)
+    box((-3.8, D / 2 - 0.35, 1.08), (0.44, 0.3, 0.2), mat("wireless", (0.2, 0.25, 0.2), 0.5, 0.3), 0.01)
+    box((-3.8, D / 2 - 0.5, 1.1), (0.3, 0.005, 0.08), mat("wireless_dial", (0.1, 0.3, 0.15), 0.3, emit=(0.2, 0.9, 0.35), strength=1.2))
+    box((-3.45, D / 2 - 0.45, 1.0), (0.08, 0.05, 0.12), black, 0.01)    # the handset on its hook
     cyl((-3.6, D / 2 - 0.35, 1.45), 0.008, 0.6, steel, 6)
     almirah(-4.5, 2.0, -math.pi / 2, False)
     almirah(-4.5, 3.0, -math.pi / 2, False)
+    box_files(0.3, 1.2, D / 2 - 0.22, 0.05, 4)                          # a box-file rack left of the inspector
     box((0.0, D / 2 - 0.03, 1.7), (1.4, 0.03, 0.9), mat("notice", (1, 1, 1), 0.8, tex=T["notice"]))
-    for k, (x, yy) in enumerate(((-1.0, -0.4), (2.0, 2.0), (-3.5, 2.0))):
+    # the water can on its stand, a dustbin, the seized helmets and sacks in the front right corner
+    box((W / 2 - 0.35, -D / 2 + 0.6, 0.45), (0.4, 0.4, 0.9), mat("dispenser_white", (0.9, 0.9, 0.88), 0.4), 0.02)
+    cyl((W / 2 - 0.35, -D / 2 + 0.6, 1.1), 0.14, 0.42, mat("water_can", (0.35, 0.55, 0.85), 0.1, alpha=0.6), 20)
+    cyl((W / 2 - 0.35, -D / 2 + 1.2, 0.18), 0.14, 0.36, mat("bin_green", (0.1, 0.4, 0.2), 0.6), 16, r2=0.16)
+    for k, (dx, dy, c) in enumerate(((0.0, 0.0, (0.1, 0.1, 0.1)), (0.32, 0.05, (0.6, 0.1, 0.08)), (0.15, 0.3, (0.85, 0.85, 0.8)))):
+        dome((W / 2 - 1.5 + dx, -D / 2 + 0.4 + dy, 0.0), 0.15, 0.2, mat("helmet_%d" % k, c, 0.3), 1.0, 1.25, 14)
+    for k in range(2):
+        dome((W / 2 - 2.3 + k * 0.5, -D / 2 + 0.45, 0.0), 0.25, 0.45, mat("gunny_sack", (0.55, 0.45, 0.3), 0.95), 1.0, 0.8, 12)
+    cyl((W / 2 - 0.3, -D / 2 + 0.3, h - 0.04), 0.03, 0.08, black, 12, r2=0.09)   # the CCTV dome in the corner
+    for k, (x, yy) in enumerate(((-1.0, -0.4), (2.0, 2.0), (-3.5, 2.0), (-3.5, -2.4), (2.5, -2.4))):
         tube_light(x, yy, h - 0.05, True, k)
     ceiling_fan(-1.0, 0.6, h)
     ceiling_fan(2.0, 1.4, h)
+    ceiling_fan(-3.2, -2.2, h)
     mark("constable", -1.0, 0.05, math.pi)
     mark("karthik", -1.0, -1.35, 0.0)
     mark("inspector", 2.0, 3.0, math.pi)
@@ -2050,31 +2103,55 @@ def police_detail(T):
     paper = mat("paper_old", (0.9, 0.86, 0.72), 0.85)
     tie = mat("tie_red", (0.7, 0.08, 0.06), 0.8)
     wood = mat("timber", (1, 1, 1), 0.55)
+    board = mat("board_white", (0.95, 0.95, 0.93), 0.6)
     sign("NAGAR POLICE STATION", (-2.4 + 0.0, D / 2 - 0.04, 2.85), 3.4, 0.42, blue, white, "-y", 0.2)
     text("Tamil Nadu Police  -  Coimbatore City", (-2.4, D / 2 - 0.07, 2.52), 0.08, ink, "-y")
-    sign("STATION HOUSE OFFICER", (2.0, 2.0, 0.97), 0.55, 0.09, red, white, "-y", 0.045)
-    sign("ENQUIRY", (-1.0, -0.98, 1.3), 0.5, 0.14, blue, white, "-y", 0.08)
-    # the area map behind the inspector, leaders' photos, the duty roster
-    box((2.0, D / 2 - 0.03, 1.95), (1.4, 0.02, 1.0), mat("area_map", (1, 1, 1), 0.8, tex=T["layout_plan"]))
-    text("STATION LIMITS", (2.0, D / 2 - 0.045, 2.55), 0.07, ink, "-y")
+    sign("INSPECTOR OF POLICE", (2.0, 2.0, 0.93), 0.6, 0.1, wood, white, "-y", 0.045)        # his nameplate
+    sign("ENQUIRY", (-1.0, -1.04, 1.32), 0.6, 0.16, blue, white, "-y", 0.09)
+    sign("LOCK-UP", (4.1, 0.56, 3.1), 0.9, 0.18, red, white, "-y", 0.1)
+    sign("STATION HOUSE OFFICER", (2.0, D / 2 - 0.04, 2.72), 1.6, 0.22, red, white, "-y", 0.1)
+    # the Citizen's Charter over the visitors' seats: its title, columns of lines (what the station must do for you)
+    box((-W / 2 + 0.03, -2.2, 2.0), (0.03, 2.4, 1.1), board)
+    box((-W / 2 + 0.03, -2.2, 2.5), (0.035, 2.4, 0.2), blue)
+    text("CITIZEN'S CHARTER", (-W / 2 + 0.06, -2.2, 2.5), 0.11, white, "+x")
+    for col in (-2.8, -1.6):
+        for r in range(9):
+            box((-W / 2 + 0.05, col, 2.3 - r * 0.09), (0.004, 0.95 - (r % 3) * 0.12, 0.012), ink)
+    sign("DIAL 100  -  KAAVAL UTHAVI APP", (-W / 2 + 0.03, 1.6, 2.1), 1.0, 0.36, red, white, "+x", 0.07)
+    # the station limits map behind the inspector, portraits, the duty roster, a whiteboard of today's duties
+    box((2.0, D / 2 - 0.03, 1.85), (1.4, 0.02, 1.0), mat("area_map", (1, 1, 1), 0.8, tex=T["layout_plan"]))
+    text("STATION LIMITS", (2.0, D / 2 - 0.045, 2.43), 0.07, ink, "-y")
     for k in range(3):
         frame(-4.2 + k * 0.5, D / 2 - 0.02, 2.0, 0.32, 0.4, mat("photo_sepia", (1, 1, 1), 0.7, tex=T["photo_sepia"]))
-    box((W / 2 - 0.03, -2.0, 1.7), (0.02, 1.0, 0.7), mat("roster", (0.95, 0.95, 0.92), 0.8))
-    text("DUTY ROSTER", (W / 2 - 0.045, -2.0, 1.98), 0.06, ink, "-x")
+    box((W / 2 - 0.03, -2.0, 1.7), (0.02, 1.2, 0.8), board)
+    text("DUTY ROSTER", (W / 2 - 0.045, -2.0, 2.0), 0.07, ink, "-x")
     for r in range(6):
-        box((W / 2 - 0.045, -2.0, 1.85 - r * 0.08), (0.004, 0.85, 0.006), ink)
+        box((W / 2 - 0.045, -2.0, 1.85 - r * 0.08), (0.004, 1.0, 0.006), ink)
+    for c in range(4):
+        box((W / 2 - 0.045, -2.5 + c * 0.33, 1.65), (0.004, 0.006, 0.5), ink)
+    box((W / 2 - 0.03, -0.4, 1.75), (0.02, 1.0, 0.7), board)              # the whiteboard: beat, patrol, night round
+    text("BEAT / PATROL", (W / 2 - 0.045, -0.4, 1.98), 0.06, blue, "-x")
+    for r in range(4):
+        box((W / 2 - 0.045, -0.5 + (r % 2) * 0.1, 1.85 - r * 0.1), (0.004, 0.6, 0.01), mat("marker_blue", (0.1, 0.2, 0.6), 0.5))
+    # missing / wanted posters on the notice board
+    for k, (ox, oz) in enumerate(((-0.45, 0.2), (-0.1, 0.22), (0.25, 0.2), (-0.3, -0.2), (0.2, -0.22))):
+        box((ox, D / 2 - 0.05, 1.7 + oz), (0.26, 0.004, 0.34), paper)
+        box((ox, D / 2 - 0.053, 1.75 + oz), (0.14, 0.003, 0.14), mat("photo_sepia", (1, 1, 1), 0.7, tex=T["photo_sepia"]))
+    text("MISSING / WANTED", (0.0, D / 2 - 0.05, 2.2), 0.06, red, "-y")
     # case bundles on racks along the front wall, the lathis, caps and the wireless log
     for k, x in enumerate((1.6, 2.6, 3.6)):
         box((x, -D / 2 + 0.25, 0.9), (0.9, 0.4, 0.03), wood)
         box((x, -D / 2 + 0.25, 1.5), (0.9, 0.4, 0.03), wood)
+        for s in (-1, 1):
+            box((x + s * 0.44, -D / 2 + 0.25, 0.9), (0.03, 0.4, 1.8), wood)
         bundles(x - 0.2, -D / 2 + 0.25, 0.915, 3 + k % 2, paper, tie)
         bundles(x + 0.22, -D / 2 + 0.25, 1.515, 2 + k % 3, paper, tie)
-    for k in range(3):
+    for k in range(4):
         cyl((-W / 2 + 0.12 + k * 0.05, 3.6, 0.6), 0.015, 1.2, mat("lathi", (0.55, 0.35, 0.15), 0.6), 8, rot=(0.08, 0, 0))
     cyl((2.5, 2.2, 0.85), 0.12, 0.08, khaki, 20, r2=0.13)
     box((2.5, 2.08, 0.82), (0.2, 0.08, 0.02), mat("cap_peak", (0.08, 0.06, 0.04), 0.3))
     box((-3.65, D / 2 - 0.35, 1.0), (0.25, 0.18, 0.02), paper)
-    # the lock-up's door and a bench inside
+    # the lock-up's door and padlock, the cement bench inside
     bars = mat("cell_bars", (0.15, 0.15, 0.17), 0.4, 0.7)
     box((3.5, 0.6, 1.05), (0.06, 0.08, 2.1), bars)
     box((3.8, 0.58, 1.1), (0.08, 0.06, 0.12), mat("padlock", (0.7, 0.6, 0.3), 0.3, 0.9))

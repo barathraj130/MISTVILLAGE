@@ -964,7 +964,9 @@ def police_station():
     fx, fy = -9.2, -8.0
     for k, (r, h) in enumerate(((1.3, 0.2), (1.0, 0.2), (0.7, 0.2))):
         R.cyl((fx, fy, 0.1 + 0.2 * k + h / 2), r, h, white if k % 2 == 0 else red, 24)
-    india_flag(fx, fy, 9.0)
+    R.cyl((fx, fy, 4.5), 0.05, 9.0, R.mat("pole_steel", (0.85, 0.85, 0.87), 0.25, 1.0), 12)   # the pole: the flag itself
+    R.cyl((fx, fy, 9.06), 0.08, 0.1, R.mat("brass", (0.8, 0.6, 0.25), 0.3, 1.0), 12)         # is the game's, flown
+    R.box((fx + 0.06, fy, 4.6), (0.01, 0.01, 8.6), R.mat("halyard", (0.9, 0.9, 0.85), 0.8))     # 6 AM to 6 PM ("flag")
     for k in range(6):                                           # shrubs along the lawn's street side
         R.dome((-13.0 + k * 1.5, -12.6, 0.1), 0.55, 0.75, leaf, segs=10)
 

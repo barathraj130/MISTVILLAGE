@@ -1402,5 +1402,5 @@
    -5.6
   ]
  },
- {"name": "police_station", "glb": "res://assets/landmarks/police_station.glb", "x": 282.61, "y": 425.3, "z": -83.4, "yaw": -2.0067, "lots": [], "pad": [-14, 14, -13.5, 13.5], "clear": [[276.3, -101.8], [264.5, -76.4], [288.9, -65.0], [300.8, -90.4]], "labels": [{"text": "நகர் காவல் நிலையம்", "at": [-1.0, -2.73, 9.05], "h": 0.62, "color": "#ffffff", "lit": true}, {"text": "காவல் நிலையம்", "at": [-1.0, -6.7, 4.75], "h": 0.34, "color": "#ffffff", "lit": true}, {"text": "நகர் காவல் நிலையம்", "at": [-1.0, -14.12, 4.7], "h": 0.4, "color": "#0a1f6b"}], "room": "police", "door": [-1.0, 0.0], "door_glass": false}
+ {"name": "police_station", "glb": "res://assets/landmarks/police_station.glb", "x": 282.61, "y": 425.3, "z": -83.4, "yaw": -2.0067, "lots": [], "pad": [-14, 14, -13.5, 13.5], "clear": [[276.3, -101.8], [264.5, -76.4], [288.9, -65.0], [300.8, -90.4]], "labels": [{"text": "நகர் காவல் நிலையம்", "at": [-1.0, -2.73, 9.05], "h": 0.62, "color": "#ffffff", "lit": true}, {"text": "காவல் நிலையம்", "at": [-1.0, -6.7, 4.75], "h": 0.34, "color": "#ffffff", "lit": true}, {"text": "நகர் காவல் நிலையம்", "at": [-1.0, -14.12, 4.7], "h": 0.4, "color": "#0a1f6b"}], "room": "police", "door": [-1.0, 0.0], "door_glass": false, "flag": [-9.2, -8.0, 9.0]}
 ]

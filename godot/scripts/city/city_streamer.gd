@@ -5287,10 +5287,67 @@ func _landmarks(k: Vector2i, node: Node3D) -> void:
 			l.shaded = not bool(lb.get("lit", false))      # ("lit": a lit board's letters, read at night)
 			l.double_sided = false
 			sc.add_child(l)
+		if lm.has("flag"):
+			_flag(sc, lm["flag"])
 		if lm.has("door") and lm.has("room") and not _old_doors and bool(lm.get("door_glass", true)):
 			_landmark_door(sc, Vector3(float(lm["door"][0]), 0.0, -float(lm["door"][1])), "ENTRANCE")
 			for d2 in lm.get("doors", []):               # (more ways in: [x, d, sign], as "door"; the Kongu
 				_landmark_door(sc, Vector3(float(d2[0]), 0.0, -float(d2[1])), str(d2[2]))   #  hospital's emergency porch)
+
+
+## The national flag on a landmark's pole ("flag": [x, y, top] of the design: Blender metres, the pole's own in the
+## model): flown from 6 AM and lowered at 6 PM (the user, 2027-01-02: "after 6pm there should be no indian flag"),
+## by the game's clock (set_flags, from city_test.gd's daylight). The tricolour flies towards the design's +X.
+var flags: Array[Node3D] = []
+var _flag_up := true
+static var _flag_mats: Array = []
+func _flag(sc: Node3D, f: Array) -> void:
+	if _flag_mats.is_empty():
+		for c in [Color(1.0, 0.6, 0.2), Color(0.97, 0.97, 0.95), Color(0.07, 0.53, 0.03), Color(0.0, 0.0, 0.5)]:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = c
+			m.roughness = 0.85
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_flag_mats.append(m)
+	var root := Node3D.new()
+	root.name = "Flag"
+	root.position = Vector3(float(f[0]), float(f[2]), -float(f[1]))
+	sc.add_child(root)
+	var fw := 1.8
+	var fh := 1.2
+	for k in 3:                                          # saffron, white, green: top to bottom
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(fw, fh / 3.0, 0.015)
+		mi.mesh = bm
+		mi.material_override = _flag_mats[k]
+		mi.position = Vector3(0.06 + fw * 0.5, -0.15 - fh / 6.0 - k * fh / 3.0, 0)
+		root.add_child(mi)
+	var wheel := MeshInstance3D.new()                    # the chakra, navy, on the white on both sides
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.17
+	cm.bottom_radius = 0.17
+	cm.height = 0.02
+	cm.radial_segments = 24
+	wheel.mesh = cm
+	wheel.material_override = _flag_mats[3]
+	wheel.rotation.x = PI / 2
+	wheel.position = Vector3(0.06 + fw * 0.5, -0.15 - fh / 2.0, 0)
+	root.add_child(wheel)
+	root.visible = _flag_up
+	flags.append(root)
+
+
+## The flags up by day, down from 6 PM to 6 AM (minute: the game clock's minutes, any day).
+func set_flags(minute: float) -> void:
+	var m := fposmod(minute, 1440.0)
+	var up := m >= 360.0 and m < 1080.0
+	if up == _flag_up:                                   # (a flag made later takes it as it's made)
+		return
+	_flag_up = up
+	flags = flags.filter(func(n) -> bool: return is_instance_valid(n))
+	for n in flags:
+		n.visible = up
 
 
 ## The way in at a landmark's door (the user, 2026-12-30: "give opening to the door, opening to the hospital": its

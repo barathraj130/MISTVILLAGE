@@ -809,6 +809,7 @@ func _daylight() -> void:
 	env.ssil_enabled = false
 	env.ssao_intensity = 2.2
 	var sim = fines.sim
+	streamer.set_flags(sim.minute)               # (the national flag flown 6 AM to 6 PM)
 	var sd: Vector3 = sim.sun_dir()
 	var day: float = sim.daylight()
 	_city_lights(clampf((0.55 - day) / 0.45, 0.0, 1.0))
