@@ -70,59 +70,131 @@ def windows_row(x0, x1, y, z, w, h, n, glass, frame, arched=False):
 
 # ---- Coimbatore Junction ----------------------------------------------------------------------------------------
 def station():
-    """Coimbatore Junction: the long two-floor station building beside platform 1 (124 m), cream with terracotta
-    pilasters, cornice and arches, a verandah along the front; the entrance block standing forward of it with a
-    porch on pillars for cars and autos, a clock in its gable and the yellow Indian Railways name board on top;
+    """Coimbatore Junction as it stands today (the user, 2027-01-02: "design good junction", "rebuild station in
+    game"; from the station's photographs on Wikimedia Commons): the long two-floor building beside platform 1
+    (124 m), white pilasters with glass between them, an orange band sloping out over the ground floor and a deep
+    orange fascia along the top; name boards on legs along the roof (English in blue, Tamil in red, Hindi in green);
+    the entrance block standing forward with the porch for cars and autos, its orange fascia carrying the three
+    blue boards; the clock tower over the entrance (a glass base, an orange band, the yellow tiled shaft with a clock
+    on each face, an orange cornice and the curved top); the tall yellow drum with its round window to the west;
     behind, the platform under its long roof on steel columns, and the tracks."""
     L, Dp = 124.0, 13.7
-    cream = R.mat("rail_cream", (0.86, 0.78, 0.6), 0.75)
-    terra = R.mat("rail_terracotta", (0.55, 0.18, 0.1), 0.7)
-    glass = R.mat("rail_glass", (0.18, 0.22, 0.24), 0.2, 0.3)
-    frame = R.mat("rail_frame", (0.92, 0.9, 0.85), 0.5)
+    white = R.mat("rail_white", (0.9, 0.9, 0.87), 0.6)
+    orange = R.mat("rail_orange", (0.78, 0.17, 0.03), 0.85)
+    orange_d = R.mat("rail_orange_joint", (0.5, 0.1, 0.02), 0.5, 0.1)
+    yellow_t = R.mat("rail_tower_yellow", (0.9, 0.58, 0.06), 0.45)
+    tile_line = R.mat("rail_tile_line", (0.62, 0.38, 0.04), 0.5)
+    glass = R.mat("rail_glass_blue", (0.16, 0.3, 0.44), 0.08, 0.6)
+    shop = R.mat("rail_shopfront", (0.12, 0.15, 0.17), 0.2, 0.4)
+    blue_b = R.mat("rail_board_blue", (0.04, 0.05, 0.26), 0.5)
+    letters_w = R.mat("letters_white", (0.97, 0.97, 0.97), 0.4)
+    letters_b = R.mat("rail_letters_blue", (0.1, 0.18, 0.5), 0.4)
     roof = R.mat("platform_roof", (0.45, 0.47, 0.5), 0.5, 0.4)
     steel = R.mat("rail_steel", (0.3, 0.32, 0.35), 0.4, 0.8)
     yellow = R.mat("rail_board_yellow", RAIL_YELLOW, 0.5)
-    # the long body: two floors, a terracotta plinth, pilasters, cornice and parapet
-    R.box((0, 0, 4.5), (L, Dp, 9.0), cream, 0.03)
-    R.box((0, -Dp / 2 - 0.05, 0.5), (L, 0.12, 1.0), terra)
-    R.box((0, 0, 9.3), (L + 0.6, Dp + 0.6, 0.6), terra, 0.02)
-    R.box((0, 0, 10.0), (L, Dp, 0.9), cream)
-    for k in range(32):
-        x = -L / 2 + 2 + k * (L - 4) / 31
-        R.box((x, -Dp / 2 - 0.15, 4.6), (0.6, 0.3, 9.2), terra)
-    windows_row(-L / 2 + 2, L / 2 - 2, -Dp / 2 - 0.02, 6.6, 1.3, 2.0, 31, glass, frame, arched=True)
-    arcade(-L / 2 + 2, L / 2 - 2, -Dp / 2 - 1.9, 4.2, 4.0, 0.7, terra, cream)       # the verandah
-    R.box((0, -Dp / 2 - 1.0, 4.9), (L - 3, 2.6, 0.3), cream)
-    # the entrance block: three floors, forward of the body, a porch on pillars, the clock and the name board
+    H = 11.6                                                        # the roof line (two floors and the fascia)
+
+    def front(x0, x1, yf, bays):
+        """One face towards -Y at y = yf: glass between white pilasters on both floors, the orange band sloping out
+        over the ground floor, the deep orange fascia leaning out along the top, its joints."""
+        w = x1 - x0
+        R.box(((x0 + x1) / 2, yf - 0.02, 2.2), (w - 0.4, 0.06, 3.6), shop)          # ground floor: shops, doors
+        R.box(((x0 + x1) / 2, yf - 0.02, 7.0), (w - 0.4, 0.06, 3.0), glass)         # first floor: blue glass
+        for k in range(bays + 1):
+            x = x0 + k * w / bays
+            R.box((x, yf - 0.2, 4.5), (0.75, 0.4, 9.0), white, 0.01)
+        R.box(((x0 + x1) / 2, yf - 0.2, 4.4), (w, 0.4, 0.5), white)                 # the floor line
+        R.box(((x0 + x1) / 2, yf - 0.85, 4.95), (w, 0.2, 1.3), orange, 0.01, rot=(math.radians(-35), 0, 0))
+        R.box(((x0 + x1) / 2, yf - 0.75, 10.2), (w + 0.4, 0.25, 2.9), orange, 0.01, rot=(math.radians(-10), 0, 0))
+        for k in range(int(w / 3.0)):                                                # the fascia's panel joints
+            x = x0 + 1.5 + k * 3.0
+            R.box((x, yf - 0.9, 10.2), (0.06, 0.05, 2.8), orange_d, rot=(math.radians(-10), 0, 0))
+        R.box(((x0 + x1) / 2, yf - 0.5, H + 0.15), (w + 0.6, 1.2, 0.3), white)
+
+    # the long body
+    R.box((0, 0, H / 2), (L, Dp, H), white, 0.02)
+    front(-L / 2, L / 2, -Dp / 2, 30)
+    for s in (-1, 1):                                               # its ends: the fascia round the corners
+        R.box((s * (L / 2 + 0.6), 0, 10.2), (0.25, Dp, 2.9), orange, 0.01)
+    # the yellow drum to the west: full height, a slit window and the round window near its top
+    dx = -40.0
+    R.cyl((dx, -Dp / 2, (H + 1.2) / 2), 3.6, H + 1.2, yellow_t, 40)
+    R.cyl((dx, -Dp / 2, H + 1.4), 3.8, 0.45, orange, 40)
+    R.box((dx, -Dp / 2 - 3.62, 5.0), (1.3, 0.08, 6.0), glass)
+    R.cyl((dx, -Dp / 2 - 3.62, 10.4), 1.3, 0.1, glass, 28, rot=(math.pi / 2, 0, 0))
+    R.cyl((dx, -Dp / 2 - 3.6, 10.4), 1.6, 0.08, orange, 28, rot=(math.pi / 2, 0, 0))
+    # the entrance block, forward of the body
     ex, ew, ed = 11.0, 23.0, 11.0
-    R.box((ex, -Dp / 2 - ed / 2, 6.5), (ew, ed, 13.0), cream, 0.03)
-    R.box((ex, -Dp / 2 - ed / 2, 13.3), (ew + 0.6, ed + 0.6, 0.6), terra, 0.02)
-    R.cyl((ex, -Dp / 2 - ed - 0.02, 3.4), 3.2, 0.3, glass, 32, rot=(math.pi / 2, 0, 0))       # the great arch
-    R.box((ex, -Dp / 2 - ed - 0.02, 1.7), (6.4, 0.3, 3.4), glass)
-    for j in range(13):                                             # its terracotta ring
-        a = math.pi * j / 12
-        R.box((ex + math.cos(a) * 3.4, -Dp / 2 - ed - 0.12, 3.4 + math.sin(a) * 3.4), (0.45, 0.2, 0.9), terra, rot=(0, -a, 0))
+    ey = -Dp / 2 - ed / 2
+    R.box((ex, ey, H / 2), (ew, ed, H), white, 0.02)
+    front(ex - ew / 2, ex + ew / 2, -Dp / 2 - ed, 6)
     for s in (-1, 1):
-        R.box((ex + s * 3.4, -Dp / 2 - ed - 0.12, 1.7), (0.45, 0.2, 3.4), terra)
-    windows_row(ex - ew / 2 + 1, ex + ew / 2 - 1, -Dp / 2 - ed - 0.02, 9.2, 1.4, 2.4, 6, glass, frame, arched=True)
+        R.box((ex + s * (ew / 2 + 0.6), ey, 10.2), (0.25, ed + 1.2, 2.9), orange, 0.01)
+        R.box((ex + s * (ew / 2 + 0.05), ey, 7.0), (0.06, ed - 1.0, 3.0), glass)
+    # the porch for cars and autos: its slab on round white pillars, the orange fascia with the three blue boards
+    pz = -Dp / 2 - ed
+    pd, pw = 11.5, ew - 2.0
+    R.box((ex, pz - pd / 2, 4.7), (pw, pd, 0.4), white, 0.02)
+    R.box((ex, pz - pd - 0.1, 4.6), (pw + 0.4, 0.3, 1.9), orange, 0.01)
     for s in (-1, 1):
-        R.box((ex + s * (ew / 2 - 0.6), -Dp / 2 - ed - 0.15, 6.6), (1.2, 0.3, 13.2), terra)
-    pz = -Dp / 2 - ed                                               # the porch for cars and autos
-    R.box((ex, pz - 6.5, 5.2), (ew - 2, 13.0, 0.5), cream, 0.02)
-    R.box((ex, pz - 13.0, 5.2), (ew - 2, 0.12, 0.7), terra)
-    for sx in (-1, 1):
-        for yy in (pz - 12.4, pz - 6.0):
-            R.cyl((ex + sx * (ew / 2 - 2.0), yy, 2.5), 0.4, 5.0, cream, 20)
-    gable_z = 14.2                                                  # the clock in the gable
-    R.box((ex, -Dp / 2 - ed + 0.5, gable_z + 1.5), (7.0, 1.0, 3.2), cream, 0.02)
-    R.cyl((ex, -Dp / 2 - ed - 0.02, gable_z + 1.6), 1.2, 0.12, R.mat("clock_face", (0.97, 0.96, 0.9), 0.4), 32,
-          rot=(math.pi / 2, 0, 0))
-    for a, ln in ((math.radians(-60), 0.8), (math.radians(30), 1.0)):
-        R.box((ex + math.sin(a) * ln / 2, -Dp / 2 - ed - 0.1, gable_z + 1.6 + math.cos(a) * ln / 2), (0.08, 0.04, ln),
-              R.mat("clock_hand", (0.05, 0.05, 0.05), 0.4), rot=(0, a, 0))
-    # the yellow name board on the porch's front (Tamil, Hindi, English: drawn by the game, landmarks.json labels)
-    R.box((ex, pz - 13.12, 6.6), (17.0, 0.12, 2.6), yellow)
-    R.box((ex, pz - 13.06, 6.6), (17.3, 0.06, 2.9), R.mat("board_frame_black", (0.05, 0.05, 0.05), 0.5))
+        R.box((ex + s * (pw / 2 + 0.05), pz - pd / 2, 4.6), (0.3, pd, 1.9), orange, 0.01)
+    for sx in (-1, 0, 1):
+        for yy in (pz - pd + 0.6, pz - 3.0):
+            if sx == 0 and yy > pz - 4:
+                continue
+            R.cyl((ex + sx * (pw / 2 - 0.8), yy, 2.0), 0.35, 4.0, white, 20)
+    for k, bx in enumerate((-6.4, 0.0, 6.4)):                      # Tamil, Hindi (labels), English
+        R.box((ex + bx, pz - pd - 0.3, 4.6), (5.8, 0.1, 1.4), blue_b)
+    R.text("COIMBATORE", (ex + 6.4, pz - pd - 0.37, 4.6), 0.78, letters_w, "-y")
+    # the clock tower over the entrance block
+    tx, ty = ex, ey + 1.0
+    bt = H + 6.0                                                     # its glass base above the roof
+    R.box((tx, ty, (H + bt) / 2), (6.6, 6.6, bt - H), white, 0.01)
+    for f in range(4):
+        a = f * math.pi / 2
+        nx, ny = -math.sin(a), -math.cos(a)
+        fy = abs(ny) > 0.5
+        R.box((tx + nx * 3.32, ty + ny * 3.32, (H + bt) / 2 + 0.2), (5.6 if fy else 0.06, 0.06 if fy else 5.6, bt - H - 1.0), glass)
+        R.box((tx + nx * 3.34, ty + ny * 3.34, (H + bt) / 2 + 0.2), (0.25 if fy else 0.06, 0.06 if fy else 0.25, bt - H - 1.0), white)
+    R.box((tx, ty, bt + 0.3), (7.3, 7.3, 0.6), orange, 0.02)          # the orange band (stepped out)
+    R.box((tx, ty, bt + 0.8), (7.9, 7.9, 0.45), orange, 0.02)
+    sh0, sh1 = bt + 1.05, bt + 8.2                                    # the yellow tiled shaft
+    R.box((tx, ty, (sh0 + sh1) / 2), (5.6, 5.6, sh1 - sh0), yellow_t, 0.01)
+    for f in range(4):
+        a = f * math.pi / 2
+        nx, ny = -math.sin(a), -math.cos(a)
+        fy = abs(ny) > 0.5
+        ux, uy = math.cos(a), -math.sin(a)                           # along the face
+        c = Vector((tx + nx * 2.81, ty + ny * 2.81, 0))
+        for j in range(1, 7):                                        # the tile lines
+            z = sh0 + j * (sh1 - sh0) / 7
+            R.box((c.x, c.y, z), (5.5 if fy else 0.03, 0.03 if fy else 5.5, 0.05), tile_line)
+        for j in (-1, 1):
+            R.box((c.x + ux * j * 1.4, c.y + uy * j * 1.4, (sh0 + sh1) / 2), (0.05 if fy else 0.03, 0.03 if fy else 0.05, sh1 - sh0), tile_line)
+        cz = sh1 - 1.7                                               # its clock
+        R.cyl((c.x + nx * 0.03, c.y + ny * 0.03, cz), 1.2, 0.08, R.mat("clock_rim", (0.15, 0.15, 0.17), 0.4), 32,
+              rot=(math.pi / 2, 0, -a))
+        R.cyl((c.x + nx * 0.08, c.y + ny * 0.08, cz), 1.05, 0.06, R.mat("clock_face", (0.97, 0.96, 0.9), 0.4), 32,
+              rot=(math.pi / 2, 0, -a))
+        for ang, ln in ((math.radians(-60), 0.62), (math.radians(40), 0.88)):
+            R.box((c.x + nx * 0.13 + ux * math.sin(ang) * ln / 2, c.y + ny * 0.13 + uy * math.sin(ang) * ln / 2,
+                   cz + math.cos(ang) * ln / 2), (0.07, 0.03, ln), R.mat("clock_hand", (0.05, 0.05, 0.05), 0.4),
+                  rot=(0, ang, -a))
+    R.box((tx, ty, sh1 + 0.3), (6.5, 6.5, 0.6), orange, 0.02)       # the orange cornice
+    n = 15                                                           # the curved top, its orange edge
+    for k in range(n):
+        u = -1 + (k + 0.5) * 2 / n
+        h = 1.9 * math.sqrt(max(0.0, 1 - u * u * 0.92))
+        R.box((tx + u * 2.9, ty, sh1 + 0.6 + h / 2), (5.8 / n + 0.01, 5.4, h), yellow_t)
+        R.box((tx + u * 3.05, ty, sh1 + 0.6 + h + 0.12), (6.1 / n + 0.02, 5.9, 0.26), orange)
+    R.cyl((tx, ty, sh1 + 3.3), 0.05, 1.2, steel, 8)
+    # the name boards on legs along the roof: English in blue here, Tamil and Hindi drawn by the game (labels)
+    for bx, bw, kind in ROOF_BOARDS:
+        R.box((bx, -Dp / 2 + 0.9, H + 1.45), (bw, 0.14, 1.7), white, 0.01)
+        for s in (-1, 1):
+            R.box((bx + s * (bw / 2 - 0.6), -Dp / 2 + 1.0, H + 0.45), (0.1, 0.1, 0.6), steel)
+        if kind == "en":
+            R.text("COIMBATORE JUNCTION", (bx, -Dp / 2 + 0.82, H + 1.45), 1.0, letters_b, "-y")
     # the platform: its roof on steel columns, the platform edge, two tracks
     py = Dp / 2 + 5.5
     R.box((0, py, 0.45), (L + 40, 11.0, 0.9), R.mat("platform_slab", (0.62, 0.6, 0.56), 0.8))
@@ -133,17 +205,23 @@ def station():
     ballast = R.mat("ballast", (0.36, 0.34, 0.32), 0.95)
     rail = R.mat("rail_steel_top", (0.55, 0.55, 0.56), 0.3, 0.9)
     sleeper = R.mat("sleeper", (0.42, 0.4, 0.38), 0.8)
-    for ty in (py + 9.0, py + 14.0):
-        R.box((0, ty, 0.15), (L + 40, 3.6, 0.3), ballast)
+    for ty2 in (py + 9.0, py + 14.0):
+        R.box((0, ty2, 0.15), (L + 40, 3.6, 0.3), ballast)
         for k in range(110):
-            R.box((-L / 2 - 20 + k * (L + 40) / 109, ty, 0.33), (0.25, 2.6, 0.08), sleeper)
+            R.box((-L / 2 - 20 + k * (L + 40) / 109, ty2, 0.33), (0.25, 2.6, 0.08), sleeper)
         for s in (-1, 1):
-            R.box((0, ty + s * 0.84, 0.44), (L + 40, 0.08, 0.15), rail)
-    # the forecourt: paving, the auto stand's railing, two palms
+            R.box((0, ty2 + s * 0.84, 0.44), (L + 40, 0.08, 0.15), rail)
+    # the forecourt: red and grey paving in bands, two palms
     R.box((ex, pz - 9.0, 0.06), (ew + 30, 20.0, 0.12), R.mat("forecourt", (0.5, 0.49, 0.47), 0.8))
+    for k in range(9):
+        R.box((ex - 24 + k * 6.0, pz - 9.0, 0.125), (3.0, 20.0, 0.01), R.mat("forecourt_red", (0.55, 0.3, 0.25), 0.8))
     for x in (ex - 20, ex + 20):
         palm(x, pz - 15.0, 5.0)
 
+
+# the roof's name boards: [x, width, language] (Tamil and Hindi lettering in landmarks.json labels)
+ROOF_BOARDS = [(-14.0, 14.0, "en"), (-54.0, 12.0, "ta"), (30.0, 12.0, "ta"), (-27.0, 9.0, "hi"),
+               (46.0, 14.0, "en")]
 
 # ---- Gandhipuram bus stands --------------------------------------------------------------------------------------
 def bus_shed(length, width, h, roof_m, col_m):
